@@ -13,6 +13,7 @@ import 'package:anilord/core/theme/app_text_styles.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/relative_time.dart';
 import 'package:anilord/core/widgets/anime_type_badge.dart';
+import 'package:anilord/core/widgets/app_divider.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
 import 'package:anilord/core/widgets/balanced_text.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
@@ -491,19 +492,9 @@ class AppCardDivider extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ColorScheme scheme = Theme.of(context).colorScheme;
     final DensityTokens density = DensityTokens.of(
       ref.watch(appSettingsProvider).density,
     );
-    return Padding(
-      padding: EdgeInsetsDirectional.only(
-        start: AppSpacing.md + density.coverWidth + 14,
-      ),
-      child: Divider(
-        height: 0.5,
-        thickness: 0.5,
-        color: scheme.onSurface.withValues(alpha: 0.08),
-      ),
-    );
+    return AppDivider(indent: AppSpacing.md + density.coverWidth + 14);
   }
 }

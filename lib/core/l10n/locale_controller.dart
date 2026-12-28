@@ -1,5 +1,6 @@
 import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
+import 'package:anilord/core/l10n/language_transition.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,8 +37,12 @@ class LocaleController extends Notifier<Locale> {
 
   Future<void> select(Locale locale) async {
     if (locale == state) return;
-    state = locale;
-    await _preferences?.setString(StorageKeys.locale, locale.languageCode);
+    await ref.read(languageTransitionProvider).run(() async {
+      // A rapid second switch may already have reached this locale.
+      if (locale == state) return;
+      state = locale;
+      await _preferences?.setString(StorageKeys.locale, locale.languageCode);
+    });
   }
 
   static Locale _resolve(String? languageCode) {

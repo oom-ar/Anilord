@@ -10,6 +10,7 @@ import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/dock_inset.dart';
+import 'package:anilord/core/widgets/dock_visibility.dart';
 import 'package:anilord/core/widgets/floating_nav_bar.dart';
 import 'package:anilord/core/widgets/permission_sheet.dart';
 import 'package:anilord/core/widgets/selection_mode.dart';
@@ -36,7 +37,7 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   List<ScrollController> get _scrollControllers =>
       ref.read(tabScrollControllersProvider);
 
@@ -49,11 +50,9 @@ class _AppShellState extends ConsumerState<AppShell>
   GoRouter? _router;
 
   late final AnimationController _dockController;
-  bool _dockHidden = false;
+  final DockVisibilityMachine _dockMachine = DockVisibilityMachine();
   bool _selecting = false;
   bool _keyboardOpen = false;
-  bool _showBackToTop = false;
-  double _scrollAccum = 0;
 
   @override
   void initState() {
@@ -63,6 +62,7 @@ class _AppShellState extends ConsumerState<AppShell>
       duration: AppDurations.normal,
       value: 1,
     );
+    WidgetsBinding.instance.addObserver(this);
     _dockController.addListener(_publishDock);
     ref.listenManual<int>(selectionModeProvider, (int? previous, int next) {
       final bool selecting = next > 0;
@@ -89,6 +89,7 @@ class _AppShellState extends ConsumerState<AppShell>
     final bool keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     if (keyboard != _keyboardOpen) {
       _keyboardOpen = keyboard;
+      _dockMachine.onKeyboardChanged(keyboard);
       _syncDock();
     }
     // The toast host follows the dock's animation and knows when a pushed
@@ -110,11 +111,30 @@ class _AppShellState extends ConsumerState<AppShell>
     final GoRouter? router = _router;
     if (router == null) return;
     final Uri uri = router.routerDelegate.currentConfiguration.uri;
-    AppToastDock.tabActive.value = _tabPaths.contains(uri.path);
+    final bool onTab = _tabPaths.contains(uri.path);
+    if (onTab && !_onTabRoute) {
+      _dockMachine.onReturnToShell();
+      if (mounted) setState(() {});
+      _syncDock();
+    }
+    _onTabRoute = onTab;
+    AppToastDock.tabActive.value = onTab;
+  }
+
+  bool _onTabRoute = true;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _dockMachine.onResume();
+      setState(() {});
+      _syncDock();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _router?.routerDelegate.removeListener(_publishLocation);
     _dockController.removeListener(_publishDock);
     AppToastDock.visibility.value = 0;
@@ -126,7 +146,8 @@ class _AppShellState extends ConsumerState<AppShell>
   ScrollController get _activeController =>
       _scrollControllers[widget.navigationShell.currentIndex];
 
-  bool get _shouldHideDock => _dockHidden || _selecting || _keyboardOpen;
+  bool get _shouldHideDock =>
+      _dockMachine.hidden || _selecting || _keyboardOpen;
 
   void _syncDock() {
     if (!mounted) return;
@@ -146,46 +167,35 @@ class _AppShellState extends ConsumerState<AppShell>
     );
   }
 
-  void _setDockHidden(bool hidden) {
-    if (hidden == _dockHidden) return;
-    _dockHidden = hidden;
-    _syncDock();
-  }
-
   /// Vertical scroll drives the dock: down hides it, up brings it back. Near
   /// the top it always stays visible.
   bool _onScroll(ScrollNotification notification) {
     if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
       return false;
     }
+    // Inactive tabs stay mounted behind Offstage with their tickers disabled;
+    // their scroll events must never move the dock of the active tab.
+    final BuildContext? scrollContext = notification.context;
+    final bool activeTab =
+        scrollContext != null && TickerMode.valuesOf(scrollContext).enabled;
     if (notification is ScrollUpdateNotification) {
-      final double pixels = notification.metrics.pixels;
-      final double delta = notification.scrollDelta ?? 0;
-      final bool showTop = pixels > AppMotion.backToTopThreshold;
-      bool hidden = _dockHidden;
-      if (pixels <= AppMotion.navDockScrollThreshold) {
-        _scrollAccum = 0;
-        hidden = false;
-      } else if (delta != 0) {
-        if ((delta > 0) != (_scrollAccum > 0)) _scrollAccum = 0;
-        _scrollAccum += delta;
-        if (_scrollAccum > AppMotion.navDockScrollThreshold) {
-          hidden = true;
-          _scrollAccum = 0;
-        } else if (_scrollAccum < -AppMotion.navDockScrollThreshold) {
-          hidden = false;
-          _scrollAccum = 0;
-        }
-      }
-      if (hidden != _dockHidden || showTop != _showBackToTop) {
-        setState(() {
-          _dockHidden = hidden;
-          _showBackToTop = showTop;
-        });
-        _setDockHidden(hidden);
+      final bool wasHidden = _dockMachine.hidden;
+      final bool wasTop = _dockMachine.backToTop;
+      _dockMachine.onScroll(
+        pixels: notification.metrics.pixels,
+        delta: notification.scrollDelta ?? 0,
+        maxScrollExtent: notification.metrics.maxScrollExtent,
+        activeTab: activeTab,
+        vertical: notification.metrics.axis == Axis.vertical,
+        depth: notification.depth,
+      );
+      if (wasHidden != _dockMachine.hidden ||
+          wasTop != _dockMachine.backToTop) {
+        setState(() {});
+        _syncDock();
       }
     } else if (notification is ScrollEndNotification) {
-      _scrollAccum = 0;
+      _dockMachine.onScrollEnd();
     }
     return false;
   }
@@ -220,11 +230,8 @@ class _AppShellState extends ConsumerState<AppShell>
     unawaited(
       ref.read(sharedPreferencesProvider).setInt(StorageKeys.lastTab, index),
     );
-    setState(() {
-      _dockHidden = false;
-      _showBackToTop = false;
-      _scrollAccum = 0;
-    });
+    _dockMachine.onTabChanged();
+    setState(() {});
     _syncDock();
     shell.goBranch(index);
   }
@@ -234,7 +241,8 @@ class _AppShellState extends ConsumerState<AppShell>
     final StatefulNavigationShell navigationShell = widget.navigationShell;
     final int selection = ref.watch(selectionModeProvider);
     final bool selecting = selection > 0;
-    final bool hidden = selecting || _dockHidden || _keyboardOpen;
+    final bool hidden = selecting || _dockMachine.hidden || _keyboardOpen;
+    final bool showBackToTop = _dockMachine.backToTop;
     final bool reduceMotion =
         MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final double safeBottom = MediaQuery.viewPaddingOf(context).bottom;
@@ -290,13 +298,13 @@ class _AppShellState extends ConsumerState<AppShell>
                       FloatingNavBar.reservedHeight(context) + AppSpacing.xs,
                 ),
                 child: IgnorePointer(
-                  ignoring: selecting || !_showBackToTop,
+                  ignoring: selecting || !showBackToTop,
                   child: AnimatedScale(
-                    scale: _showBackToTop && !selecting ? 1 : 0.8,
+                    scale: showBackToTop && !selecting ? 1 : 0.8,
                     duration: reduceMotion ? Duration.zero : AppDurations.fast,
                     curve: AppCurves.standard,
                     child: AnimatedOpacity(
-                      opacity: _showBackToTop && !selecting ? 1 : 0,
+                      opacity: showBackToTop && !selecting ? 1 : 0,
                       duration: reduceMotion
                           ? Duration.zero
                           : AppDurations.fast,

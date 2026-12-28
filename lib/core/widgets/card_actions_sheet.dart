@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/widgets/app_divider.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:material_ui/material_ui.dart';
@@ -124,11 +125,7 @@ class _CardActions extends StatelessWidget {
             ],
           ),
         ),
-        Divider(
-          height: 1,
-          thickness: 0.5,
-          color: scheme.onSurface.withValues(alpha: 0.08),
-        ),
+        const AppDivider(),
         for (final CardAction action in actions)
           _CardActionTile(action: action),
         const SizedBox(height: AppSpacing.xs),

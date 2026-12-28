@@ -8,6 +8,7 @@ import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_text_styles.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
+import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/features/library/data/library_providers.dart';
 import 'package:anilord/features/library/domain/library_section.dart';
 import 'package:anilord/features/watch_stats/data/watch_stats_providers.dart';
@@ -87,7 +88,17 @@ class _WatchStatsScreenState extends ConsumerState<WatchStatsScreen> {
               onChanged: (_Period value) => setState(() => _period = value),
             ),
             const SizedBox(height: AppSpacing.md),
-            if (data.hasData) ...<Widget>[
+            if (dailyAsync.hasError || totalsAsync.hasError)
+              AppErrorState(
+                icon: AppIcons.wifiSlash,
+                message: l10n.errorLoad,
+                retryLabel: l10n.retry,
+                onRetry: () {
+                  ref.invalidate(watchStatsDailyProvider);
+                  ref.invalidate(watchStatsTotalsProvider);
+                },
+              )
+            else if (data.hasData) ...<Widget>[
               _MainCards(data: data),
               const SizedBox(height: AppSpacing.md),
               _StreakCard(data: data, totals: totals),

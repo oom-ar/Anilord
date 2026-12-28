@@ -31,9 +31,9 @@ class ProfileHeader extends ConsumerWidget {
           child: InkWell(
             onTap: isGuest ? null : () => context.push(AppRoutes.profile),
             customBorder: const CircleBorder(),
-            child: Hero(
-              tag: 'profile-avatar',
-              child: AppAvatar(avatarUrl: user.avatarUrl),
+            child: AppAvatar(
+              avatarUrl: user.avatarUrl,
+              displayName: user.displayName,
             ),
           ),
         ),

@@ -1,6 +1,7 @@
 import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/theme/app_colors.dart';
+import 'package:anilord/core/theme/app_surfaces.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/anime_list_card.dart';
 import 'package:anilord/core/widgets/anime_type_badge.dart';
@@ -143,14 +144,7 @@ class _RatingScrim extends StatelessWidget {
         borderRadius: const BorderRadius.vertical(
           bottom: Radius.circular(AppRadii.medium),
         ),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[
-            AppColors.transparent,
-            AppColors.mediaScrim.withValues(alpha: 0.74),
-          ],
-        ),
+        gradient: AppSurfaces.of(context).cardOverlay,
       ),
       child: RatingStar(
         rating: rating,

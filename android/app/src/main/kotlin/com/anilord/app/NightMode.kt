@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
-import androidx.appcompat.app.AppCompatDelegate
 
 /// One place for the appearance choice: the stored value, the native night
 /// mode it maps to, and the launcher alias that matches it.
@@ -66,13 +65,10 @@ object NightMode {
     /// application night mode so the system splash of the next launch agrees.
     fun applyNightMode(context: Context, mode: String) {
         val normalized = normalize(mode)
-        AppCompatDelegate.setDefaultNightMode(
-            when (normalized) {
-                LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
-                DARK -> AppCompatDelegate.MODE_NIGHT_YES
-                else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-            }
-        )
+        // MainActivity.attachBaseContext wraps uiMode from the stored mode for
+        // every launch; AppCompatDelegate cannot change a plain FlutterActivity.
+        // Android 12+ also stores the application night mode so the system
+        // splash of the next launch follows the in-app choice.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val manager = context.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
             manager.setApplicationNightMode(
@@ -129,6 +125,21 @@ object NightMode {
                 PackageManager.DONT_KILL_APP
             )
         }
+    }
+
+    /// Applies the launcher icon for [mode] (or the stored mode). Only called
+    /// from the cold-start Application or from Dart after the app has paused.
+    /// Logs every decision so the diagnostics log can explain an icon change.
+    fun syncLauncherIcon(context: Context, mode: String? = null) {
+        val normalized = mode?.let { normalize(it) } ?: readMode(context)
+        val dark = isDark(context, normalized)
+        val before = activeLauncherAlias(context)?.shortClassName
+        applyLauncherIcon(context, dark)
+        val after = activeLauncherAlias(context)?.shortClassName
+        android.util.Log.i(
+            "AnilordIcon",
+            "mode=$normalized dark=$dark before=$before after=$after"
+        )
     }
 
     private fun activeLauncherAlias(context: Context): ComponentName? {

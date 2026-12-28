@@ -294,6 +294,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emptySearch => 'No matching results.';
 
   @override
+  String get detailsNoEpisodes => 'No episodes are available yet.';
+
+  @override
   String get clearAll => 'Clear all';
 
   @override

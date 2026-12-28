@@ -44,21 +44,6 @@ class MainActivity : FlutterActivity() {
         super.attachBaseContext(newBase.createConfigurationContext(configuration))
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        NightMode.applyLauncherIcon(this)
-    }
-
-    /// The device theme can change while the app runs; in system mode that is
-    /// the effective appearance, so the launcher alias follows it.
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        NightMode.applyLauncherIcon(
-            this,
-            NightMode.isDark(this, NightMode.readMode(this), newConfig)
-        )
-    }
-
     private val mediaChannel = "com.anilord.app/media"
 
     private var permissionResult: MethodChannel.Result? = null
@@ -119,7 +104,15 @@ class MainActivity : FlutterActivity() {
                         val mode = NightMode.normalize(call.argument<String>("mode"))
                         NightMode.writeMode(this, mode)
                         NightMode.applyNightMode(this, mode)
-                        NightMode.applyLauncherIcon(this, NightMode.isDark(this, mode))
+                        // The launcher alias is never switched in the
+                        // foreground: Dart schedules it for the background.
+                        result.success(null)
+                    }
+                    "syncLauncherIcon" -> {
+                        NightMode.syncLauncherIcon(
+                            this,
+                            call.argument<String>("mode")
+                        )
                         result.success(null)
                     }
                     else -> result.notImplemented()

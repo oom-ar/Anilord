@@ -16,3 +16,15 @@ Future<void> syncNativeNightMode(String mode) async {
     // A platform without the channel keeps the Flutter theme only.
   }
 }
+
+/// Applies the pending launcher-icon variant. Called only while the app is in
+/// the background (after the debounce) or by the native cold-start path.
+Future<void> syncNativeLauncherIcon(String mode) async {
+  try {
+    await _channel.invokeMethod<void>('syncLauncherIcon', <String, Object?>{
+      'mode': mode,
+    });
+  } on Object {
+    // A platform without the channel keeps its current icon.
+  }
+}

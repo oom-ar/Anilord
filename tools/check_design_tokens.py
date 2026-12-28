@@ -3,8 +3,10 @@
 
 Checked:
   * no raw colour literals outside the token layer;
-  * no inline TextStyle() outside the token layer;
+  * no inline TextStyle() or hardcoded font family outside the token layer;
   * no direct icon-package import or Material Icons outside AppIcons.
+
+The allowlist is deliberately tiny: only the token layer owns raw values.
 
 The player and data layers are excluded: the player draws fixed media colours
 over video (Phase 4), and data files may build Android notification icons.
@@ -27,6 +29,7 @@ ALLOWED_FILES = {
 RULES = [
     ("colour literal", re.compile(r"\bColor\(0x|\bColors\.")),
     ("inline TextStyle", re.compile(r"\bTextStyle\(")),
+    ("hardcoded font family", re.compile(r"\bfontFamily:\s*['\"]")),
     ("direct icon package", re.compile(r"package:phosphor_icons/phosphor_icons\.dart")),
     ("Material icon", re.compile(r"(?<![A-Za-z])Icons\.[A-Za-z_]")),
 ]

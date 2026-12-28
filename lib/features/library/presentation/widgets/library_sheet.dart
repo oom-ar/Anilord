@@ -5,6 +5,7 @@ import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/widgets/app_divider.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
@@ -77,7 +78,7 @@ class _LibrarySheet extends ConsumerWidget {
             onTap: () => _select(context, ref, section),
           ),
         if (current != null) ...<Widget>[
-          const Divider(height: AppSpacing.md),
+          const Padding(padding: EdgeInsets.symmetric(vertical: AppSpacing.xs), child: AppDivider()),
           ListTile(
             leading: Icon(AppIcons.trash, color: scheme.error),
             title: Text(

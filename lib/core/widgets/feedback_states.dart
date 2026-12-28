@@ -58,10 +58,18 @@ class AppErrorState extends StatelessWidget {
 
 /// An empty answer: one mark and one short line, nothing else.
 class AppEmptyState extends StatelessWidget {
-  const AppEmptyState({required this.icon, required this.message, super.key});
+  const AppEmptyState({
+    required this.icon,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+    super.key,
+  });
 
   final IconData icon;
   final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +97,52 @@ class AppEmptyState extends StatelessWidget {
               color: scheme.onSurfaceVariant,
             ),
           ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            AppButton(
+              label: actionLabel!,
+              onPressed: onAction,
+              variant: AppButtonVariant.secondary,
+              compact: true,
+            ),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+/// One consistent short cross-fade with a smooth size change between
+/// skeleton, content, empty and error states. Give each state a different
+/// key so the switcher knows that the state changed.
+class AppStateSwitcher extends StatelessWidget {
+  const AppStateSwitcher({required this.child, super.key});
+
+  final Widget child;
+
+  static const Duration duration = Duration(milliseconds: 220);
+
+  @override
+  Widget build(BuildContext context) {
+    final bool reduceMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final Duration effective = reduceMotion ? Duration.zero : duration;
+    return AnimatedSize(
+      duration: effective,
+      curve: AppCurves.standard,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: effective,
+        switchInCurve: AppCurves.standard,
+        switchOutCurve: AppCurves.standard,
+        layoutBuilder: (Widget? current, List<Widget> previous) => Stack(
+          alignment: Alignment.topCenter,
+          children: <Widget>[
+            ...previous,
+            ?current,
+          ],
+        ),
+        child: child,
       ),
     );
   }

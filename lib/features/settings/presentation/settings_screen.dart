@@ -1,4 +1,5 @@
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/widgets/app_divider.dart';
 import 'package:anilord/core/widgets/dock_inset.dart';
 import 'package:anilord/features/notifications/presentation/widgets/notification_bell.dart';
 import 'package:anilord/features/settings/presentation/sections/about_section.dart';
@@ -83,31 +84,31 @@ class _PhoneSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     return DockInsetBuilder(
       extra: AppSpacing.xl,
-      builder: (BuildContext context, double bottom) => ListView(
-        padding: EdgeInsetsDirectional.fromSTEB(
-          AppSpacing.md,
-          AppSpacing.xl,
-          AppSpacing.md,
-          bottom,
-        ),
-        children: <Widget>[
-          const ProfileHeader(),
-          const SizedBox(height: AppSpacing.md),
-          const WatchStatsQuickGlance(),
-          Padding(
-            padding: const EdgeInsetsDirectional.symmetric(
-              vertical: AppSpacing.xl,
+      builder: (BuildContext context, double bottom) {
+        final List<Widget> children = <Widget>[
+          ...const <Widget>[
+            ProfileHeader(),
+            SizedBox(height: AppSpacing.md),
+            WatchStatsQuickGlance(),
+            Padding(
+              padding: EdgeInsetsDirectional.symmetric(
+                vertical: AppSpacing.xl,
+              ),
+              child: AppDivider(),
             ),
-            child: Divider(
-              height: AppSizes.hairline,
-              thickness: AppSizes.hairline,
-              color: Theme.of(context).colorScheme.onSurface
-                  .withValues(alpha: 0.08),
-            ),
-          ),
+          ],
           ..._sections,
-        ],
-      ),
+        ];
+        return ListView(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            AppSpacing.md,
+            AppSpacing.xl,
+            AppSpacing.md,
+            bottom,
+          ),
+          children: children,
+        );
+      },
     );
   }
 }
