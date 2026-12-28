@@ -443,6 +443,12 @@ class StreamResolver {
       }
     }
 
+    if (playlist) {
+      // An HLS address is proof only when its body is a real playlist, not an
+      // HTML error page served with a 200.
+      return _probePlaylist(stream.url, headers, probeTimeout, stream);
+    }
+
     final Response<void>? ranged = await _ranged(
       stream.url,
       headers,
@@ -452,6 +458,65 @@ class StreamResolver {
       return _describe(ranged, stream);
     }
     return null;
+  }
+
+  /// Fetches the first bytes of a playlist and accepts it only when it starts
+  /// with the HLS signature (`#EXTM3U`).
+  Future<ResolvedStream?> _probePlaylist(
+    String url,
+    Map<String, String> headers,
+    Duration probeTimeout,
+    VideoStream stream,
+  ) async {
+    try {
+      final Response<String> response = await _dio
+          .get<String>(
+            url,
+            options: Options(
+              headers: <String, String>{...headers, 'Range': 'bytes=0-2047'},
+              followRedirects: true,
+              maxRedirects: 6,
+              responseType: ResponseType.plain,
+              receiveTimeout: probeTimeout,
+              sendTimeout: probeTimeout,
+              validateStatus: (int? status) => status != null && status < 600,
+            ),
+          )
+          .timeout(probeTimeout + const Duration(milliseconds: 200));
+      final int status = response.statusCode ?? 0;
+      if (status != 200 && status != 206) return null;
+      final String type = _contentTypeOf(response.headers);
+      if (type.startsWith('text/html')) return null;
+      final String body = (response.data ?? '').trimLeft();
+      if (!body.startsWith('#EXTM3U')) return null;
+      final String finalUrl = response.realUri.toString().isEmpty
+          ? url
+          : response.realUri.toString();
+      final Map<String, String> merged = <String, String>{...stream.headers};
+      final String? cookies = _cookiesOf(response.headers);
+      if (cookies != null && cookies.isNotEmpty) {
+        final String? existing = _headerValue(merged, 'Cookie');
+        merged[_headerName(merged, 'Cookie') ?? 'Cookie'] =
+            existing == null || existing.isEmpty
+            ? cookies
+            : '$existing; $cookies';
+      }
+      merged.putIfAbsent('User-Agent', () => kSourceUserAgent);
+      return ResolvedStream(
+        url: finalUrl,
+        quality: stream.quality,
+        format: VideoFormat.hls,
+        headers: Map<String, String>.unmodifiable(merged),
+        subtitles: <VideoSubtitle>[
+          for (final VideoSubtitle subtitle in stream.subtitles)
+            VideoSubtitle(url: subtitle.url, language: subtitle.language),
+        ],
+        contentType: type.isEmpty ? 'application/vnd.apple.mpegurl' : type,
+      );
+    } on Object catch (error) {
+      _log('playlist', error);
+      return null;
+    }
   }
 
   static bool _looksLikePlaylist(String url) {
@@ -606,13 +671,19 @@ class StreamResolver {
     return fallback;
   }
 
-  static String _contentType(Response<void> response) {
-    final String raw = response.headers.value(Headers.contentTypeHeader) ?? '';
+  static String _contentType(Response<void> response) =>
+      _contentTypeOf(response.headers);
+
+  static String _contentTypeOf(Headers headers) {
+    final String raw = headers.value(Headers.contentTypeHeader) ?? '';
     return raw.split(';').first.trim().toLowerCase();
   }
 
-  static String? _cookies(Response<void> response) {
-    final List<String>? raw = response.headers.map['set-cookie'];
+  static String? _cookies(Response<void> response) =>
+      _cookiesOf(response.headers);
+
+  static String? _cookiesOf(Headers headers) {
+    final List<String>? raw = headers.map['set-cookie'];
     if (raw == null || raw.isEmpty) return null;
     final List<String> pairs = <String>[];
     for (final String line in raw) {

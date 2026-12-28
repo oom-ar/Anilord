@@ -173,7 +173,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   List<Episode> _episodes = const <Episode>[];
   bool _nextDismissed = false;
-  Timer? _nextCardTimer;
 
   bool _introUsed = false;
   bool _outroUsed = false;
@@ -537,7 +536,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _doubleTimer?.cancel();
     _titleTimer?.cancel();
     _boostTimer?.cancel();
-    _nextCardTimer?.cancel();
     _saveTimer?.cancel();
     _statsFlushTimer?.cancel();
     _clockTimer?.cancel();
@@ -2652,30 +2650,27 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               ),
             if (controls && _errorKind != null)
               _errorTopBar(l10n, animeTitle, episodeTitle, number),
-            if (!_locked && _errorKind == null) ...<Widget>[
-              if (_skipIntroVisible)
-                PositionedDirectional(
-                  end: AppSpacing.lg,
-                  bottom: 104,
-                  child: _skipButton(l10n.skipIntro, _skipIntro),
-                ),
-              if (_skipOutroVisible)
-                PositionedDirectional(
-                  end: AppSpacing.lg,
-                  bottom: 104,
-                  child: _skipButton(l10n.skipOutro, _skipOutro),
-                ),
-              if (nearEnd && next != null)
-                PositionedDirectional(
-                  end: AppSpacing.lg,
-                  bottom: 104,
-                  child: _nextCard(l10n, next, remaining, prefs),
-                )
-              else if (lastChip)
-                PositionedDirectional(
-                  end: AppSpacing.lg,
-                  bottom: 104,
-                  child: Container(
+            if (_floatingPrompt(next: next, lastChip: lastChip)
+                case final PlayerFloatingPrompt prompt)
+              PositionedDirectional(
+                end: AppSpacing.lg,
+                bottom: 104 + MediaQuery.paddingOf(context).bottom,
+                child: switch (prompt) {
+                  PlayerFloatingPrompt.nextEpisode => _nextCard(
+                    l10n,
+                    next!,
+                    remaining,
+                    prefs,
+                  ),
+                  PlayerFloatingPrompt.skipIntro => _skipButton(
+                    l10n.skipIntro,
+                    _skipIntro,
+                  ),
+                  PlayerFloatingPrompt.skipOutro => _skipButton(
+                    l10n.skipOutro,
+                    _skipOutro,
+                  ),
+                  PlayerFloatingPrompt.lastEpisode => Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.md,
                       vertical: AppSpacing.xs,
@@ -2701,7 +2696,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       ],
                     ),
                   ),
-                ),
+                },
+              ),
             ],
             if (_speed != 1 && !_boosting)
               PositionedDirectional(
@@ -3176,6 +3172,27 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     position: _position,
     duration: _duration,
   );
+
+  /// One floating card at a time. It never shows while locked, in PiP, over
+  /// an open sheet or panel, or on a failed stream.
+  PlayerFloatingPrompt? _floatingPrompt({
+    required Episode? next,
+    required bool lastChip,
+  }) {
+    return resolveFloatingPrompt(
+      surfaceVisible: !_locked && !_inPip && !_sheetOpen && _errorKind == null,
+      nextEpisodeVisible: next != null &&
+          shouldShowNextCard(
+            position: _position,
+            duration: _duration,
+            hasNext: true,
+            dismissed: _nextDismissed,
+          ),
+      skipOutroVisible: _skipOutroVisible,
+      skipIntroVisible: _skipIntroVisible,
+      lastEpisodeVisible: lastChip,
+    );
+  }
 
   Widget _topBar({
     required AppLocalizations l10n,

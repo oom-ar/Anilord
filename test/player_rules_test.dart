@@ -603,6 +603,51 @@ void main() {
     });
   });
 
+  group('one floating card at a time', () {
+    test('next episode wins conflicts and only one card is chosen', () {
+      expect(
+        resolveFloatingPrompt(
+          surfaceVisible: true,
+          nextEpisodeVisible: true,
+          skipOutroVisible: true,
+          skipIntroVisible: true,
+          lastEpisodeVisible: true,
+        ),
+        PlayerFloatingPrompt.nextEpisode,
+      );
+      expect(
+        resolveFloatingPrompt(
+          surfaceVisible: true,
+          nextEpisodeVisible: false,
+          skipOutroVisible: true,
+          skipIntroVisible: true,
+          lastEpisodeVisible: true,
+        ),
+        PlayerFloatingPrompt.skipOutro,
+      );
+      expect(
+        resolveFloatingPrompt(
+          surfaceVisible: false,
+          nextEpisodeVisible: true,
+          skipOutroVisible: true,
+          skipIntroVisible: true,
+          lastEpisodeVisible: true,
+        ),
+        isNull,
+      );
+      expect(
+        resolveFloatingPrompt(
+          surfaceVisible: true,
+          nextEpisodeVisible: false,
+          skipOutroVisible: false,
+          skipIntroVisible: false,
+          lastEpisodeVisible: false,
+        ),
+        isNull,
+      );
+    });
+  });
+
   group('player chrome', () {
     test('enter locks landscape immersive and restore returns portrait', () async {
       final List<String> calls = <String>[];

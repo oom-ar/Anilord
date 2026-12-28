@@ -163,6 +163,32 @@ int nextEpisodeCountdown({
       : remaining;
 }
 
+/// The one floating card the video surface may show at a time.
+///
+/// Only one card is drawn, in one fixed position above the progress bar.
+/// The next-episode card wins every conflict; the skip cards come before the
+/// resting «last episode» chip.
+enum PlayerFloatingPrompt { nextEpisode, skipOutro, skipIntro, lastEpisode }
+
+/// Chooses the single floating card to show, or null for none.
+///
+/// [surfaceVisible] is false while the screen is locked, a panel or sheet is
+/// open, PiP is active or playback failed: no card ever covers those.
+PlayerFloatingPrompt? resolveFloatingPrompt({
+  required bool surfaceVisible,
+  required bool nextEpisodeVisible,
+  required bool skipOutroVisible,
+  required bool skipIntroVisible,
+  required bool lastEpisodeVisible,
+}) {
+  if (!surfaceVisible) return null;
+  if (nextEpisodeVisible) return PlayerFloatingPrompt.nextEpisode;
+  if (skipOutroVisible) return PlayerFloatingPrompt.skipOutro;
+  if (skipIntroVisible) return PlayerFloatingPrompt.skipIntro;
+  if (lastEpisodeVisible) return PlayerFloatingPrompt.lastEpisode;
+  return null;
+}
+
 /// An episode counts as watched once half of it was seen.
 bool isWatchedAt({required Duration position, required Duration duration}) {
   if (duration <= Duration.zero) return false;
