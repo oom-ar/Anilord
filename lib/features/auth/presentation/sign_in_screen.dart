@@ -269,7 +269,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         TextButton(
           onPressed: _busy ? null : _continueAsGuest,
           style: TextButton.styleFrom(
-            minimumSize: const Size.fromHeight(44),
+            minimumSize: const Size.fromHeight(AppSizes.touchTarget),
             foregroundColor: theme.colorScheme.onSurfaceVariant,
             textStyle: theme.textTheme.labelMedium,
           ),

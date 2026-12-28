@@ -9,6 +9,7 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/updates/app_update.dart';
 import 'package:anilord/core/updates/app_update_download.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
+import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:anilord/features/settings/data/app_update_service.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -233,7 +234,7 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.xs,
                     ),
-                    child: Icon(
+                    child: AppDirectionalIcon(
                       AppIcons.arrowRight,
                       size: 16,
                       color: scheme.onSurfaceVariant,

@@ -1,6 +1,7 @@
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_divider.dart';
+import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A muted group heading that separates the three settings areas: watching,
@@ -247,7 +248,7 @@ class SettingsRow extends StatelessWidget {
                   padding: const EdgeInsetsDirectional.only(
                     start: AppSpacing.xs,
                   ),
-                  child: Icon(
+                  child: AppDirectionalIcon(
                     AppIcons.caretRight,
                     size: 15,
                     color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
@@ -287,10 +288,12 @@ class SettingsSwitchRow extends StatelessWidget {
       title: title,
       subtitle: subtitle,
       enabled: enabled,
+      // The whole row toggles, so the touch target never shrinks to the
+      // switch glyph alone; the switch keeps its full 48dp target too.
+      onTap: enabled ? () => onChanged(!value) : null,
       trailing: Switch(
         value: value,
         onChanged: enabled ? onChanged : null,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
     );
   }

@@ -20,6 +20,7 @@ import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/downloads/data/download_providers.dart';
@@ -3070,6 +3071,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           padding: const EdgeInsets.all(AppSpacing.sm),
           child: _RoundIcon(
             icon: AppIcons.arrowLeft,
+            directional: true,
             onPressed: _leave,
             tooltip: l10n.backLabel,
             background: false,
@@ -3200,6 +3202,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         children: <Widget>[
           _RoundIcon(
             icon: AppIcons.arrowLeft,
+            directional: true,
             onPressed: _leave,
             tooltip: l10n.backLabel,
           ),
@@ -4063,6 +4066,7 @@ class _RoundIcon extends StatelessWidget {
     this.background = true,
     this.size = 22,
     this.size2,
+    this.directional = false,
   });
 
   final IconData icon;
@@ -4072,13 +4076,18 @@ class _RoundIcon extends StatelessWidget {
   final double size;
   final double? size2;
 
+  /// Mirrors a directional glyph (a back arrow) in right-to-left layouts.
+  final bool directional;
+
   @override
   Widget build(BuildContext context) {
     final Widget button = IconButton(
       onPressed: onPressed,
       tooltip: tooltip,
       iconSize: size2 ?? size,
-      icon: Icon(icon, color: Colors.white),
+      icon: directional
+          ? AppDirectionalIcon(icon, color: Colors.white)
+          : Icon(icon, color: Colors.white),
     );
 
     if (!background) return button;

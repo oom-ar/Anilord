@@ -1,5 +1,6 @@
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/features/settings/data/legal_content.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,41 +17,51 @@ class LegalPage extends StatelessWidget {
     final ColorScheme scheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: Text(title),
+      ),
       body: SafeArea(
         top: false,
-        child: ListView(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            AppSpacing.xxl,
-          ),
-          children: <Widget>[
-            for (final LegalSection section in sections) ...<Widget>[
-              Text(
-                section.title,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.maxContentWidth,
+            ),
+            child: ListView(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                AppSpacing.xxl,
               ),
-              const SizedBox(height: AppSpacing.xs),
-              for (final String paragraph in section.body)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(
-                    bottom: AppSpacing.sm,
-                  ),
-                  child: Text(
-                    paragraph,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      height: 1.8,
+              children: <Widget>[
+                for (final LegalSection section in sections) ...<Widget>[
+                  Text(
+                    section.title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-          ],
+                  const SizedBox(height: AppSpacing.xs),
+                  for (final String paragraph in section.body)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        bottom: AppSpacing.sm,
+                      ),
+                      child: Text(
+                        paragraph,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.8,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );

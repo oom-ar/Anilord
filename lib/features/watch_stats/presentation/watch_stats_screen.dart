@@ -2,12 +2,14 @@ import 'dart:math' as math;
 
 import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
+import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_text_styles.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/motion.dart';
+import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/features/library/data/library_providers.dart';
@@ -15,6 +17,7 @@ import 'package:anilord/features/library/domain/library_section.dart';
 import 'package:anilord/features/watch_stats/data/watch_stats_providers.dart';
 import 'package:anilord/features/watch_stats/domain/watch_stats_models.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -73,7 +76,14 @@ class _WatchStatsScreenState extends ConsumerState<WatchStatsScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.watchStatsTitle)),
+      appBar: AppBar(
+        leading: AppBackButton(
+          onPressed: () => context.canPop()
+              ? context.pop()
+              : context.go(AppRoutes.settings),
+        ),
+        title: Text(l10n.watchStatsTitle),
+      ),
       body: SafeArea(
         bottom: false,
         child: ListView(

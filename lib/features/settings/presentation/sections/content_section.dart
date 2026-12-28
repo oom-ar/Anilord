@@ -111,7 +111,6 @@ class ContentSection extends ConsumerWidget {
               ? Switch(
                   value: enabled,
                   onChanged: (bool value) => _toggleAdult(context, ref, value),
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 )
               : Icon(
                   AppIcons.lockSimple,

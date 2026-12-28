@@ -9,6 +9,7 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_avatar.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
+import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
@@ -592,7 +593,7 @@ class _ProfileCompletionSheetState
                       IconButton(
                         onPressed: _submitting ? null : _back,
                         tooltip: l10n.backLabel,
-                        icon: const Icon(AppIcons.arrowLeft),
+                        icon: const AppDirectionalIcon(AppIcons.arrowLeft),
                       ),
                       Expanded(
                         child: Text(

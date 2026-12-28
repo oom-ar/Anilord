@@ -24,11 +24,13 @@ import 'package:anilord/core/theme/app_text_styles.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/copy_title.dart';
 import 'package:anilord/core/utils/motion.dart';
+import 'package:anilord/core/widgets/anime_list_card.dart';
 import 'package:anilord/core/widgets/anime_type_badge.dart';
 import 'package:anilord/core/widgets/app_divider.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
 import 'package:anilord/core/widgets/balanced_text.dart';
+import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/core/widgets/rating_star.dart';
@@ -770,7 +772,10 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                   ],
                   if (summary.status != AnimeStatus.unknown) ...<Widget>[
                     const SizedBox(height: AppSpacing.xs),
-                    _StatusPill(status: summary.status, l10n: l10n),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: AnimeStatusPill(status: summary.status),
+                    ),
                   ],
                 ],
               ),
@@ -1304,10 +1309,10 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                       ),
                       if (current?.isWatched ?? false) ...[
                         const SizedBox(width: AppSpacing.xxs),
-                        const Icon(
+                        Icon(
                           AppIcons.checkCircleFill,
                           size: 16,
-                          color: AppColors.statusOngoingOnLight,
+                          color: animeStatusColor(AnimeStatus.ongoing, scheme),
                         ),
                       ],
                     ],
@@ -1576,23 +1581,31 @@ class _BackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
+    final String tooltip = AppLocalizations.of(context).backLabel;
 
     return Center(
-      child: ClipOval(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: InkWell(
-            onTap: onPressed,
-            customBorder: const CircleBorder(),
-            child: Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              color: scheme.surface.withValues(alpha: 0.35),
-              child: Icon(
-                AppIcons.arrowLeft,
-                size: 20,
-                color: scheme.onSurface,
+      child: Tooltip(
+        message: tooltip,
+        child: Semantics(
+          button: true,
+          label: tooltip,
+          child: ClipOval(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: InkWell(
+                onTap: onPressed,
+                customBorder: const CircleBorder(),
+                child: Container(
+                  width: AppSizes.touchTarget,
+                  height: AppSizes.touchTarget,
+                  alignment: Alignment.center,
+                  color: scheme.surface.withValues(alpha: 0.35),
+                  child: AppDirectionalIcon(
+                    AppIcons.arrowLeft,
+                    size: 20,
+                    color: scheme.onSurface,
+                  ),
+                ),
               ),
             ),
           ),
@@ -1635,56 +1648,6 @@ class _RoundAction extends StatelessWidget {
               size: 22,
               color: active ? scheme.primary : scheme.onSurfaceVariant,
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.status, required this.l10n});
-
-  final AnimeStatus status;
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
-    final bool isDark = theme.brightness == Brightness.dark;
-
-    final Color color = switch (status) {
-      AnimeStatus.ongoing => AppColors.statusOngoingOnLight,
-      AnimeStatus.completed => scheme.onSurfaceVariant,
-      AnimeStatus.upcoming => AppColors.statusUpcomingOnLight,
-      AnimeStatus.paused => AppColors.rating,
-      AnimeStatus.unknown => scheme.onSurfaceVariant,
-    };
-    final String label = switch (status) {
-      AnimeStatus.ongoing => l10n.statusOngoing,
-      AnimeStatus.completed => l10n.statusCompleted,
-      AnimeStatus.upcoming => l10n.statusUpcoming,
-      AnimeStatus.paused => l10n.statusPaused,
-      AnimeStatus.unknown => l10n.statusUpcoming,
-    };
-
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: 4,
-        ),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: isDark ? 0.18 : 0.12),
-          borderRadius: AppRadii.pillShape,
-        ),
-        child: Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w600,
           ),
         ),
       ),
@@ -1988,7 +1951,7 @@ class _DetailsSkeleton extends StatelessWidget {
                         ),
                         foregroundColor: AppColors.mediaWhite,
                       ),
-                      icon: const Icon(AppIcons.arrowLeft),
+                      icon: const AppDirectionalIcon(AppIcons.arrowLeft),
                     ),
                   ),
                 ),

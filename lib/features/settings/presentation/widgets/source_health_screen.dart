@@ -2,6 +2,7 @@ import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/sources/health/source_health.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:flutter/services.dart';
@@ -59,6 +60,7 @@ class _SourceHealthScreenState extends ConsumerState<SourceHealthScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: Text(l10n.sourceHealthTitle),
         actions: <Widget>[
           IconButton(

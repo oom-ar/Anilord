@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/navigation/navigation_guard.dart';
+import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/settings/app_settings.dart';
-import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_density.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
@@ -18,6 +19,7 @@ import 'package:anilord/features/notifications/data/notification_center_provider
 import 'package:anilord/features/notifications/data/notification_store.dart';
 import 'package:anilord/features/notifications/domain/app_notification.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The in-app notifications centre: new episodes and finished downloads, in
@@ -85,6 +87,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: AppBackButton(
+          onPressed: () => context.canPop()
+              ? context.pop()
+              : context.go(AppRoutes.latest),
+        ),
         title: Text(l10n.notificationsTitle),
         actions: <Widget>[
           if (unread > 0)
@@ -95,12 +102,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             ),
           PopupMenuButton<void>(
             tooltip: l10n.clearAll,
-            color: theme.colorScheme.surface,
-            surfaceTintColor: AppColors.transparent,
-            elevation: 3,
-            shape: const RoundedRectangleBorder(
-              borderRadius: AppRadii.largeShape,
-            ),
             icon: const Icon(AppIcons.dotsThreeVertical),
             itemBuilder: (BuildContext context) => <PopupMenuEntry<void>>[
               PopupMenuItem<void>(

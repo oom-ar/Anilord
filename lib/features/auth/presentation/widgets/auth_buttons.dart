@@ -225,7 +225,7 @@ class AuthFooterPrompt extends StatelessWidget {
     return TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
-        minimumSize: const Size.fromHeight(44),
+        minimumSize: const Size.fromHeight(AppSizes.touchTarget),
         textStyle: theme.textTheme.labelMedium,
       ),
       child: Text.rich(
