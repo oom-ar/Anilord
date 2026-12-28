@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/sources/models/episode.dart';
@@ -277,7 +278,7 @@ Future<void> showDownloadAllRange(
   final bool? confirmed = await AppSheets.dialog<bool>(
     context,
     title: l10n.downloadAllTitle,
-    message: l10n.downloadAllBody(episodes.length),
+    message: appNumbersOf(context).text(l10n.downloadAllBody(episodes.length)),
     secondaryLabel: l10n.cancel,
     secondaryValue: false,
     primaryLabel: l10n.downloadAll,

@@ -184,27 +184,27 @@ class _EpisodeActions extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                flex: 2,
-                child: FilledButton.tonalIcon(
-                  onPressed: () {
-                    Navigator.of(context, rootNavigator: true).pop();
-                    AppNavigation.pushOnce(
-                      context,
-                      '/anime/${item.animeRef.opaque}',
-                    );
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: scheme.surfaceContainerHighest,
-                    foregroundColor: scheme.onSurface,
-                    minimumSize: const Size.fromHeight(52),
-                    shape: const StadiumBorder(),
-                  ),
-                  icon: const Icon(AppIcons.info, size: 18),
-                  label: Text(
-                    l10n.detailsAction,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+              Tooltip(
+                message: l10n.detailsAction,
+                child: Semantics(
+                  label: l10n.detailsAction,
+                  button: true,
+                  child: FilledButton.tonal(
+                    onPressed: () {
+                      Navigator.of(context, rootNavigator: true).pop();
+                      AppNavigation.pushOnce(
+                        context,
+                        '/anime/${item.animeRef.opaque}',
+                      );
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: scheme.surfaceContainerHighest,
+                      foregroundColor: scheme.onSurface,
+                      minimumSize: const Size(52, 52),
+                      padding: EdgeInsets.zero,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: const Icon(AppIcons.info, size: 20),
                   ),
                 ),
               ),
@@ -218,10 +218,10 @@ class _EpisodeActions extends ConsumerWidget {
   }
 }
 
-/// The download action of the Latest popup. Tap starts the default download
-/// and shows a spinner on the button while the reference resolves; long press
-/// opens the options popup after closing this one. The work itself lives in
-/// the coordinator, so it finishes even when the popup closes.
+/// The download action of the Latest popup. Tap and long press both open the
+/// options popup, so the working qualities and sizes are shown before any
+/// download starts. The work itself lives in the coordinator, so it finishes
+/// even when the popup closes.
 class _EpisodeDownloadButton extends ConsumerStatefulWidget {
   const _EpisodeDownloadButton({required this.item});
 
@@ -236,7 +236,7 @@ class _EpisodeDownloadButtonState
     extends ConsumerState<_EpisodeDownloadButton> {
   bool _busy = false;
 
-  Future<void> _tap() async {
+  Future<void> _openOptions() async {
     if (_busy) return;
     setState(() => _busy = true);
     final DownloadEpisodeActions actions = buildEpisodeActions(
@@ -248,23 +248,9 @@ class _EpisodeDownloadButtonState
       animeTitle: widget.item.animeTitle,
       isMovie: widget.item.isMovie,
     );
-    await actions.tap();
-    if (mounted) setState(() => _busy = false);
-  }
-
-  void _longPress() {
-    if (_busy) return;
-    final DownloadEpisodeActions actions = buildEpisodeActions(
-      context: context,
-      ref: ref,
-      anime: widget.item.anime,
-      episodeRef: widget.item.episodeRef,
-      episodeNumber: widget.item.episodeNumber,
-      animeTitle: widget.item.animeTitle,
-      isMovie: widget.item.isMovie,
-    );
     Navigator.of(context, rootNavigator: true).pop();
-    unawaited(actions.longPress());
+    await actions.longPress();
+    if (mounted) setState(() => _busy = false);
   }
 
   @override
@@ -275,9 +261,9 @@ class _EpisodeDownloadButtonState
     return Tooltip(
       message: l10n.downloadAction,
       child: GestureDetector(
-        onLongPress: _busy ? null : _longPress,
+        onLongPress: _busy ? null : _openOptions,
         child: FilledButton.tonal(
-          onPressed: _busy ? null : _tap,
+          onPressed: _busy ? null : _openOptions,
           style: FilledButton.styleFrom(
             backgroundColor: scheme.surfaceContainerHighest,
             foregroundColor: scheme.onSurface,

@@ -1,3 +1,4 @@
+import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/sources/models/episode.dart';
@@ -314,7 +315,7 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
                 controlAffinity: ListTileControlAffinity.leading,
                 dense: true,
                 title: Text(
-                  l10n.episodeBadge(episode.number),
+                  appNumbersOf(context).text(l10n.episodeBadge(episode.number)),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: disabled
                         ? scheme.onSurfaceVariant
@@ -361,7 +362,8 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    l10n.downloadSelectedCount(_selected.length),
+                    appNumbersOf(context)
+                        .text(l10n.downloadSelectedCount(_selected.length)),
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -372,7 +374,10 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
                       ? null
                       : () => _start(prefs.quality),
                   icon: const Icon(AppIcons.downloadSimple, size: 17),
-                  label: Text(l10n.downloadSelectedCount(_selected.length)),
+                  label: Text(
+                    appNumbersOf(context)
+                        .text(l10n.downloadSelectedCount(_selected.length)),
+                  ),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(0, 46),
                     padding: const EdgeInsetsDirectional.symmetric(

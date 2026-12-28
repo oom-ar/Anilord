@@ -20,9 +20,7 @@ import 'package:anilord/features/downloads/data/media_library.dart';
 import 'package:anilord/features/downloads/domain/download_item.dart';
 import 'package:anilord/features/downloads/domain/download_preferences.dart';
 import 'package:anilord/features/downloads/domain/download_rules.dart';
-import 'package:anilord/features/notifications/data/notification_inbox.dart';
 import 'package:anilord/features/notifications/data/notification_service.dart';
-import 'package:anilord/features/notifications/domain/app_notification.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:disk_space_plus/disk_space_plus.dart';
@@ -32,8 +30,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// What happened when a download was requested.
 enum DownloadStart { started, exists, insufficientSpace, failed }
 
-typedef DownloadResolver =
-    Future<List<ResolvedServer>> Function(EpisodeRef ref, {bool refresh});
+typedef DownloadResolver = Future<List<ResolvedServer>> Function(
+  EpisodeRef ref, {
+  bool refresh,
+});
 
 /// The downloader the interface talks to.
 abstract class DownloadService {
@@ -191,7 +191,8 @@ class HttpDownloadService implements DownloadService {
        _notifications = notifications, // ignore: prefer_initializing_formals
        _mediaLibrary = mediaLibrary, // ignore: prefer_initializing_formals
        _background = background ?? DownloadBackground(),
-       _resolveOverride = resolveOverride, // ignore: prefer_initializing_formals
+       // ignore: prefer_initializing_formals
+       _resolveOverride = resolveOverride,
        _dio = dio ?? _defaultDio();
 
   static Dio _defaultDio() => Dio(
@@ -1082,12 +1083,37 @@ class HttpDownloadService implements DownloadService {
               break;
             }
           }
-        }
-        if (entry == null) {
-          if (refreshed || (wantedTag != null && wantedTag.isNotEmpty)) {
-            // The selected entry is gone: report a failure, never substitute.
+          if (entry == null) {
+            // Entry paths can rotate between reads. Keep the same quality and
+            // update the tag; never switch to another quality.
+            final ResolvedStream? sameQuality = _pickDeclaredEntry(
+              entries,
+              current.copyWith(clearServerTag: true),
+              _prefs,
+            );
+            final String label = normalizedQualityLabel(current.quality);
+            final String pickedLabel = sameQuality == null
+                ? ''
+                : normalizedQualityLabel(sameQuality.quality);
+            final bool matches =
+                sameQuality != null &&
+                ((current.height > 0 &&
+                        sameQuality.qualityRank == current.height) ||
+                    (label.isNotEmpty && pickedLabel == label) ||
+                    (current.height <= 0 && sameQuality.qualityRank <= 0));
+            if (matches) entry = sameQuality;
+          }
+          if (entry == null) {
+            if (!refreshed && refreshes < 2) {
+              refreshes++;
+              refreshed = true;
+              continue;
+            }
             throw _LinkExpired();
           }
+        }
+        if (entry == null) {
+          if (refreshed) throw _LinkExpired();
           final DownloadPreferences prefs = _prefs;
           entry = _pickDeclaredEntry(entries, current, prefs);
           if (entry == null) throw _Unsupported();
@@ -1172,9 +1198,9 @@ class HttpDownloadService implements DownloadService {
       // Target height is fixed at selection time; the fallback quality only
       // applies when no height was chosen yet.
       final int targetHeight = _selectionHeight(current, prefs);
-      final List<
-        ({int position, ResolvedStream stream, String serverTag})
-      > candidates = <({int position, ResolvedStream stream, String serverTag})>[];
+      final List<({int position, ResolvedStream stream, String serverTag})>
+      candidates =
+          <({int position, ResolvedStream stream, String serverTag})>[];
       for (final ResolvedServer server in servers) {
         for (final ResolvedStream stream in server.streams) {
           if (stream.url.isEmpty) continue;
@@ -1209,9 +1235,7 @@ class HttpDownloadService implements DownloadService {
             a.stream,
             targetHeight,
           ).compareTo(_distance(b.stream, targetHeight));
-          return byQuality != 0
-              ? byQuality
-              : a.position.compareTo(b.position);
+          return byQuality != 0 ? byQuality : a.position.compareTo(b.position);
         });
         final ({int position, ResolvedStream stream, String serverTag}) best =
             candidates.first;
@@ -1221,15 +1245,13 @@ class HttpDownloadService implements DownloadService {
           (DownloadItem value) => value.copyWith(
             serverTag: best.serverTag,
             quality: stream.quality,
-            height: stream.qualityRank > 0
-                ? stream.qualityRank
-                : value.height,
+            height: stream.qualityRank > 0 ? stream.qualityRank : value.height,
           ),
         );
         matching.add(best);
       }
-      final ({int position, ResolvedStream stream, String serverTag})
-      chosen = matching.first;
+      final ({int position, ResolvedStream stream, String serverTag}) chosen =
+          matching.first;
       final ResolvedStream stream = chosen.stream;
       if (token.isCancelled) throw _Cancelled();
       final bool hls = stream.isHls || stream.format == VideoFormat.hls;
@@ -1452,8 +1474,7 @@ class HttpDownloadService implements DownloadService {
     await folder.create(recursive: true);
     final File target = File('${folder.path}/video.mp4');
     final int total = stream.length;
-    final bool canSplit =
-        stream.supportsRanges && total >= _parallelThreshold;
+    final bool canSplit = stream.supportsRanges && total >= _parallelThreshold;
     final List<DownloadRange> layout = _layoutRanges(
       total,
       _workerCount(total),
@@ -1686,14 +1707,18 @@ class HttpDownloadService implements DownloadService {
       final Duration elapsed = clock.elapsed;
       final Duration delta = elapsed - lastReport;
       if (delta <= Duration.zero) return;
-      final int speed = (windowBytes / math.max(1, delta.inMicroseconds) * 1000000).round();
+      final int speed =
+          (windowBytes / math.max(1, delta.inMicroseconds) * 1000000).round();
       lastReport = elapsed;
       windowBytes = 0;
       final List<DownloadRange> updated = <DownloadRange>[
         for (int index = 0; index < ranges.length; index++)
           ranges[index].copyWith(done: done[index]),
       ];
-      final int downloaded = done.fold<int>(0, (int sum, int value) => sum + value);
+      final int downloaded = done.fold<int>(
+        0,
+        (int sum, int value) => sum + value,
+      );
       _progress(
         item: item,
         fraction: total > 0 ? downloaded / total : 0,
@@ -1874,8 +1899,9 @@ class HttpDownloadService implements DownloadService {
         final Duration elapsed = clock.elapsed;
         final Duration delta = elapsed - windowStart;
         if (delta >= _progressInterval) {
-          final int speed = (windowBytes / math.max(1, delta.inMicroseconds) * 1000000)
-              .round();
+          final int speed =
+              (windowBytes / math.max(1, delta.inMicroseconds) * 1000000)
+                  .round();
           windowBytes = 0;
           windowStart = elapsed;
           _progress(
@@ -1929,7 +1955,8 @@ class HttpDownloadService implements DownloadService {
     try {
       for (int index = 0; index < layout.length; index++) {
         final File part = File('${folder.path}/video.part.$index');
-        if (!await part.exists() || await part.length() != layout[index].length) {
+        if (!await part.exists() ||
+            await part.length() != layout[index].length) {
           throw _Incomplete();
         }
         await out.addStream(part.openRead());
@@ -2626,14 +2653,6 @@ class HttpDownloadService implements DownloadService {
         ),
       );
     }
-    _recordCentre(
-      id: 'download:${item.id}',
-      kind: AppNotificationKind.downloadDone,
-      title: item.anime.title,
-      body: l10n.downloadCompletedNotification(item.episodeNumber),
-      coverUrl: item.anime.coverUrl,
-      route: route,
-    );
   }
 
   /// Copies the finished file into `Movies/Anilord/<title>/` and returns its
@@ -2685,48 +2704,8 @@ class HttpDownloadService implements DownloadService {
     }
   }
 
-  /// One row for the in-app centre, so a finished or failed download is also
-  /// readable inside the app and not only in the shade.
-  void _recordCentre({
-    required String id,
-    required AppNotificationKind kind,
-    required String title,
-    required String body,
-    String coverUrl = '',
-    String route = '',
-  }) {
-    unawaited(() async {
-      try {
-        await addToNotificationInbox(
-          await SharedPreferences.getInstance(),
-          AppNotification(
-            id: id,
-            kind: kind,
-            title: title,
-            body: body,
-            coverUrl: coverUrl,
-            route: route,
-            createdAt: DateTime.now(),
-          ),
-        );
-      } on Object {
-        // The centre is an extra; the download page is authoritative.
-      }
-    }());
-  }
-
   void _notifyFailed(String body, {DownloadItem? item}) {
     final AppLocalizations l10n = _localize();
-    if (item != null) {
-      _recordCentre(
-        id: 'download:${item.id}',
-        kind: AppNotificationKind.downloadFailed,
-        title: item.anime.title,
-        body: body,
-        coverUrl: item.anime.coverUrl,
-        route: '/downloads',
-      );
-    }
     if (item != null && _prefs.notifications) {
       unawaited(
         _notifications.failed(

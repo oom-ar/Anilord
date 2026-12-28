@@ -22,8 +22,8 @@ class NotificationBell extends ConsumerWidget {
     final int unread = ref.watch(unreadNotificationsProvider);
 
     return SizedBox(
-      width: 44,
-      height: 44,
+      width: 48,
+      height: 48,
       child: Stack(
         clipBehavior: Clip.none,
         children: <Widget>[
@@ -31,6 +31,11 @@ class NotificationBell extends ConsumerWidget {
             child: IconButton(
               onPressed: () => context.push(AppRoutes.notifications),
               tooltip: l10n.notificationsTitle,
+              style: IconButton.styleFrom(
+                backgroundColor: scheme.surfaceContainerHigh.withValues(
+                  alpha: 0.9,
+                ),
+              ),
               icon: Icon(
                 AppIcons.bell,
                 size: 22,

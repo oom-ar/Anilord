@@ -91,9 +91,7 @@ class _PhoneSettings extends StatelessWidget {
             SizedBox(height: AppSpacing.md),
             WatchStatsQuickGlance(),
             Padding(
-              padding: EdgeInsetsDirectional.symmetric(
-                vertical: AppSpacing.xl,
-              ),
+              padding: EdgeInsetsDirectional.symmetric(vertical: AppSpacing.xl),
               child: AppDivider(),
             ),
           ],
@@ -145,7 +143,7 @@ class _TabletSettings extends StatelessWidget {
             child: ListView(
               padding: EdgeInsetsDirectional.fromSTEB(
                 AppSpacing.lg,
-                AppSpacing.xl,
+                AppSpacing.xl + 40,
                 AppSpacing.xl,
                 bottom,
               ),

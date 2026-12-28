@@ -27,9 +27,8 @@ abstract final class AppToastDock {
   static final ValueNotifier<bool> tabActive = ValueNotifier<bool>(false);
 
   /// `0` when there is no dock to clear, `1` when it is fully visible.
-  static double get effective => tabActive.value
-      ? visibility.value.clamp(0.0, 1.0)
-      : 0;
+  static double get effective =>
+      tabActive.value ? visibility.value.clamp(0.0, 1.0) : 0;
 
   @visibleForTesting
   static void reset() {
@@ -141,8 +140,7 @@ abstract final class AppToast {
 
   /// Visible for tests: simulates the app going to the background.
   @visibleForTesting
-  static void debugSetLifecycle(AppLifecycleState state) =>
-      _onLifecycle(state);
+  static void debugSetLifecycle(AppLifecycleState state) => _onLifecycle(state);
 
   /// Called by the host on build and on locale change.
   static void _attachHost(AppLocalizations l10n) {
@@ -177,25 +175,22 @@ abstract final class AppToast {
     required bool hasAction,
   }) {
     final Duration base = switch (kind) {
-      AppToastKind.success || AppToastKind.info => const Duration(
-        milliseconds: 1800,
-      ),
-      AppToastKind.warning => const Duration(milliseconds: 2600),
-      AppToastKind.error => const Duration(milliseconds: 2800),
+      AppToastKind.success ||
+      AppToastKind.info => const Duration(milliseconds: 1400),
+      AppToastKind.warning => const Duration(milliseconds: 1900),
+      AppToastKind.error => const Duration(milliseconds: 2100),
     };
-    final Duration min = hasAction
-        ? const Duration(milliseconds: 4000)
-        : base;
+    final Duration min = hasAction ? const Duration(milliseconds: 3200) : base;
     final Duration max = hasAction
-        ? const Duration(milliseconds: 5000)
+        ? const Duration(milliseconds: 4200)
         : switch (kind) {
             AppToastKind.success ||
-            AppToastKind.info => const Duration(milliseconds: 2400),
-            AppToastKind.warning => const Duration(milliseconds: 3200),
-            AppToastKind.error => const Duration(milliseconds: 3600),
+            AppToastKind.info => const Duration(milliseconds: 1900),
+            AppToastKind.warning => const Duration(milliseconds: 2400),
+            AppToastKind.error => const Duration(milliseconds: 2800),
           };
     final Duration computed =
-        base + Duration(milliseconds: (characters * 18).clamp(0, 1000));
+        base + Duration(milliseconds: (characters * 14).clamp(0, 700));
     if (computed < min) return min;
     if (computed > max) return max;
     return computed;
@@ -256,8 +251,7 @@ abstract final class AppToast {
     // De-duplicate: the same message key (with the same argument) inside the
     // window is shown once.
     final DateTime? last = _lastShown[message];
-    if (    last != null &&
-        now.difference(last) < AppMotion.toastDedupeWindow) {
+    if (last != null && now.difference(last) < AppMotion.toastDedupeWindow) {
       return;
     }
 
@@ -270,9 +264,10 @@ abstract final class AppToast {
     if (short || placement == AppToastPlacement.top) {
       // Player and popup toasts stay brief so they never sit in the way.
       duration = Duration(
-        milliseconds: (duration.inMilliseconds * 0.75)
-            .round()
-            .clamp(1200, 3200),
+        milliseconds: (duration.inMilliseconds * 0.75).round().clamp(
+          1000,
+          2600,
+        ),
       );
     }
 
@@ -547,8 +542,7 @@ class _AppToastHostState extends State<AppToastHost>
         final bool popupOpen = AppPopups.hasOpen;
         final bool top =
             popupOpen ||
-            (data != null &&
-                data.request.placement == AppToastPlacement.top);
+            (data != null && data.request.placement == AppToastPlacement.top);
         final double dock = AppToastDock.effective;
         final double offset = top
             ? _topOffset(context, widget.ignoreTopInset)
@@ -579,46 +573,43 @@ class _AppToastHostState extends State<AppToastHost>
                   switchInCurve: AppCurves.standard,
                   switchOutCurve: Curves.easeInCubic,
                   layoutBuilder:
-                      (
-                        Widget? currentChild,
-                        List<Widget> previousChildren,
-                      ) => Stack(
-                        alignment: top
-                            ? Alignment.topCenter
-                            : Alignment.bottomCenter,
-                        children: <Widget>[
-                          ...previousChildren,
-                          ?currentChild,
-                        ],
-                      ),
-                  transitionBuilder: (Widget child, Animation<double> animation) {
-                    final Animation<double> curved = CurvedAnimation(
-                      parent: animation,
-                      curve: AppCurves.standard,
-                      reverseCurve: Curves.easeInCubic,
-                    );
-                    return FadeTransition(
-                      opacity: curved,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: Offset(0, top ? -0.25 : 0.25),
-                          end: Offset.zero,
-                        ).animate(curved),
-                        child: ScaleTransition(
-                          scale: Tween<double>(begin: 0.97, end: 1).animate(
-                            curved,
+                      (Widget? currentChild, List<Widget> previousChildren) =>
+                          Stack(
+                            alignment: top
+                                ? Alignment.topCenter
+                                : Alignment.bottomCenter,
+                            children: <Widget>[
+                              ...previousChildren,
+                              ?currentChild,
+                            ],
                           ),
-                          child: child,
-                        ),
-                      ),
-                    );
-                  },
+                  transitionBuilder:
+                      (Widget child, Animation<double> animation) {
+                        final Animation<double> curved = CurvedAnimation(
+                          parent: animation,
+                          curve: AppCurves.standard,
+                          reverseCurve: Curves.easeInCubic,
+                        );
+                        return FadeTransition(
+                          opacity: curved,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: Offset(0, top ? -0.25 : 0.25),
+                              end: Offset.zero,
+                            ).animate(curved),
+                            child: ScaleTransition(
+                              scale: Tween<double>(
+                                begin: 0.97,
+                                end: 1,
+                              ).animate(curved),
+                              child: child,
+                            ),
+                          ),
+                        );
+                      },
                   child: data == null
                       ? const SizedBox.shrink(key: ValueKey<String>('none'))
-                      : _ToastCard(
-                          key: ValueKey<int>(data.id),
-                          data: data,
-                        ),
+                      : _ToastCard(key: ValueKey<int>(data.id), data: data),
                 ),
               ),
             ),
@@ -686,10 +677,7 @@ class _ToastCardState extends State<_ToastCard> {
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: AppRadii.extraLargeShape,
-            side: BorderSide(
-              color: outline,
-              width: AppNavBar.borderWidth,
-            ),
+            side: BorderSide(color: outline, width: AppNavBar.borderWidth),
           ),
           clipBehavior: Clip.antiAlias,
           child: ConstrainedBox(

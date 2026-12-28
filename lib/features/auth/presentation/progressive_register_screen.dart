@@ -559,7 +559,8 @@ class _ProgressiveRegisterScreenState
             ),
             const SizedBox(width: AppSpacing.sm),
             Text(
-              l10n.stepOf(_visibleStep, _visibleStepCount),
+              appNumbersOf(context)
+                  .text(l10n.stepOf(_visibleStep, _visibleStepCount)),
               style: theme.textTheme.labelSmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -941,14 +942,15 @@ class _ProgressiveRegisterScreenState
               child: Text(
                 _birthDate() == null
                     ? l10n.birthDateChoose
-                    : formatBirthDate(l10n, _birthDate()!),
+                    : appNumbersOf(context)
+                          .text(formatBirthDate(l10n, _birthDate()!)),
               ),
             ),
             if (_birthYear != null)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.xs),
                 child: Text(
-                  l10n.ageYears(_computeAge()),
+                  appNumbersOf(context).text(l10n.ageYears(_computeAge())),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,

@@ -89,7 +89,17 @@ class _WatchStatsScreenState extends ConsumerState<WatchStatsScreen> {
               onChanged: (_Period value) => setState(() => _period = value),
             ),
             const SizedBox(height: AppSpacing.md),
-            if (dailyAsync.hasError || totalsAsync.hasError)
+            if ((dailyAsync.isLoading || totalsAsync.isLoading) &&
+                !data.hasData &&
+                !dailyAsync.hasError &&
+                !totalsAsync.hasError)
+              const Padding(
+                padding: EdgeInsets.only(top: AppSpacing.xxl),
+                child: Center(
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+              )
+            else if (dailyAsync.hasError || totalsAsync.hasError)
               AppErrorState(
                 icon: AppIcons.wifiSlash,
                 message: l10n.errorLoad,

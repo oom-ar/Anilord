@@ -517,7 +517,8 @@ class _ProfileCompletionSheetState
                   label: Text(
                     _birthDate == null
                         ? l10n.birthDateChoose
-                        : formatBirthDate(l10n, _birthDate!),
+                        : appNumbersOf(context)
+                              .text(formatBirthDate(l10n, _birthDate!)),
                   ),
                 ),
                 if (_birthDate != null)
@@ -591,11 +592,7 @@ class _ProfileCompletionSheetState
                       IconButton(
                         onPressed: _submitting ? null : _back,
                         tooltip: l10n.backLabel,
-                        icon: Icon(
-                          Directionality.of(context) == TextDirection.rtl
-                              ? AppIcons.arrowRight
-                              : AppIcons.arrowLeft,
-                        ),
+                        icon: const Icon(AppIcons.arrowLeft),
                       ),
                       Expanded(
                         child: Text(
@@ -634,7 +631,8 @@ class _ProfileCompletionSheetState
                   Align(
                     alignment: AlignmentDirectional.centerEnd,
                     child: Text(
-                      l10n.stepOf(_step + 1, _stepCount),
+                      appNumbersOf(context)
+                          .text(l10n.stepOf(_step + 1, _stepCount)),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -775,8 +773,7 @@ class CompletionSlideTransition extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool incoming =
-        (child.key as ValueKey<Object?>?)?.value == step;
+    final bool incoming = (child.key as ValueKey<Object?>?)?.value == step;
     final Offset begin = completionStepSlideBegin(
       forward: forward,
       incoming: incoming,
@@ -785,9 +782,10 @@ class CompletionSlideTransition extends StatelessWidget {
     return FadeTransition(
       opacity: animation,
       child: SlideTransition(
-        position: Tween<Offset>(begin: begin, end: Offset.zero).animate(
-          animation,
-        ),
+        position: Tween<Offset>(
+          begin: begin,
+          end: Offset.zero,
+        ).animate(animation),
         child: child,
       ),
     );

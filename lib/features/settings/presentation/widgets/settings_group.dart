@@ -3,7 +3,6 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_divider.dart';
 import 'package:material_ui/material_ui.dart';
 
-
 /// A muted group heading that separates the three settings areas: watching,
 /// app, and more. Section cards below it keep their own smaller titles.
 class SettingsGroupHeader extends StatelessWidget {
@@ -130,6 +129,7 @@ class SettingsRow extends StatelessWidget {
     required this.icon,
     required this.title,
     this.value,
+    this.valueDirection,
     this.subtitle,
     this.footer,
     this.trailing,
@@ -142,6 +142,7 @@ class SettingsRow extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? value;
+  final TextDirection? valueDirection;
   final String? subtitle;
   final Widget? footer;
   final Widget? trailing;
@@ -192,6 +193,8 @@ class SettingsRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyLarge?.copyWith(
                         color: destructive ? scheme.error : scheme.onSurface,
                       ),
@@ -215,11 +218,20 @@ class SettingsRow extends StatelessWidget {
                   padding: const EdgeInsetsDirectional.only(
                     start: AppSpacing.sm,
                   ),
-                  child: Text(
-                    value!,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.sizeOf(context).width * 0.46,
+                    ),
+                    child: Text(
+                      value!,
+                      textDirection: valueDirection,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
@@ -236,9 +248,7 @@ class SettingsRow extends StatelessWidget {
                     start: AppSpacing.xs,
                   ),
                   child: Icon(
-                    Directionality.of(context) == TextDirection.rtl
-                        ? AppIcons.caretLeft
-                        : AppIcons.caretRight,
+                    AppIcons.caretRight,
                     size: 15,
                     color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
                   ),

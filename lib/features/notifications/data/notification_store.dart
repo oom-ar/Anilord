@@ -136,7 +136,7 @@ class NotificationStore {
         final Object? decoded = jsonDecode(entry);
         if (decoded is! Map) continue;
         final AppNotification item = AppNotification.fromJson(_asMap(decoded));
-        if (item.id.isEmpty) continue;
+        if (item.id.isEmpty || item.isDownload) continue;
         await _box.put(item.id, item.toJson());
       } on Object {
         // A malformed entry is skipped.
@@ -149,10 +149,14 @@ class NotificationStore {
   }
 
   List<AppNotification> _read() {
-    final List<AppNotification> items = <AppNotification>[
-      for (final Object? value in _box.values)
-        if (value is Map) AppNotification.fromJson(_asMap(value)),
-    ];
+    final List<AppNotification> items = <AppNotification>[];
+    for (final Object? value in _box.values) {
+      if (value is! Map) continue;
+      final AppNotification item = AppNotification.fromJson(_asMap(value));
+      // Download events stay in the system tray, never in this centre.
+      if (item.isDownload) continue;
+      items.add(item);
+    }
     items.sort(
       (AppNotification a, AppNotification b) =>
           b.createdAt.compareTo(a.createdAt),

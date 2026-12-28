@@ -61,7 +61,7 @@ class ProfileHeader extends ConsumerWidget {
             child: FilledButton(
               onPressed: () => context.push(AppRoutes.signIn),
               style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 38),
+                minimumSize: const Size(0, 48),
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                 shape: const RoundedRectangleBorder(
                   borderRadius: AppRadii.pillShape,

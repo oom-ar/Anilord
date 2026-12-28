@@ -24,11 +24,6 @@ import 'package:skeletonizer/skeletonizer.dart';
 /// Reads what an episode will cost before anything is queued.
 typedef EstimateLoader = Future<DownloadEstimate> Function(Episode episode);
 
-/// Reads the declared quality/server list at once, without probing.
-typedef DeclaredEstimateLoader = Future<DownloadEstimate> Function(
-  Episode episode,
-);
-
 /// One selected download rendition: its display label, height and, for a
 /// quality-as-server source, the exact server entry it belongs to.
 @immutable
@@ -81,8 +76,6 @@ Future<void> showDownloadOptionsSheet(
       episodes: episodes,
       defaultQuality: prefs.quality,
       fallbackQuality: prefs.fallbackQuality,
-      loadDeclared: (Episode episode) =>
-          container.read(downloadProbeProvider).declared(episode),
       loadEstimate: (Episode episode) =>
           container.read(downloadProbeProvider).estimate(episode),
       loadFreeBytes: () => container.read(downloadsFreeSpaceProvider.future),
@@ -191,7 +184,6 @@ class DownloadOptionsSheet extends StatefulWidget {
     required this.loadEstimate,
     required this.loadFreeBytes,
     required this.onStart,
-    this.loadDeclared,
     this.onStartDetailed,
     this.onStartMobile,
     this.onStartDetailedMobile,
@@ -205,7 +197,6 @@ class DownloadOptionsSheet extends StatefulWidget {
   final DownloadQuality defaultQuality;
   final DownloadQuality fallbackQuality;
   final EstimateLoader loadEstimate;
-  final DeclaredEstimateLoader? loadDeclared;
   final FreeSpaceLoader loadFreeBytes;
   final DownloadStarter onStart;
   final DetailedDownloadStarter? onStartDetailed;
@@ -246,31 +237,8 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
   void initState() {
     super.initState();
     unawaited(_loadFreeSpace());
-    unawaited(_loadDeclaredAll());
     unawaited(_probeAll());
     _height = widget.defaultQuality.height;
-  }
-
-  /// Paints the complete declared quality/server list at once, before any
-  /// link is extracted or probed.
-  Future<void> _loadDeclaredAll() async {
-    final DeclaredEstimateLoader? loader = widget.loadDeclared;
-    if (loader == null) return;
-    for (final Episode episode in _episodes) {
-      final String key = episode.ref.opaque;
-      try {
-        final DownloadEstimate declared = await loader(episode);
-        if (!mounted) return;
-        if (declared.isEmpty) continue;
-        setState(() {
-          _estimates[key] = declared;
-          _estimated[key] = declared;
-        });
-        _applyInitialHeight();
-      } on Object {
-        // The full probe below still fills the list.
-      }
-    }
   }
 
   @override
@@ -374,12 +342,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
         if (seen.add(key)) options.add(quality);
       }
     }
-    if (options.isEmpty) {
-      return <ProbedQuality>[
-        for (final DownloadQuality quality in DownloadQuality.values)
-          ProbedQuality(height: quality.height, label: quality.resolution),
-      ];
-    }
+    if (options.isEmpty) return const <ProbedQuality>[];
     final List<int> order = <int>[for (int i = 0; i < options.length; i++) i];
     order.sort((int a, int b) {
       final int byHeight = options[b].height.compareTo(options[a].height);
@@ -515,6 +478,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
 
   Future<void> _start({bool allowMobileOnce = false}) async {
     if (_busy) return;
+    if (_availableOptions().isEmpty) return;
     setState(() => _busy = true);
     final AppLocalizations l10n = AppLocalizations.of(context);
     final Map<String, DownloadQuality> qualities = <String, DownloadQuality>{};
@@ -589,6 +553,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     final int? total = _totalBytes;
     final Duration? duration = _totalDuration;
     final bool? room = _hasRoom;
+    final bool probing = _probing.values.any((bool active) => active);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -608,7 +573,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
               children: <Widget>[
                 _header(theme, scheme, l10n),
                 const SizedBox(height: AppSpacing.md),
-                _qualityChips(options, theme, scheme),
+                _qualityChips(options, theme, scheme, l10n, probing),
                 const SizedBox(height: AppSpacing.sm),
                 _summaryLine(theme, scheme, l10n, total, duration),
                 const SizedBox(height: AppSpacing.md),
@@ -670,11 +635,13 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
               ),
               const SizedBox(height: AppSpacing.xxs),
               Text(
-                _multiple
-                    ? l10n.downloadEpisodesCount(_episodes.length)
-                    : _episodes.first.number == 0
-                    ? l10n.downloadAction
-                    : l10n.episodeBadge(_episodes.first.number),
+                appNumbersOf(context).text(
+                  _multiple
+                      ? l10n.downloadEpisodesCount(_episodes.length)
+                      : _episodes.first.number == 0
+                      ? l10n.downloadAction
+                      : l10n.episodeBadge(_episodes.first.number),
+                ),
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: scheme.primary,
                   fontWeight: FontWeight.w600,
@@ -691,7 +658,17 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     List<ProbedQuality> options,
     ThemeData theme,
     ColorScheme scheme,
+    AppLocalizations l10n,
+    bool probing,
   ) {
+    if (options.isEmpty) {
+      return Text(
+        probing ? l10n.downloadPreparing : l10n.downloadNoLinks,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      );
+    }
     final String? selectedLabel = _label;
     final int selectedHeight = _height ?? widget.defaultQuality.height;
     return Wrap(
@@ -944,7 +921,10 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
       l10n.downloadTotalLine(size),
       if (clock.isNotEmpty) clock,
     ].join(' • ');
-    final bool blocked = room == false;
+    final bool probing = _probing.values.any((bool active) => active);
+    final bool noQualities = _availableOptions().isEmpty && !probing;
+    final bool waiting = probing && _availableOptions().isEmpty;
+    final bool blocked = room == false || noQualities;
 
     return Container(
       padding: const EdgeInsetsDirectional.fromSTEB(
@@ -989,9 +969,11 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
             SizedBox(
               height: 50,
               child: FilledButton.icon(
-                onPressed: _busy || blocked ? null : _start,
+                onPressed: _busy || blocked || waiting ? null : _start,
                 icon: const Icon(AppIcons.downloadSimple, size: 18),
-                label: Text(l10n.downloadSelectedCount(_episodes.length)),
+                label: Text(
+                  numbers.text(l10n.downloadSelectedCount(_episodes.length)),
+                ),
                 style: FilledButton.styleFrom(
                   backgroundColor: scheme.primary,
                   foregroundColor: scheme.onPrimary,
@@ -1002,7 +984,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
             if (blocked) ...<Widget>[
               const SizedBox(height: AppSpacing.xxs),
               Text(
-                l10n.downloadStorageFull,
+                noQualities ? l10n.downloadNoLinks : l10n.downloadStorageFull,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: scheme.error,

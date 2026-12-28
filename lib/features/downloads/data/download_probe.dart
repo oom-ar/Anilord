@@ -120,42 +120,6 @@ class DownloadProbe {
   final Map<String, Future<DownloadEstimate>> _inflight =
       <String, Future<DownloadEstimate>>{};
 
-  /// The declared list of a quality-as-server episode: every entry appears
-  /// at once, with no probing, so the popup can paint the full set immediately.
-  Future<DownloadEstimate> declared(Episode episode) async {
-    if (!_repository.isQualityAsServer(episode.ref.sourceId)) {
-      return DownloadEstimate.empty;
-    }
-    try {
-      final List<VideoServer> servers = await _repository.servers(
-        episode.ref,
-      );
-      if (servers.isEmpty) return DownloadEstimate.empty;
-      final List<String> raw = <String>[
-        for (final VideoServer server in servers)
-          server.streams.isEmpty ? '' : server.streams.first.quality,
-      ];
-      final List<String> labels = _labelsFor(raw);
-      return DownloadEstimate(
-        qualities: <ProbedQuality>[
-          for (int i = 0; i < servers.length; i++)
-            ProbedQuality(
-              height: servers[i].streams.isEmpty
-                  ? 0
-                  : servers[i].streams.first.qualityRank,
-              label: labels[i],
-              entryTag: servers[i].streams.isEmpty
-                  ? null
-                  : _entryTagOf(servers[i].streams.first),
-            ),
-        ],
-        duration: episode.duration,
-      );
-    } on Object {
-      return DownloadEstimate.empty;
-    }
-  }
-
   Future<DownloadEstimate> estimate(
     Episode episode, {
     bool refresh = false,
@@ -286,12 +250,7 @@ class DownloadProbe {
       return DownloadEstimate.empty;
     }
     if (servers.isEmpty) return DownloadEstimate.empty;
-    final List<String> raw = <String>[
-      for (final VideoServer server in servers)
-        server.streams.isEmpty ? '' : server.streams.first.quality,
-    ];
-    final List<String> labels = _labelsFor(raw);
-    final List<ProbedQuality?> qualities = List<ProbedQuality?>.filled(
+    final List<_DeclaredQuality?> qualities = List<_DeclaredQuality?>.filled(
       servers.length,
       null,
     );
@@ -306,48 +265,59 @@ class DownloadProbe {
         final VideoStream declared = server.streams.isEmpty
             ? const VideoStream(url: '', quality: '', format: VideoFormat.other)
             : server.streams.first;
-        int height = declared.qualityRank;
-        int? bytes;
-        final String? tag = declared.url.isEmpty ? null : _entryTagOf(declared);
+        if (declared.url.isEmpty) continue;
         try {
-          if (declared.url.isNotEmpty) {
-            final List<ResolvedStream> resolved =
-                await _repository.resolveDeclared(episode.ref, declared);
-            if (resolved.isNotEmpty) {
-              final ResolvedStream stream = resolved.first;
-              if (stream.qualityRank > 0) height = stream.qualityRank;
-              final bool hls =
-                  stream.isHls || stream.format == VideoFormat.hls;
-              if (!hls && stream.length > 0) {
-                bytes = stream.length;
-              } else if (hls) {
-                final _HlsFacts? facts = await _hlsFacts(stream);
-                if (facts != null) {
-                  duration ??= facts.duration;
-                  bytes = facts.bytes;
-                }
-              }
+          // Only an entry that resolves to a real media link is offered, so
+          // the popup never shows a quality that cannot be downloaded.
+          final List<ResolvedStream> resolved = await _repository
+              .resolveDeclared(episode.ref, declared);
+          if (resolved.isEmpty) continue;
+          final ResolvedStream stream = resolved.first;
+          final int height = stream.qualityRank > 0
+              ? stream.qualityRank
+              : declared.qualityRank;
+          int? bytes;
+          final bool hls = stream.isHls || stream.format == VideoFormat.hls;
+          if (!hls && stream.length > 0) {
+            bytes = stream.length;
+          } else if (hls) {
+            final _HlsFacts? facts = await _hlsFacts(stream);
+            if (facts != null) {
+              duration ??= facts.duration;
+              bytes = facts.bytes;
             }
           }
+          qualities[index] = _DeclaredQuality(
+            raw: declared.quality,
+            height: height,
+            bytes: bytes,
+            entryTag: _entryTagOf(declared),
+          );
         } on Object {
-          // An entry that cannot be sized still stays in the list.
+          // An entry that cannot be resolved is not offered.
         }
-        qualities[index] = ProbedQuality(
-          height: height,
-          label: labels[index],
-          bytes: bytes,
-          approximate: bytes != null,
-          entryTag: tag,
-        );
       }
     }
 
     await Future.wait(<Future<void>>[
       for (int i = 0; i < math.min(workers, servers.length); i++) worker(),
     ]);
+    final List<_DeclaredQuality> working = <_DeclaredQuality>[
+      for (final _DeclaredQuality? quality in qualities) ?quality,
+    ];
+    final List<String> labels = _labelsFor(<String>[
+      for (final _DeclaredQuality quality in working) quality.raw,
+    ]);
     return DownloadEstimate(
       qualities: <ProbedQuality>[
-        for (final ProbedQuality? quality in qualities) ?quality,
+        for (int i = 0; i < working.length; i++)
+          ProbedQuality(
+            height: working[i].height,
+            label: labels[i],
+            bytes: working[i].bytes,
+            approximate: working[i].bytes != null,
+            entryTag: working[i].entryTag,
+          ),
       ],
       duration: duration,
     );
@@ -443,6 +413,21 @@ class DownloadProbe {
     if (_cache.length >= _cacheLimit) _cache.remove(_cache.keys.first);
     _cache[key] = _CachedEstimate(value, now);
   }
+}
+
+@immutable
+class _DeclaredQuality {
+  const _DeclaredQuality({
+    required this.raw,
+    required this.height,
+    required this.bytes,
+    required this.entryTag,
+  });
+
+  final String raw;
+  final int height;
+  final int? bytes;
+  final String entryTag;
 }
 
 @immutable

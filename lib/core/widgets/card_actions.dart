@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/navigation/navigation_guard.dart';
 import 'package:anilord/core/router/app_navigator.dart';
@@ -31,6 +32,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
+
 /// The medium tap that opens every card sheet, shared so it feels identical on
 /// every surface.
 Future<void> cardLongPressHaptic() => HapticFeedback.mediumImpact();
@@ -49,7 +51,7 @@ Future<void> showLatestEpisodeActions(
     context,
     title: item.animeTitle,
     coverUrl: item.coverUrl,
-    subtitle: l10n.episodeBadge(item.episodeNumber),
+    subtitle: appNumbersOf(context).text(l10n.episodeBadge(item.episodeNumber)),
     actions: <CardAction>[
       CardAction(
         icon: AppIcons.playFill,
@@ -243,7 +245,7 @@ Future<void> showDownloadRowActions(
     context,
     title: item.anime.title,
     coverUrl: item.anime.coverUrl,
-    subtitle: l10n.episodeBadge(item.episodeNumber),
+    subtitle: appNumbersOf(context).text(l10n.episodeBadge(item.episodeNumber)),
     actions: <CardAction>[
       CardAction(
         icon: AppIcons.playFill,

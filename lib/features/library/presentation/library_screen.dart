@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:anilord/core/constants/storage_keys.dart';
+import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/navigation/focus_policy.dart';
 import 'package:anilord/core/navigation/navigation_guard.dart';
@@ -398,7 +399,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         ),
         Expanded(
           child: Text(
-            l10n.selectionCount(_selected.length),
+            appNumbersOf(context).text(l10n.selectionCount(_selected.length)),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleMedium?.copyWith(
@@ -515,7 +516,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                 borderRadius: AppRadii.pillShape,
               ),
               child: Text(
-                '$count',
+                appNumbersOf(context).integer(count),
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                   fontSize: 10,
@@ -756,7 +757,9 @@ class _SectionList extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          l10n.lastWatchedEpisode(last.episodeNumber),
+                          appNumbersOf(
+                            context,
+                          ).text(l10n.lastWatchedEpisode(last.episodeNumber)),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),

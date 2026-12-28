@@ -12,6 +12,7 @@ import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_surfaces.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/widgets/app_network_image.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
 import 'package:anilord/core/widgets/balanced_text.dart';
@@ -373,7 +374,7 @@ class _HeroCarouselState extends ConsumerState<HeroCarousel>
                   const SizedBox(height: AppSpacing.xs),
                   _actions(item, entry, l10n, theme, scheme),
                   const SizedBox(height: AppSpacing.xs),
-                  _dots(scheme),
+                  _dots(context, scheme),
                 ],
               ),
             ),
@@ -505,22 +506,46 @@ class _HeroCarouselState extends ConsumerState<HeroCarousel>
     );
   }
 
-  Widget _dots(ColorScheme scheme) {
+  Widget _dots(BuildContext context, ColorScheme scheme) {
+    final Duration slide = motionDuration(
+      context,
+      const Duration(milliseconds: 400),
+    );
+    final Duration step = motionDuration(
+      context,
+      const Duration(milliseconds: 260),
+    );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         for (int i = 0; i < widget.items.length; i++)
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 260),
-            curve: AppCurves.standard,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            width: i == _index ? 16 : 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: i == _index
-                  ? scheme.primary
-                  : AppColors.mediaWhite.withValues(alpha: 0.4),
-              borderRadius: AppRadii.pillShape,
+          Semantics(
+            button: true,
+            selected: i == _index,
+            label: widget.items[i].title,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _controller.animateToPage(
+                i,
+                duration: slide,
+                curve: Curves.easeOutCubic,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: AnimatedContainer(
+                  duration: step,
+                  curve: AppCurves.standard,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: i == _index ? 16 : 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: i == _index
+                        ? scheme.primary
+                        : AppColors.mediaWhite.withValues(alpha: 0.4),
+                    borderRadius: AppRadii.pillShape,
+                  ),
+                ),
+              ),
             ),
           ),
       ],

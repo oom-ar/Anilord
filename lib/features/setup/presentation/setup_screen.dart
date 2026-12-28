@@ -81,89 +81,95 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
 
-    return Scaffold(
-      backgroundColor: AppColors.transparent,
-      body: SafeArea(
-        child: Column(
-          children: <Widget>[
-            const SizedBox(height: AppSpacing.lg),
-            Hero(
-              tag: 'app-mark',
-              child: Image.asset(
-                'assets/branding/splash_mark.png',
-                width: 64,
-                height: 64,
-                filterQuality: FilterQuality.high,
+    return PopScope(
+      canPop: _index == 0,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (!didPop && _index > 0 && !_finishing) _back();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.transparent,
+        body: SafeArea(
+          child: Column(
+            children: <Widget>[
+              const SizedBox(height: AppSpacing.lg),
+              Hero(
+                tag: 'app-mark',
+                child: Image.asset(
+                  'assets/branding/splash_mark.png',
+                  width: 64,
+                  height: 64,
+                  filterQuality: FilterQuality.high,
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            SmoothPageIndicator(
-              controller: _pages,
-              count: _last + 1,
-              effect: ExpandingDotsEffect(
-                activeDotColor: scheme.primary,
-                dotColor: scheme.onSurfaceVariant.withValues(alpha: 0.24),
-                dotHeight: 5,
-                dotWidth: 5,
-                expansionFactor: 3,
-                spacing: 4,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Expanded(
-              child: PageView(
+              const SizedBox(height: AppSpacing.lg),
+              SmoothPageIndicator(
                 controller: _pages,
-                physics: const NeverScrollableScrollPhysics(),
-                onPageChanged: (int value) => setState(() => _index = value),
-                children: const <Widget>[
-                  _LanguagePage(),
-                  _AppearancePage(),
-                  _ContentPage(),
-                  _NotificationsPage(),
-                ],
+                count: _last + 1,
+                effect: ExpandingDotsEffect(
+                  activeDotColor: scheme.primary,
+                  dotColor: scheme.onSurfaceVariant.withValues(alpha: 0.24),
+                  dotHeight: 5,
+                  dotWidth: 5,
+                  expansionFactor: 3,
+                  spacing: 4,
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                AppSpacing.lg,
-                AppSpacing.sm,
-                AppSpacing.lg,
-                AppSpacing.lg,
+              const SizedBox(height: AppSpacing.xs),
+              Expanded(
+                child: PageView(
+                  controller: _pages,
+                  physics: const NeverScrollableScrollPhysics(),
+                  onPageChanged: (int value) => setState(() => _index = value),
+                  children: const <Widget>[
+                    _LanguagePage(),
+                    _AppearancePage(),
+                    _ContentPage(),
+                    _NotificationsPage(),
+                  ],
+                ),
               ),
-              child: Row(
-                children: <Widget>[
-                  AnimatedSwitcher(
-                    duration: motionDuration(context, AppDurations.fast),
-                    switchInCurve: AppCurves.standard,
-                    switchOutCurve: AppCurves.standard,
-                    child: _index > 0
-                        ? TextButton(
-                            key: const ValueKey<String>('setup-back'),
-                            onPressed: _finishing ? null : _back,
-                            child: Text(l10n.setupBack),
-                          )
-                        : const SizedBox.shrink(
-                            key: ValueKey<String>('setup-back-none'),
-                          ),
-                  ),
-                  const Spacer(),
-                  FilledButton(
-                    onPressed: _finishing || !_canContinue ? null : _next,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(120, 48),
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: AppRadii.pillShape,
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    AnimatedSwitcher(
+                      duration: motionDuration(context, AppDurations.fast),
+                      switchInCurve: AppCurves.standard,
+                      switchOutCurve: AppCurves.standard,
+                      child: _index > 0
+                          ? TextButton(
+                              key: const ValueKey<String>('setup-back'),
+                              onPressed: _finishing ? null : _back,
+                              child: Text(l10n.setupBack),
+                            )
+                          : const SizedBox.shrink(
+                              key: ValueKey<String>('setup-back-none'),
+                            ),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: _finishing || !_canContinue ? null : _next,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(120, 48),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadii.pillShape,
+                        ),
+                        textStyle: theme.textTheme.labelLarge,
                       ),
-                      textStyle: theme.textTheme.labelLarge,
+                      child: Text(
+                        _index == _last ? l10n.setupStart : l10n.setupNext,
+                      ),
                     ),
-                    child: Text(
-                      _index == _last ? l10n.setupStart : l10n.setupNext,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

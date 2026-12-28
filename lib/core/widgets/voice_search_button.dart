@@ -4,6 +4,7 @@ import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/navigation/focus_policy.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/voice/voice_search_providers.dart';
 import 'package:anilord/core/voice/voice_search_service.dart';
 import 'package:anilord/core/voice/voice_search_sheet.dart';
@@ -128,7 +129,7 @@ class _VoiceSearchSlotState extends ConsumerState<VoiceSearchSlot> {
           width: AppSizes.touchTarget,
           height: AppSizes.touchTarget,
           child: AnimatedSwitcher(
-            duration: AppDurations.fast,
+            duration: motionDuration(context, AppDurations.fast),
             switchInCurve: AppCurves.standard,
             switchOutCurve: AppCurves.standard,
             transitionBuilder: (Widget child, Animation<double> animation) {

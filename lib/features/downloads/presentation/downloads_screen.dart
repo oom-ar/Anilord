@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/settings/app_settings.dart';
 import 'package:anilord/core/settings/content_preferences.dart';
@@ -101,7 +102,8 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     final bool? confirmed = await AppSheets.dialog<bool>(
       context,
       title: l10n.deleteSelectedTitle,
-      message: l10n.deleteSelectedBody(_selected.length),
+      message: appNumbersOf(context)
+          .text(l10n.deleteSelectedBody(_selected.length)),
       secondaryLabel: l10n.cancel,
       secondaryValue: false,
       primaryLabel: l10n.downloadDelete,
@@ -135,7 +137,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         ),
         Expanded(
           child: Text(
-            l10n.selectionCount(_selected.length),
+            appNumbersOf(context).text(l10n.selectionCount(_selected.length)),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleMedium?.copyWith(
@@ -223,11 +225,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                             IconButton(
                               onPressed: () => context.pop(),
                               tooltip: l10n.backLabel,
-                              icon: Icon(
-                                Directionality.of(context) == TextDirection.rtl
-                                    ? AppIcons.caretRight
-                                    : AppIcons.caretLeft,
-                              ),
+                              icon: const Icon(AppIcons.caretLeft),
                             ),
                             Expanded(
                               child: Text(
@@ -286,26 +284,45 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                 ),
               ),
               Expanded(
-                child: AnimatedSwitcher(
-                  duration: motionDuration(context, AppDurations.fast),
-                  switchInCurve: AppCurves.standard,
-                  switchOutCurve: AppCurves.standard,
-                  child: _segment == 0
-                      ? _ActiveList(
-                          key: const ValueKey<String>('active'),
-                          items: active,
-                          onDelete: _cancel,
-                        )
-                      : _CompletedList(
-                          key: const ValueKey<String>('completed'),
-                          items: completed,
-                          onDelete: _delete,
-                          selected: _selected,
-                          selecting: _selecting,
-                          onToggle: _toggleSelected,
-                          onSelectMode: _startSelection,
+                child: async.isLoading && !async.hasValue
+                    ? Center(
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: scheme.primary,
                         ),
-                ),
+                      )
+                    : async.hasError && !async.hasValue
+                    ? Center(
+                        child: SingleChildScrollView(
+                          child: AppErrorState(
+                            icon: AppIcons.wifiSlash,
+                            message: l10n.errorLoad,
+                            retryLabel: l10n.retry,
+                            onRetry: () =>
+                                ref.invalidate(downloadItemsProvider),
+                          ),
+                        ),
+                      )
+                    : AnimatedSwitcher(
+                        duration: motionDuration(context, AppDurations.fast),
+                        switchInCurve: AppCurves.standard,
+                        switchOutCurve: AppCurves.standard,
+                        child: _segment == 0
+                            ? _ActiveList(
+                                key: const ValueKey<String>('active'),
+                                items: active,
+                                onDelete: _cancel,
+                              )
+                            : _CompletedList(
+                                key: const ValueKey<String>('completed'),
+                                items: completed,
+                                onDelete: _delete,
+                                selected: _selected,
+                                selecting: _selecting,
+                                onToggle: _toggleSelected,
+                                onSelectMode: _startSelection,
+                              ),
+                      ),
               ),
             ],
           ),

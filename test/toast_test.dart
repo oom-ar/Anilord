@@ -39,7 +39,10 @@ class _PopRoute extends PopupRoute<void> {
         width: 200,
         height: 160,
         child: Center(
-          child: TextButton(onPressed: () {}, child: const Text('popup button')),
+          child: TextButton(
+            onPressed: () {},
+            child: const Text('popup button'),
+          ),
         ),
       ),
     ),
@@ -172,42 +175,43 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('rate limit drops low-priority toasts after three in ten seconds', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(harness.build());
-    final BuildContext context = harness.context!;
+  testWidgets(
+    'rate limit drops low-priority toasts after three in ten seconds',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(harness.build());
+      final BuildContext context = harness.context!;
 
-    const List<ToastMessage> low = <ToastMessage>[
-      ToastMessage(ToastKey.titleCopied),
-      ToastMessage(ToastKey.reportCopied),
-      ToastMessage(ToastKey.downloadStarted),
-      ToastMessage(ToastKey.settingsReset),
-    ];
-    for (int i = 0; i < 3; i++) {
+      const List<ToastMessage> low = <ToastMessage>[
+        ToastMessage(ToastKey.titleCopied),
+        ToastMessage(ToastKey.reportCopied),
+        ToastMessage(ToastKey.downloadStarted),
+        ToastMessage(ToastKey.settingsReset),
+      ];
+      for (int i = 0; i < 3; i++) {
+        await clock.advance(tester, const Duration(milliseconds: 100));
+        AppToast.info(context, low[i]);
+        await tester.pump();
+        expect(AppToast.current, isNotNull, reason: 'toast $i');
+      }
       await clock.advance(tester, const Duration(milliseconds: 100));
-      AppToast.info(context, low[i]);
+      AppToast.info(context, low[3]);
       await tester.pump();
-      expect(AppToast.current, isNotNull, reason: 'toast $i');
-    }
-    await clock.advance(tester, const Duration(milliseconds: 100));
-    AppToast.info(context, low[3]);
-    await tester.pump();
-    expect(
-      AppToast.current?.request.message,
-      low[2],
-      reason: 'the fourth low-priority toast is dropped',
-    );
+      expect(
+        AppToast.current?.request.message,
+        low[2],
+        reason: 'the fourth low-priority toast is dropped',
+      );
 
-    // An error still gets through the cap.
-    await clock.advance(tester, const Duration(milliseconds: 100));
-    AppToast.error(context, const ToastMessage(ToastKey.errorOffline));
-    await tester.pump();
-    expect(AppToast.current?.request.message.key, ToastKey.errorOffline);
+      // An error still gets through the cap.
+      await clock.advance(tester, const Duration(milliseconds: 100));
+      AppToast.error(context, const ToastMessage(ToastKey.errorOffline));
+      await tester.pump();
+      expect(AppToast.current?.request.message.key, ToastKey.errorOffline);
 
-    await clock.advance(tester, const Duration(seconds: 6));
-    await tester.pumpAndSettle();
-  });
+      await clock.advance(tester, const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+    },
+  );
 
   testWidgets('durations follow the kind and pause while pressed', (
     WidgetTester tester,
@@ -238,11 +242,11 @@ void main() {
     await tester.pump();
     expect(
       AppToast.current!.request.duration,
-      greaterThanOrEqualTo(const Duration(seconds: 2)),
+      greaterThanOrEqualTo(const Duration(milliseconds: 1500)),
     );
     expect(
       AppToast.current!.request.duration,
-      lessThanOrEqualTo(const Duration(milliseconds: 3600)),
+      lessThanOrEqualTo(const Duration(milliseconds: 2800)),
     );
     AppToast.dismiss();
     await tester.pump(const Duration(milliseconds: 300));
@@ -256,11 +260,11 @@ void main() {
     await tester.pump();
     expect(
       AppToast.current!.request.duration,
-      greaterThanOrEqualTo(const Duration(seconds: 4)),
+      greaterThanOrEqualTo(const Duration(milliseconds: 3200)),
     );
     expect(
       AppToast.current!.request.duration,
-      lessThanOrEqualTo(const Duration(seconds: 5)),
+      lessThanOrEqualTo(const Duration(milliseconds: 4200)),
     );
     await clock.advance(tester, const Duration(seconds: 6));
     await tester.pumpAndSettle();
@@ -282,7 +286,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     double bottom = tester.getRect(_toast()).bottom;
     double expected =
-        height - (24 + AppMotion.toastGap + AppNavBar.height + AppSpacing.sm * 2);
+        height -
+        (24 + AppMotion.toastGap + AppNavBar.height + AppSpacing.sm * 2);
     expect(bottom, closeTo(expected, 1));
 
     // The dock animates away while the toast is visible: the toast follows.
@@ -463,51 +468,57 @@ void main() {
       expect(text.style?.color, scheme.onSurface);
       expect(text.maxLines, 2);
       expect(text.overflow, TextOverflow.ellipsis);
-      expect(_contrast(text.style!.color!, background), greaterThanOrEqualTo(4.5));
+      expect(
+        _contrast(text.style!.color!, background),
+        greaterThanOrEqualTo(4.5),
+      );
       expect(_contrast(icon.color!, background), greaterThanOrEqualTo(3));
       await clock.advance(tester, const Duration(seconds: 5));
       await tester.pumpAndSettle();
     });
   }
 
-  testWidgets('RTL and LTR put the icon at the start and the action at the end', (
-    WidgetTester tester,
-  ) async {
-    for (final bool rtl in <bool>[true, false]) {
-      AppToast.resetForTests();
-      AppPopups.reset();
-      clock = _Clock()..install();
-      harness = _Harness();
-      await tester.pumpWidget(
-        harness.build(locale: Locale(rtl ? 'ar' : 'en')),
-      );
-      final BuildContext context = harness.context!;
-      AppToast.undo(
-        context,
-        const ToastMessage(ToastKey.libraryRemoved),
-        onUndo: () {},
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      final Finder icon = find.byKey(const ValueKey<String>('app-toast-icon'));
-      final Finder message = find.text(
-        rtl ? 'أُزيل من المكتبة' : 'Removed from library',
-      );
-      final Finder action = find.text(rtl ? 'تراجع' : 'Undo');
-      final double iconX = tester.getCenter(icon).dx;
-      final double textX = tester.getCenter(message).dx;
-      final double actionX = tester.getCenter(action).dx;
-      if (rtl) {
-        expect(iconX, greaterThan(textX));
-        expect(actionX, lessThan(textX));
-      } else {
-        expect(iconX, lessThan(textX));
-        expect(actionX, greaterThan(textX));
+  testWidgets(
+    'RTL and LTR put the icon at the start and the action at the end',
+    (WidgetTester tester) async {
+      for (final bool rtl in <bool>[true, false]) {
+        AppToast.resetForTests();
+        AppPopups.reset();
+        clock = _Clock()..install();
+        harness = _Harness();
+        await tester.pumpWidget(
+          harness.build(locale: Locale(rtl ? 'ar' : 'en')),
+        );
+        final BuildContext context = harness.context!;
+        AppToast.undo(
+          context,
+          const ToastMessage(ToastKey.libraryRemoved),
+          onUndo: () {},
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final Finder icon = find.byKey(
+          const ValueKey<String>('app-toast-icon'),
+        );
+        final Finder message = find.text(
+          rtl ? 'أُزيل من المكتبة' : 'Removed from library',
+        );
+        final Finder action = find.text(rtl ? 'تراجع' : 'Undo');
+        final double iconX = tester.getCenter(icon).dx;
+        final double textX = tester.getCenter(message).dx;
+        final double actionX = tester.getCenter(action).dx;
+        if (rtl) {
+          expect(iconX, greaterThan(textX));
+          expect(actionX, lessThan(textX));
+        } else {
+          expect(iconX, lessThan(textX));
+          expect(actionX, greaterThan(textX));
+        }
+        await clock.advance(tester, const Duration(seconds: 6));
+        await tester.pumpAndSettle();
       }
-      await clock.advance(tester, const Duration(seconds: 6));
-      await tester.pumpAndSettle();
-    }
-  });
+    },
+  );
 
   testWidgets('tablet width is capped and large fonts keep two lines', (
     WidgetTester tester,

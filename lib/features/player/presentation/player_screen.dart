@@ -468,10 +468,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (raw == null) return const _DeviceMemory(0, false);
       final Object? ram = raw['totalRamMb'];
       final Object? low = raw['lowRam'];
-      return _DeviceMemory(
-        ram is num ? ram.toInt() : 0,
-        low is bool && low,
-      );
+      return _DeviceMemory(ram is num ? ram.toInt() : 0, low is bool && low);
     } on Object {
       return const _DeviceMemory(0, false);
     }
@@ -808,8 +805,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         final List<ResolvedServer> firstResolved = await resolving!;
         _resolving = null;
         if (!mounted) return;
-        final List<ResolvedServer> resolved =
-            _latestResolved ?? firstResolved;
+        final List<ResolvedServer> resolved = _latestResolved ?? firstResolved;
         servers = <VideoServer>[
           for (final ResolvedServer server in resolved) server.toVideoServer(),
         ];
@@ -831,8 +827,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (_qualityAsServer) {
         final List<VideoStream> entries = <VideoStream>[
           for (final VideoServer server in _servers)
-            if (server.streams.isNotEmpty)
-              _ordered(server).first,
+            if (server.streams.isNotEmpty) _ordered(server).first,
         ];
         final int index = pickQualityIndex(
           streams: entries,
@@ -1084,8 +1079,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // its real media link is extracted and verified only now.
       _loadingServerIndex = candidate.server;
       _refreshSheet();
-      final VideoStream declared =
-          _declaredEntries[candidate.server] ?? stream;
+      final VideoStream declared = _declaredEntries[candidate.server] ?? stream;
       _declaredEntries[candidate.server] = declared;
       final List<ResolvedStream> resolved;
       try {
@@ -1868,7 +1862,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       case 'cancel':
         await service.cancel(item.id);
       case 'ready':
-        break;    }
+        break;
+    }
   }
 
   // ------------------------------------------------------------ per anime
@@ -2078,9 +2073,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 serverQualityFor(
                   ref
                       .read(serverScoreBookProvider)
-                      .scoreFor(
-                        i < _serverKeys.length ? _serverKeys[i] : '',
-                      ),
+                      .scoreFor(i < _serverKeys.length ? _serverKeys[i] : ''),
                   recentFailure: _failedServers.contains(i),
                 ),
             ],
@@ -2089,9 +2082,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       qualityHeights: _qualityAsServer
           ? const <int>[]
           : realQualityHeights(ordered),
-      selectedHeight: _qualityAsServer
-          ? 0
-          : (_currentStream?.qualityRank ?? 0),
+      selectedHeight: _qualityAsServer ? 0 : (_currentStream?.qualityRank ?? 0),
       subtitles: _currentStream?.subtitles ?? const <VideoSubtitle>[],
       subtitleLanguage: _subtitleLanguage,
       audioLabels: _audioLabels,
@@ -2523,7 +2514,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final int number = _episodeNumber;
     if (_isMovie) return l10n.play;
     if (number <= 0) return l10n.episodesPanelTitle;
-    return l10n.episodeBadge(number);
+    return appNumbersOf(context).text(l10n.episodeBadge(number));
   }
 
   String _errorText(AppLocalizations l10n, PlaybackErrorKind kind) =>
@@ -3078,9 +3069,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.sm),
           child: _RoundIcon(
-            icon: Directionality.of(context) == TextDirection.rtl
-                ? AppIcons.arrowRight
-                : AppIcons.arrowLeft,
+            icon: AppIcons.arrowLeft,
             onPressed: _leave,
             tooltip: l10n.backLabel,
             background: false,
@@ -3137,7 +3126,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           _centerButton(
                             icon: AppIcons.arrowCounterClockwise,
                             size: 26,
-                            tooltip: l10n.seekBackSeconds(prefs.seekSeconds),
+                            tooltip: appNumbersOf(context)
+                                .text(l10n.seekBackSeconds(prefs.seekSeconds)),
                             onPressed: () => _seekBy(-prefs.seekSeconds),
                           ),
                           const SizedBox(width: AppSpacing.md),
@@ -3146,7 +3136,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           _centerButton(
                             icon: AppIcons.arrowClockwise,
                             size: 26,
-                            tooltip: l10n.seekForwardSeconds(prefs.seekSeconds),
+                            tooltip: appNumbersOf(
+                              context,
+                            ).text(l10n.seekForwardSeconds(prefs.seekSeconds)),
                             onPressed: () => _seekBy(prefs.seekSeconds),
                           ),
                         ],
@@ -3207,9 +3199,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       child: Row(
         children: <Widget>[
           _RoundIcon(
-            icon: Directionality.of(context) == TextDirection.rtl
-                ? AppIcons.arrowRight
-                : AppIcons.arrowLeft,
+            icon: AppIcons.arrowLeft,
             onPressed: _leave,
             tooltip: l10n.backLabel,
           ),
@@ -3589,7 +3579,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       ),
                     ),
                     Text(
-                      l10n.episodeBadge(next.number),
+                      appNumbersOf(context)
+                          .text(l10n.episodeBadge(next.number)),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelMedium?.copyWith(
@@ -3602,7 +3593,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               ),
               if (prefs.autoPlayNext)
                 Text(
-                  l10n.nextCardStartsIn(seconds),
+                  appNumbersOf(context).text(l10n.nextCardStartsIn(seconds)),
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: Colors.white70,
                     fontFeatures: const <FontFeature>[
@@ -4013,7 +4004,9 @@ class _MoreSheet extends StatelessWidget {
                   ),
                   for (final int minutes in const <int>[15, 30, 45, 60])
                     ChoiceChip(
-                      label: Text(l10n.sleepMinutes(minutes)),
+                      label: Text(
+                        appNumbersOf(context).text(l10n.sleepMinutes(minutes)),
+                      ),
                       selected: sleep == Duration(minutes: minutes),
                       onSelected: (_) => onSleep(Duration(minutes: minutes)),
                     ),

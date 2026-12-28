@@ -29,11 +29,7 @@ class RouteErrorScreen extends StatelessWidget {
             }
           },
           tooltip: l10n.backLabel,
-          icon: Icon(
-            Directionality.of(context) == TextDirection.rtl
-                ? AppIcons.arrowRight
-                : AppIcons.arrowLeft,
-          ),
+          icon: const Icon(AppIcons.arrowLeft),
         ),
       ),
       body: Center(
@@ -66,7 +62,7 @@ class RouteErrorScreen extends StatelessWidget {
               FilledButton(
                 onPressed: () => context.go(AppRoutes.latest),
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 44),
+                  minimumSize: const Size(0, AppSizes.buttonHeight),
                   shape: const RoundedRectangleBorder(
                     borderRadius: AppRadii.pillShape,
                   ),

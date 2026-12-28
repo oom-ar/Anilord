@@ -248,9 +248,8 @@ class AppBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool rtl = Directionality.of(context) == TextDirection.rtl;
     return AppIconButton(
-      icon: close ? AppIcons.close : (rtl ? AppIcons.forward : AppIcons.back),
+      icon: close ? AppIcons.close : AppIcons.back,
       tooltip: MaterialLocalizations.of(context).backButtonTooltip,
       onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
     );

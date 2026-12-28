@@ -9,6 +9,7 @@ import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_text_styles.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_avatar.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
@@ -573,12 +574,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final MaterialLocalizations material = MaterialLocalizations.of(context);
     final String date = material.formatMediumDate(local);
     final String time = material.formatTimeOfDay(TimeOfDay.fromDateTime(local));
-    return '$date • $time';
+    return appNumbersOf(context).text('$date • $time');
   }
 
   Widget _syncSection(BuildContext context, SyncState state) {
     final ThemeData theme = Theme.of(context);
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final AppNumbers numbers = appNumbersOf(context);
     final SyncMode mode = _syncMode;
     final bool working = _syncingNow || state.status == SyncStatus.syncing;
     final String status = syncStatusText(l10n, mode, state.status);
@@ -601,7 +603,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           SettingsRow(
             icon: AppIcons.cloudArrowUp,
             title: l10n.syncPendingTitle,
-            value: l10n.syncPendingCount(state.pendingChanges),
+            value: numbers.text(l10n.syncPendingCount(state.pendingChanges)),
           ),
         SettingsRow(
           icon: AppIcons.arrowClockwise,
@@ -775,11 +777,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           child: IconButton(
             onPressed: _back,
             tooltip: l10n.backLabel,
-            icon: Icon(
-              Directionality.of(context) == TextDirection.rtl
-                  ? AppIcons.arrowRight
-                  : AppIcons.arrowLeft,
-            ),
+            icon: const Icon(AppIcons.arrowLeft),
           ),
         ),
         title: Text(l10n.profileTitle),
@@ -814,6 +812,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     icon: AppIcons.at,
                     title: l10n.usernameLabel,
                     value: user.username == null ? null : '@${user.username}',
+                    valueDirection: TextDirection.ltr,
                     trailing: nextUsername == null
                         ? null
                         : const _LockedClockIcon(),
@@ -834,16 +833,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     title: l10n.ageLabel,
                     value: user.age == null
                         ? l10n.notSet
-                        : l10n.ageYears(user.age!),
+                        : appNumbersOf(context).text(l10n.ageYears(user.age!)),
                     trailing: user.age == null ? null : const LockedValueIcon(),
                     onTap: _busy
                         ? null
                         : user.age == null
                         ? _editAge
                         : () => _message(
-                              const ToastMessage(ToastKey.birthDateLocked),
-                              kind: AppToastKind.info,
-                            ),
+                            const ToastMessage(ToastKey.birthDateLocked),
+                            kind: AppToastKind.info,
+                          ),
                   ),
                   SettingsRow(
                     icon: AppIcons.globe,
@@ -859,9 +858,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         : user.countryCode == null
                         ? _editCountry
                         : () => _message(
-                              const ToastMessage(ToastKey.countryLocked),
-                              kind: AppToastKind.info,
-                            ),
+                            const ToastMessage(ToastKey.countryLocked),
+                            kind: AppToastKind.info,
+                          ),
                   ),
                   SettingsRow(
                     icon: AppIcons.translate,
@@ -877,8 +876,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     title: l10n.joinedLabel,
                     value: user.joinedAt == null
                         ? l10n.notSet
-                        : MaterialLocalizations.of(context)
-                              .formatShortDate(user.joinedAt!.toLocal()),
+                        : appNumbersOf(context).text(
+                            MaterialLocalizations.of(context)
+                                .formatShortDate(user.joinedAt!.toLocal()),
+                          ),
                   ),
                 ],
               ),
@@ -1099,7 +1100,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 child: OutlinedButton(
                   onPressed: () => context.push(AppRoutes.register),
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 44),
+                    minimumSize: const Size(0, 48),
                     shape: const RoundedRectangleBorder(
                       borderRadius: AppRadii.pillShape,
                     ),
@@ -1113,7 +1114,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 child: FilledButton(
                   onPressed: () => context.push(AppRoutes.signIn),
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 44),
+                    minimumSize: const Size(0, 48),
                     shape: const RoundedRectangleBorder(
                       borderRadius: AppRadii.pillShape,
                     ),
@@ -1276,8 +1277,9 @@ class _ChangeLockedPopupState extends State<_ChangeLockedPopup> {
     final MaterialLocalizations material = MaterialLocalizations.of(context);
     final CountdownParts parts = CountdownParts.fromDuration(_remaining);
     final DateTime local = widget.nextChangeAt.toLocal();
-    final String nextText =
-        '${material.formatShortDate(local)} ${material.formatTimeOfDay(TimeOfDay.fromDateTime(local), alwaysUse24HourFormat: true)}';
+    final String nextText = numbers.text(
+      '${material.formatShortDate(local)} ${material.formatTimeOfDay(TimeOfDay.fromDateTime(local), alwaysUse24HourFormat: true)}',
+    );
 
     Widget cell(String value, String label) => SizedBox(
       width: 58,
@@ -1285,7 +1287,7 @@ class _ChangeLockedPopupState extends State<_ChangeLockedPopup> {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           AnimatedSwitcher(
-            duration: AppDurations.fast,
+            duration: motionDuration(context, AppDurations.fast),
             switchInCurve: AppCurves.standard,
             switchOutCurve: AppCurves.standard,
             transitionBuilder: (Widget child, Animation<double> animation) {

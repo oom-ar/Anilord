@@ -113,15 +113,7 @@ class PlayerSheetActions {
   final ValueChanged<bool> onToggleRotationLock;
 }
 
-const List<double> kPlayerSpeeds = <double>[
-  0.5,
-  0.75,
-  1,
-  1.25,
-  1.5,
-  1.75,
-  2,
-];
+const List<double> kPlayerSpeeds = <double>[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 /// The one settings sheet of the player, grouped in clear sections.
 Future<void> showPlayerSettingsSheet(
@@ -182,9 +174,8 @@ Future<void> showPlayerSettingsSheet(
                       children: <Widget>[
                         for (int index = 0; index < s.serverCount; index++)
                           _ServerQualityRow(
-                            label: appNumbersOf(context).text(
-                              l10n.serverLabel(index + 1),
-                            ),
+                            label: appNumbersOf(context)
+                                .text(l10n.serverLabel(index + 1)),
                             selected: index == s.serverIndex,
                             loading: index == s.loadingServer,
                             quality: index < s.serverQualities.length
@@ -272,7 +263,11 @@ Future<void> showPlayerSettingsSheet(
                       if (s.audioLabels.length <= 1)
                         _ValueRow(text: l10n.audioTrackDefault)
                       else
-                        for (int index = 0; index < s.audioLabels.length; index++)
+                        for (
+                          int index = 0;
+                          index < s.audioLabels.length;
+                          index++
+                        )
                           _ChoiceChip(
                             label: s.audioLabels[index].isEmpty
                                 ? '${l10n.audioTracks} ${appNumbersOf(context).integer(index + 1)}'
@@ -521,9 +516,7 @@ class _ToggleRow extends StatelessWidget {
           children: <Widget>[
             Icon(icon, size: 18, color: theme.colorScheme.onSurfaceVariant),
             const SizedBox(width: AppSpacing.xs),
-            Expanded(
-              child: Text(label, style: theme.textTheme.bodyMedium),
-            ),
+            Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
             Switch(value: value, onChanged: onChanged),
           ],
         ),
@@ -595,9 +588,7 @@ class _EpisodesSheetState extends ConsumerState<_EpisodesSheet> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final List<Episode> list = _visible;
-      final int index = list.indexWhere(
-        (Episode e) => e.ref == widget.current,
-      );
+      final int index = list.indexWhere((Episode e) => e.ref == widget.current);
       if (index < 0 || !_scroll.hasClients) return;
       final double target = (index * 68.0 - 80).clamp(
         0.0,
@@ -688,7 +679,9 @@ class _EpisodesSheetState extends ConsumerState<_EpisodesSheet> {
       _jumpError = null;
       if (_season != null && _seasonOf(match!) != _season) _season = null;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToEpisode(match!));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollToEpisode(match!),
+    );
   }
 
   @override
@@ -699,15 +692,16 @@ class _EpisodesSheetState extends ConsumerState<_EpisodesSheet> {
     final List<WatchProgress> progress =
         ref.watch(watchProgressProvider).asData?.value ??
         const <WatchProgress>[];
-    final Map<String, WatchProgress> progressByEpisode = <String, WatchProgress>{
-      for (final WatchProgress item in progress) item.episodeRef.opaque: item,
-    };
+    final Map<String, WatchProgress> progressByEpisode =
+        <String, WatchProgress>{
+          for (final WatchProgress item in progress)
+            item.episodeRef.opaque: item,
+        };
     final Set<String> downloaded = <String>{
       for (final DownloadItem item
           in ref.watch(downloadItemsProvider).asData?.value ??
               const <DownloadItem>[])
-        if (item.status == DownloadStatus.completed)
-          item.episodeRef.opaque,
+        if (item.status == DownloadStatus.completed) item.episodeRef.opaque,
     };
     final List<Episode> visible = _visible;
     final Map<int, int> seasons = _seasons;
@@ -806,7 +800,8 @@ class _EpisodesSheetState extends ConsumerState<_EpisodesSheet> {
                     ),
                     for (final int season in (seasons.keys.toList()..sort()))
                       _ChoiceChip(
-                        label: l10n.seasonLabel(season),
+                        label: appNumbersOf(context)
+                            .text(l10n.seasonLabel(season)),
                         selected: _season == season,
                         onTap: () => setState(() => _season = season),
                       ),
@@ -841,10 +836,12 @@ class _EpisodesSheetState extends ConsumerState<_EpisodesSheet> {
                     final WatchProgress? entry =
                         progressByEpisode[episode.ref.opaque];
                     final bool watched =
-                        entry != null && (entry.isWatched || entry.fraction >= 0.5);
+                        entry != null &&
+                        (entry.isWatched || entry.fraction >= 0.5);
                     final bool inProgress =
                         entry != null && !watched && entry.fraction > 0;
-                    final bool isDownloaded = downloaded.isNotEmpty &&
+                    final bool isDownloaded =
+                        downloaded.isNotEmpty &&
                         downloaded.contains(episode.ref.opaque);
                     return Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
@@ -875,7 +872,11 @@ class _EpisodesSheetState extends ConsumerState<_EpisodesSheet> {
                                       child: Text(
                                         widget.isMovie
                                             ? l10n.play
-                                            : l10n.episodeBadge(episode.number),
+                                            : appNumbersOf(context).text(
+                                                l10n.episodeBadge(
+                                                  episode.number,
+                                                ),
+                                              ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: theme.textTheme.bodyMedium
@@ -906,9 +907,10 @@ class _EpisodesSheetState extends ConsumerState<_EpisodesSheet> {
                                       ),
                                     if (isDownloaded)
                                       Padding(
-                                        padding: const EdgeInsetsDirectional.only(
-                                          start: AppSpacing.xxs,
-                                        ),
+                                        padding:
+                                            const EdgeInsetsDirectional.only(
+                                              start: AppSpacing.xxs,
+                                            ),
                                         child: Icon(
                                           AppIcons.downloadSimple,
                                           size: 16,
@@ -997,7 +999,9 @@ class _ServerQualityRow extends StatelessWidget {
       ServerQuality.good => Colors.green,
       ServerQuality.medium => Colors.amber,
       ServerQuality.weak => scheme.error,
-      ServerQuality.unavailable => scheme.onSurfaceVariant.withValues(alpha: 0.4),
+      ServerQuality.unavailable => scheme.onSurfaceVariant.withValues(
+        alpha: 0.4,
+      ),
       ServerQuality.unmeasured => scheme.outline,
     };
     final String text = switch (quality) {

@@ -166,7 +166,6 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
     final ColorScheme scheme = theme.colorScheme;
     final AppLocalizations l10n = AppLocalizations.of(context);
     final AppNumbers numbers = appNumbersOf(context);
-    final bool rtl = Directionality.of(context) == TextDirection.rtl;
     final String size = _sizeText(
       context,
       widget.release?.apkAsset()?.size ?? 0,
@@ -235,7 +234,7 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
                       horizontal: AppSpacing.xs,
                     ),
                     child: Icon(
-                      rtl ? AppIcons.arrowLeft : AppIcons.arrowRight,
+                      AppIcons.arrowRight,
                       size: 16,
                       color: scheme.onSurfaceVariant,
                     ),

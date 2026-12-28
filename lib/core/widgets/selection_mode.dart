@@ -1,5 +1,6 @@
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,12 +33,13 @@ class SelectionMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
 
+    final Duration duration = motionDuration(context, AppDurations.fast);
     return AnimatedScale(
       scale: selected ? 1 : 0.9,
-      duration: AppDurations.fast,
+      duration: duration,
       curve: AppCurves.standard,
       child: AnimatedContainer(
-        duration: AppDurations.fast,
+        duration: duration,
         curve: AppCurves.standard,
         width: 24,
         height: 24,
@@ -53,7 +55,7 @@ class SelectionMark extends StatelessWidget {
         ),
         alignment: Alignment.center,
         child: AnimatedSwitcher(
-          duration: AppDurations.fast,
+          duration: duration,
           switchInCurve: AppCurves.standard,
           switchOutCurve: AppCurves.standard,
           child: selected

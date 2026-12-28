@@ -610,7 +610,7 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
           valueListenable: _collapsed,
           builder: (BuildContext context, bool collapsed, Widget? child) =>
               AnimatedContainer(
-                duration: AppDurations.fast,
+                duration: motionDuration(context, AppDurations.fast),
                 curve: AppCurves.standard,
                 color: collapsed ? scheme.surface : AppColors.transparent,
               ),
@@ -620,7 +620,7 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
           builder: (BuildContext context, bool collapsed, Widget? child) =>
               AnimatedOpacity(
                 opacity: collapsed ? 1 : 0,
-                duration: AppDurations.fast,
+                duration: motionDuration(context, AppDurations.fast),
                 curve: AppCurves.standard,
                 child: AppTitleText(
                   summary.title,
@@ -768,8 +768,10 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                       ],
                     ),
                   ],
-                  const SizedBox(height: AppSpacing.xs),
-                  _StatusPill(status: summary.status, l10n: l10n),
+                  if (summary.status != AnimeStatus.unknown) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xs),
+                    _StatusPill(status: summary.status, l10n: l10n),
+                  ],
                 ],
               ),
             ),
@@ -790,12 +792,13 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final AppNumbers numbers = appNumbersOf(context);
     final double? fraction = plan == null
         ? null
         : _fractionOf(progresses, plan.ref);
     final bool continued = plan?.started ?? false;
     final String label = continued && plan != null
-        ? l10n.continueWatching(plan.number)
+        ? numbers.text(l10n.continueWatching(plan.number))
         : l10n.watchNow;
 
     final Widget button = FilledButton(
@@ -1004,7 +1007,8 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
       if (details.episodeDuration != null)
         (
           l10n.infoEpisodeDuration,
-          l10n.durationMinutes(details.episodeDuration!.inMinutes),
+          appNumbersOf(context)
+              .text(l10n.durationMinutes(details.episodeDuration!.inMinutes)),
         ),
     ];
   }
@@ -1125,7 +1129,7 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
             tooltip: l10n.episodeSort,
             icon: AnimatedRotation(
               turns: _ascending ? 0 : 0.5,
-              duration: AppDurations.fast,
+              duration: motionDuration(context, AppDurations.fast),
               curve: AppCurves.standard,
               child: const Icon(AppIcons.sortAscending),
             ),
@@ -1143,6 +1147,7 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
   ) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
+    final AppNumbers numbers = appNumbersOf(context);
 
     return SizedBox(
       height: 34,
@@ -1162,8 +1167,8 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
 
           return ChoiceChip(
             label: Text(
-              '${chronological[start].number}–'
-              '${chronological[end - 1].number}',
+              '${numbers.integer(chronological[start].number)}–'
+              '${numbers.integer(chronological[end - 1].number)}',
             ),
             selected: selected,
             onSelected: (_) => setState(() => _rangeIndex = index),
@@ -1322,7 +1327,9 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                   if (episode.duration != null) ...[
                     const SizedBox(height: 2),
                     Text(
-                      l10n.durationMinutes(episode.duration!.inMinutes),
+                      appNumbersOf(
+                        context,
+                      ).text(l10n.durationMinutes(episode.duration!.inMinutes)),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -1569,7 +1576,6 @@ class _BackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
-    final bool rtl = Directionality.of(context) == TextDirection.rtl;
 
     return Center(
       child: ClipOval(
@@ -1584,7 +1590,7 @@ class _BackButton extends StatelessWidget {
               alignment: Alignment.center,
               color: scheme.surface.withValues(alpha: 0.35),
               child: Icon(
-                rtl ? AppIcons.arrowRight : AppIcons.arrowLeft,
+                AppIcons.arrowLeft,
                 size: 20,
                 color: scheme.onSurface,
               ),
@@ -1982,11 +1988,7 @@ class _DetailsSkeleton extends StatelessWidget {
                         ),
                         foregroundColor: AppColors.mediaWhite,
                       ),
-                      icon: Icon(
-                        Directionality.of(context) == TextDirection.rtl
-                            ? AppIcons.arrowRight
-                            : AppIcons.arrowLeft,
-                      ),
+                      icon: const Icon(AppIcons.arrowLeft),
                     ),
                   ),
                 ),

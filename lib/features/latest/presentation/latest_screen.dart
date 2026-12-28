@@ -473,31 +473,40 @@ class _LatestScreenState extends ConsumerState<LatestScreen> {
     AsyncValue<PagedResult<AnimeSummary>> featured,
     AppLocalizations l10n,
   ) {
-    return featured.when(
-      skipLoadingOnRefresh: true,
-      loading: () => const _HeroSkeleton(),
-      error: (Object error, StackTrace stackTrace) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-        child: AppErrorState(
-          icon: AppIcons.wifiSlash,
-          message: l10n.errorLoad,
-          retryLabel: l10n.retry,
-          onRetry: () => ref.invalidate(featuredBatchesProvider),
+    return AppStateSwitcher(
+      child: featured.when(
+        skipLoadingOnRefresh: true,
+        loading: () =>
+            const _HeroSkeleton(key: ValueKey<String>('hero-loading')),
+        error: (Object error, StackTrace stackTrace) => Padding(
+          key: const ValueKey<String>('hero-error'),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: AppErrorState(
+            icon: AppIcons.wifiSlash,
+            message: l10n.errorLoad,
+            retryLabel: l10n.retry,
+            onRetry: () => ref.invalidate(featuredBatchesProvider),
+          ),
         ),
+        data: (PagedResult<AnimeSummary> value) {
+          // A wider pool, rotated into a new set every two hours: the hero
+          // does not change on every rebuild, and does not stay the same all day.
+          final List<AnimeSummary> pool = value.items
+              .take(_heroLimit * 3)
+              .toList(growable: false);
+          final List<AnimeSummary> items = rotate(
+            pool,
+            seed: timeBucketSeed(DateTime.now()),
+          ).take(_heroLimit).toList(growable: false);
+          if (items.isEmpty) {
+            return const SizedBox.shrink(key: ValueKey<String>('hero-empty'));
+          }
+          return HeroCarousel(
+            key: const ValueKey<String>('hero-data'),
+            items: items,
+          );
+        },
       ),
-      data: (PagedResult<AnimeSummary> value) {
-        // A wider pool, rotated into a new set every two hours: the hero
-        // does not change on every rebuild, and does not stay the same all day.
-        final List<AnimeSummary> pool = value.items
-            .take(_heroLimit * 3)
-            .toList(growable: false);
-        final List<AnimeSummary> items = rotate(
-          pool,
-          seed: timeBucketSeed(DateTime.now()),
-        ).take(_heroLimit).toList(growable: false);
-        if (items.isEmpty) return const SizedBox.shrink();
-        return HeroCarousel(items: items);
-      },
     );
   }
 
@@ -580,7 +589,7 @@ class _LatestEpisodeCardState extends State<_LatestEpisodeCard> {
 
 /// The hero's own loading shape, mirroring its rounded frame and lines.
 class _HeroSkeleton extends StatelessWidget {
-  const _HeroSkeleton();
+  const _HeroSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {

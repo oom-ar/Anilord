@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/navigation/navigation_guard.dart';
 import 'package:anilord/core/settings/content_preferences.dart';
@@ -157,6 +158,7 @@ class _Card extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final AppNumbers numbers = appNumbersOf(context);
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
 
@@ -247,12 +249,14 @@ class _Card extends ConsumerWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                entry.isNext
-                    ? l10n.continueNextEpisode(entry.episodeNumber)
-                    : l10n.continueEpisodeRemaining(
-                        entry.episodeNumber,
-                        entry.remainingMinutes,
-                      ),
+                numbers.text(
+                  entry.isNext
+                      ? l10n.continueNextEpisode(entry.episodeNumber)
+                      : l10n.continueEpisodeRemaining(
+                          entry.episodeNumber,
+                          entry.remainingMinutes,
+                        ),
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
