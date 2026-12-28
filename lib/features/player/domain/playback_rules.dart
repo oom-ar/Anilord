@@ -1,8 +1,17 @@
+import 'package:anilord/core/sources/models/enums.dart';
 import 'package:anilord/core/sources/models/video_stream.dart';
 import 'package:flutter/foundation.dart';
 
 /// What went wrong, in the few kinds the player can explain to the user.
-enum PlaybackErrorKind { offline, noLinks, geoBlocked, linkExpired, decode, serverFailed }
+enum PlaybackErrorKind {
+  offline,
+  noLinks,
+  geoBlocked,
+  linkExpired,
+  decode,
+  serverFailed,
+  stalled,
+}
 
 /// Maps a raw player or resolver message to one generic kind.
 ///
@@ -52,20 +61,6 @@ int playerEpisodeNumber({int? fromEpisode, int? fromLaunch, int? fromSaved}) {
   if (fromLaunch != null && fromLaunch > 0) return fromLaunch;
   if (fromSaved != null && fromSaved > 0) return fromSaved;
   return 0;
-}
-
-/// The next step of the failure fallback sequence.
-enum FallbackStep { nextServer, refreshLinks, softwareDecode, giveUp }
-
-FallbackStep nextFallbackStep({
-  required bool hasNextCandidate,
-  required bool refreshed,
-  required bool softwareTried,
-}) {
-  if (hasNextCandidate) return FallbackStep.nextServer;
-  if (!refreshed) return FallbackStep.refreshLinks;
-  if (!softwareTried) return FallbackStep.softwareDecode;
-  return FallbackStep.giveUp;
 }
 
 /// A known opening sequence inside the episode.
@@ -244,45 +239,19 @@ List<int> realQualityHeights(List<VideoStream> streams) {
 
 String qualityLabel(int height) => height > 0 ? '${height}p' : '';
 
-/// Target height for the smart auto quality, from the measured network rate.
-int autoQualityHeight({required int measuredKbps, bool dataSaver = false}) {
-  int target;
-  if (measuredKbps >= 5000) {
-    target = 1080;
-  } else if (measuredKbps >= 2500) {
-    target = 720;
-  } else if (measuredKbps >= 1200) {
-    target = 480;
-  } else {
-    target = 360;
-  }
-  if (dataSaver && target > 480) target = 480;
-  return target;
-}
-
 /// Chooses one stream index from [streams] (sorted highest height first).
 ///
 /// Order of trust: exact default height, exact fallback height, nearest lower
-/// than the default, nearest above it, then the highest available. When smart
-/// auto quality is on, the measured rate picks the target height instead.
+/// than the default, nearest above it, then the highest available. This is
+/// used only at selection time; playback never changes quality by itself.
 int pickQualityIndex({
   required List<VideoStream> streams,
   String? preferredQuality,
   String? fallbackQuality,
-  bool auto = false,
-  int? measuredKbps,
   bool dataSaver = false,
 }) {
   if (streams.isEmpty) return -1;
-  int? target;
-  if (auto && measuredKbps != null) {
-    target = autoQualityHeight(
-      measuredKbps: measuredKbps,
-      dataSaver: dataSaver,
-    );
-    return _matchHeight(streams, target);
-  }
-  target = VideoStream.rankOf(preferredQuality ?? '');
+  final int target = VideoStream.rankOf(preferredQuality ?? '');
   if (target <= 0) {
     // No default quality: the highest available (capped by data saver).
     if (dataSaver) return _matchHeight(streams, 480);
@@ -300,6 +269,51 @@ int pickQualityIndex({
   final int above = _nearestAbove(streams, target);
   if (above >= 0) return above;
   return 0;
+}
+
+/// Chooses one quality entry index for the quality-as-server catalogue.
+///
+/// [qualities] are the declared labels in display order (highest first).
+/// The default quality wins when present, then the fallback quality, then the
+/// nearest lower, then the nearest above, then the highest.
+int pickQualityServerIndex({
+  required List<String> qualities,
+  String? preferredQuality,
+  String? fallbackQuality,
+  bool dataSaver = false,
+}) {
+  if (qualities.isEmpty) return -1;
+  final List<VideoStream> proxies = <VideoStream>[
+    for (int i = 0; i < qualities.length; i++)
+      VideoStream(
+        url: '$i',
+        quality: qualities[i],
+        format: VideoFormat.other,
+      ),
+  ];
+  return pickQualityIndex(
+    streams: proxies,
+    preferredQuality: preferredQuality,
+    fallbackQuality: fallbackQuality,
+    dataSaver: dataSaver,
+  );
+}
+
+/// Labels for the quality-as-server list: normalised quality labels in the
+/// given order, with « (2)», « (3)» added when the same quality repeats.
+List<String> qualityServerLabels(List<String> rawQualities) {
+  final Map<String, int> counts = <String, int>{};
+  return <String>[
+    for (final String raw in rawQualities)
+      () {
+        final String base = normalizedQualityLabel(raw).isEmpty
+            ? 'auto'
+            : normalizedQualityLabel(raw);
+        final int count = (counts[base] ?? 0) + 1;
+        counts[base] = count;
+        return count == 1 ? base : '$base ($count)';
+      }(),
+  ];
 }
 
 int _exactHeight(List<VideoStream> streams, int height) {
@@ -358,7 +372,7 @@ int streamIndexForHeight(List<VideoStream> streams, int height) {
 // ------------------------------------------------------------------ servers
 
 /// When playback stops moving for this long it counts as a stall and the
-/// player moves to the next server.
+/// player shows the stalled state with a retry action. It never switches.
 const Duration stallThreshold = Duration(seconds: 8);
 
 /// Where a long-press boost settles after it is held: x2 first, then x3.
@@ -379,11 +393,6 @@ bool shouldShowControls({
   if (locked) return false;
   return overlay || !playing || !ready || loading || buffering || error;
 }
-
-/// The position an automatic server switch keeps: the exact current position
-/// when it is past the opening, otherwise none.
-Duration? failoverKeep(Duration position) =>
-    position > const Duration(seconds: 1) ? position : null;
 
 double nextBoostRate(double heldForMs, {bool secondStep = true}) =>
     secondStep && heldForMs >= boostSecondStepAfter.inMilliseconds

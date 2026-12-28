@@ -491,9 +491,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playFromStart => 'من البداية';
 
   @override
-  String get switchingServer => 'جارٍ التبديل إلى سيرفر آخر';
-
-  @override
   String serverLabel(Object number) {
     return 'سيرفر $number';
   }
@@ -2399,6 +2396,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playbackErrorServer => 'تعذّر الاتصال بالسيرفر';
 
   @override
+  String get playbackStalled => 'توقّف التشغيل';
+
+  @override
+  String get playbackManualHint =>
+      'اختر سيرفراً أو جودة أخرى من إعدادات المشغّل، ثم اضغط إعادة المحاولة.';
+
+  @override
   String get moreTooltip => 'المزيد';
 
   @override
@@ -2430,9 +2434,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsSectionOptions => 'خيارات';
-
-  @override
-  String get autoQualitySmart => 'جودة تلقائية ذكية';
 
   @override
   String get fallbackQuality => 'الجودة الاحتياطية';
@@ -2617,12 +2618,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get serverQualityUnmeasured => 'غير مُقاس';
-
-  @override
-  String get serverManualSelection => 'اختيار يدوي';
-
-  @override
-  String get serversAutoSorted => 'مرتّب تلقائياً';
 
   @override
   String get reportProblemTypePlayback => 'الحلقة لا تعمل';

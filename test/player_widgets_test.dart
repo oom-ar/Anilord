@@ -67,7 +67,6 @@ PlayerSheetSnapshot _snapshot() => const PlayerSheetSnapshot(
   serverIndex: 0,
   qualityHeights: <int>[1080, 720, 480],
   selectedHeight: 720,
-  autoQuality: false,
   subtitles: <VideoSubtitle>[
     VideoSubtitle(url: 'https://cdn.example/ar.vtt', language: 'العربية'),
     VideoSubtitle(url: 'https://cdn.example/en.vtt', language: 'English'),
@@ -98,7 +97,6 @@ void main() {
     final PlayerSheetActions actions = PlayerSheetActions(
       onSelectServer: (int index) => calls.add('server:$index'),
       onSelectQuality: (int height) => calls.add('quality:$height'),
-      onToggleAutoQuality: (bool value) => calls.add('auto:$value'),
       onSelectSubtitle: (String? language) => calls.add('sub:$language'),
       onSelectAudio: (int index) => calls.add('audio:$index'),
       onSpeed: (double speed) => calls.add('speed:$speed'),
@@ -170,14 +168,101 @@ void main() {
     await tester.ensureVisible(find.text('1.5×'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('1.5×'));
-    await tester.ensureVisible(find.text('جودة تلقائية ذكية').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('جودة تلقائية ذكية').first);
-    await tester.pump();
-    expect(calls, containsAll(<String>['server:1', 'speed:1.5', 'auto:true']));
+    expect(calls, containsAll(<String>['server:1', 'speed:1.5']));
+    expect(find.text('جودة تلقائية ذكية'), findsNothing);
     expect(tester.takeException(), isNull);
 
     // Closing leaves no overlay behind.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(Sheet), findsNothing);
+  });
+
+  testWidgets('quality-as-server shows one quality section with labeled entries', (
+    WidgetTester tester,
+  ) async {
+    final ValueNotifier<PlayerSheetSnapshot> notifier =
+        ValueNotifier<PlayerSheetSnapshot>(
+          const PlayerSheetSnapshot(
+            serverCount: 4,
+            serverIndex: 1,
+            serverLabels: <String>['1080p', '720p', '720p (2)', '480p'],
+            qualityAsServer: true,
+            loadingServer: 1,
+            qualityHeights: <int>[1080, 720, 720, 480],
+            selectedHeight: 720,
+            subtitles: <VideoSubtitle>[],
+            subtitleLanguage: null,
+            audioLabels: <String>[],
+            audioIndex: 0,
+            speed: 1,
+            fit: PlayerFit.contain,
+            nightWarmth: 0,
+            autoPlayNext: true,
+            skipIntro: true,
+            skipOutro: true,
+            loudnessNormalize: false,
+            dialogueBoost: false,
+            backgroundAudio: false,
+            rotationLocked: false,
+          ),
+        );
+    addTearDown(notifier.dispose);
+    final List<String> calls = <String>[];
+    final PlayerSheetActions actions = PlayerSheetActions(
+      onSelectServer: (int index) => calls.add('server:$index'),
+      onSelectQuality: (int height) => calls.add('quality:$height'),
+      onSelectSubtitle: (_) {},
+      onSelectAudio: (_) {},
+      onSpeed: (_) {},
+      onFit: (_) {},
+      onNightWarmth: (_) {},
+      onToggleAutoPlayNext: (_) {},
+      onToggleSkipIntro: (_) {},
+      onToggleSkipOutro: (_) {},
+      onToggleLoudness: (_) {},
+      onToggleDialogue: (_) {},
+      onToggleBackgroundAudio: (_) {},
+      onToggleRotationLock: (_) {},
+    );
+    await _pumpApp(
+      tester,
+      size: const Size(640, 360),
+      home: Builder(
+        builder: (BuildContext context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () => unawaited(
+                showPlayerSettingsSheet(
+                  context,
+                  subtitle: '1080p',
+                  listenable: notifier,
+                  actions: actions,
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+    // One quality section only, no separate server section.
+    expect(find.text('الجودة'), findsOneWidget);
+    expect(find.text('السيرفر'), findsNothing);
+    expect(find.text('سيرفر 1'), findsNothing);
+    for (final String label in <String>['1080p', '720p', '720p (2)', '480p']) {
+      expect(find.text(label), findsWidgets);
+    }
+    await tester.ensureVisible(find.text('720p (2)'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('720p (2)'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(calls, contains('server:2'));
+    expect(tester.takeException(), isNull);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(Sheet), findsNothing);

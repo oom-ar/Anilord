@@ -37,7 +37,6 @@ class PlayerPreferences {
   const PlayerPreferences({
     this.quality,
     this.fallbackQuality,
-    this.autoQuality = false,
     this.speed = 1,
     this.seekSeconds = 10,
     this.autoPlayNext = true,
@@ -64,9 +63,6 @@ class PlayerPreferences {
 
   /// Quality used when the preferred one is not published.
   final String? fallbackQuality;
-
-  /// Smart auto quality: adapts to the measured network rate.
-  final bool autoQuality;
   final double speed;
   final int seekSeconds;
   final bool autoPlayNext;
@@ -112,7 +108,6 @@ class PlayerPreferences {
   PlayerPreferences copyWith({
     String? quality,
     String? fallbackQuality,
-    bool? autoQuality,
     double? speed,
     int? seekSeconds,
     bool? autoPlayNext,
@@ -136,7 +131,6 @@ class PlayerPreferences {
     return PlayerPreferences(
       quality: quality ?? this.quality,
       fallbackQuality: fallbackQuality ?? this.fallbackQuality,
-      autoQuality: autoQuality ?? this.autoQuality,
       speed: speed ?? this.speed,
       seekSeconds: seekSeconds ?? this.seekSeconds,
       autoPlayNext: autoPlayNext ?? this.autoPlayNext,
@@ -169,7 +163,6 @@ class PlayerPreferences {
   Map<String, Object?> toJson() => <String, Object?>{
     'quality': quality,
     'fallbackQuality': fallbackQuality,
-    'autoQuality': autoQuality,
     'speed': speed,
     'seekSeconds': seekSeconds,
     'autoPlayNext': autoPlayNext,
@@ -193,10 +186,18 @@ class PlayerPreferences {
 
   static PlayerPreferences fromJson(Map<String, Object?> json) {
     final Object? background = json['subtitleBackground'];
+    // Older builds stored a smart-auto toggle and an `auto` quality value.
+    // They have no effect any more and are ignored without an error.
+    String? cleanQuality(Object? raw) {
+      if (raw is! String) return null;
+      final String text = raw.trim();
+      if (text.isEmpty || text.toLowerCase() == 'auto') return null;
+      return text;
+    }
+
     return PlayerPreferences(
-      quality: json['quality'] as String?,
-      fallbackQuality: json['fallbackQuality'] as String?,
-      autoQuality: json['autoQuality'] as bool? ?? false,
+      quality: cleanQuality(json['quality']),
+      fallbackQuality: cleanQuality(json['fallbackQuality']),
       speed: (json['speed'] as num?)?.toDouble() ?? 1,
       seekSeconds: (json['seekSeconds'] as num?)?.toInt() ?? 10,
       autoPlayNext: json['autoPlayNext'] as bool? ?? true,

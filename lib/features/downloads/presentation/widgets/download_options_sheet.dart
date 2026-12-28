@@ -24,6 +24,33 @@ import 'package:skeletonizer/skeletonizer.dart';
 /// Reads what an episode will cost before anything is queued.
 typedef EstimateLoader = Future<DownloadEstimate> Function(Episode episode);
 
+/// Reads the declared quality/server list at once, without probing.
+typedef DeclaredEstimateLoader = Future<DownloadEstimate> Function(
+  Episode episode,
+);
+
+/// One selected download rendition: its display label, height and, for a
+/// quality-as-server source, the exact server entry it belongs to.
+@immutable
+class DownloadChoice {
+  const DownloadChoice({
+    required this.label,
+    required this.height,
+    this.entryTag,
+    this.fileName,
+  });
+
+  final String label;
+  final int height;
+  final String? entryTag;
+  final String? fileName;
+}
+
+/// Starts the chosen episodes with the exact entry selected for each.
+typedef DetailedDownloadStarter = Future<void> Function(
+  Map<String, DownloadChoice> choices,
+);
+
 /// The free space on the device, in bytes.
 typedef FreeSpaceLoader = Future<int> Function();
 
@@ -54,6 +81,8 @@ Future<void> showDownloadOptionsSheet(
       episodes: episodes,
       defaultQuality: prefs.quality,
       fallbackQuality: prefs.fallbackQuality,
+      loadDeclared: (Episode episode) =>
+          container.read(downloadProbeProvider).declared(episode),
       loadEstimate: (Episode episode) =>
           container.read(downloadProbeProvider).estimate(episode),
       loadFreeBytes: () => container.read(downloadsFreeSpaceProvider.future),
@@ -75,6 +104,28 @@ Future<void> showDownloadOptionsSheet(
               );
             }
           },
+      onStartDetailed: (Map<String, DownloadChoice> choices) async {
+        final DownloadService service = await container.read(
+          downloadServiceProvider.future,
+        );
+        for (final Episode episode in episodes) {
+          final String key = episode.ref.opaque;
+          final DownloadChoice? choice = choices[key];
+          if (choice == null) continue;
+          await service.start(
+            anime: anime,
+            episode: episode,
+            quality: DownloadQuality.values.firstWhere(
+              (DownloadQuality value) => value.height == choice.height,
+              orElse: () => prefs.quality,
+            ),
+            fileName: choice.fileName,
+            qualityLabel: choice.label,
+            chosenHeight: choice.height,
+            entryTag: choice.entryTag,
+          );
+        }
+      },
     ),
   );
 }
@@ -94,6 +145,8 @@ class DownloadOptionsSheet extends StatefulWidget {
     required this.loadEstimate,
     required this.loadFreeBytes,
     required this.onStart,
+    this.loadDeclared,
+    this.onStartDetailed,
     this.probeConcurrency = 3,
     this.storageReserveBytes = 120 * 1024 * 1024,
     super.key,
@@ -104,8 +157,10 @@ class DownloadOptionsSheet extends StatefulWidget {
   final DownloadQuality defaultQuality;
   final DownloadQuality fallbackQuality;
   final EstimateLoader loadEstimate;
+  final DeclaredEstimateLoader? loadDeclared;
   final FreeSpaceLoader loadFreeBytes;
   final DownloadStarter onStart;
+  final DetailedDownloadStarter? onStartDetailed;
   final int probeConcurrency;
   final int storageReserveBytes;
 
@@ -120,6 +175,8 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
   final Map<String, DownloadEstimate> _estimates = <String, DownloadEstimate>{};
   final Map<String, bool> _probing = <String, bool>{};
   final Map<String, int> _rowHeight = <String, int>{};
+  final Map<String, String> _rowLabel = <String, String>{};
+  final Map<String, DownloadEstimate> _estimated = <String, DownloadEstimate>{};
   final Map<String, String> _customNames = <String, String>{};
   late final TextEditingController _baseName = TextEditingController(
     text: widget.anime.type == AnimeType.movie
@@ -128,6 +185,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
   );
 
   int? _height;
+  String? _label;
   bool _picked = false;
   int? _freeBytes;
   bool _busy = false;
@@ -138,8 +196,31 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
   void initState() {
     super.initState();
     unawaited(_loadFreeSpace());
+    unawaited(_loadDeclaredAll());
     unawaited(_probeAll());
     _height = widget.defaultQuality.height;
+  }
+
+  /// Paints the complete declared quality/server list at once, before any
+  /// link is extracted or probed.
+  Future<void> _loadDeclaredAll() async {
+    final DeclaredEstimateLoader? loader = widget.loadDeclared;
+    if (loader == null) return;
+    for (final Episode episode in _episodes) {
+      final String key = episode.ref.opaque;
+      try {
+        final DownloadEstimate declared = await loader(episode);
+        if (!mounted) return;
+        if (declared.isEmpty) continue;
+        setState(() {
+          _estimates[key] = declared;
+          _estimated[key] = declared;
+        });
+        _applyInitialHeight();
+      } on Object {
+        // The full probe below still fills the list.
+      }
+    }
   }
 
   @override
@@ -170,6 +251,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
           if (!mounted) return;
           setState(() {
             _estimates[key] = estimate;
+            _estimated[key] = estimate;
             _probing[key] = false;
           });
           _applyInitialHeight();
@@ -198,15 +280,67 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
   }
 
   /// The default quality when the source offers it, then the fallback, then
-  /// whichever rendition is closest.
+  /// whichever rendition is closest. Applied only at selection time.
   void _applyInitialHeight() {
     if (_picked) return;
-    final List<int> heights = _availableHeights();
-    if (heights.isEmpty) return;
-    final int? chosen =
-        _nearest(heights, widget.defaultQuality.height) ??
-        _nearest(heights, widget.fallbackQuality.height);
-    if (chosen != null) _height = chosen;
+    final List<ProbedQuality> options = _availableOptions();
+    if (options.isEmpty) return;
+    ProbedQuality? exact(int height) {
+      for (final ProbedQuality option in options) {
+        if (option.height == height) return option;
+      }
+      return null;
+    }
+
+    // Exact default first, then exact fallback, then the nearest to either.
+    ProbedQuality? chosen = exact(widget.defaultQuality.height);
+    chosen ??= exact(widget.fallbackQuality.height);
+    if (chosen == null) {
+      final List<int> heights = <int>[
+        for (final ProbedQuality option in options)
+          if (option.height > 0) option.height,
+      ];
+      final int? nearDefault = _nearest(
+        heights,
+        widget.defaultQuality.height,
+      );
+      if (nearDefault != null) chosen = exact(nearDefault);
+      if (chosen == null) {
+        final int? nearFallback = _nearest(
+          heights,
+          widget.fallbackQuality.height,
+        );
+        if (nearFallback != null) chosen = exact(nearFallback);
+      }
+    }
+    chosen ??= options.first;
+    _height = chosen.height;
+    _label = chosen.label;
+  }
+
+  List<ProbedQuality> _availableOptions() {
+    final List<ProbedQuality> options = <ProbedQuality>[];
+    final Set<String> seen = <String>{};
+    for (final DownloadEstimate estimate in _estimated.values) {
+      for (final ProbedQuality quality in estimate.qualities) {
+        final String key = '${quality.label}|${quality.height}';
+        if (seen.add(key)) options.add(quality);
+      }
+    }
+    if (options.isEmpty) {
+      return <ProbedQuality>[
+        for (final DownloadQuality quality in DownloadQuality.values)
+          ProbedQuality(height: quality.height, label: quality.resolution),
+      ];
+    }
+    final List<int> order = <int>[
+      for (int i = 0; i < options.length; i++) i,
+    ];
+    order.sort((int a, int b) {
+      final int byHeight = options[b].height.compareTo(options[a].height);
+      return byHeight != 0 ? byHeight : a.compareTo(b);
+    });
+    return <ProbedQuality>[for (final int i in order) options[i]];
   }
 
   static int? _nearest(List<int> heights, int wanted) {
@@ -223,40 +357,39 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     return lower ?? higher;
   }
 
-  List<int> _availableHeights() {
-    final Set<int> heights = <int>{};
-    for (final DownloadEstimate estimate in _estimates.values) {
-      heights.addAll(estimate.heights);
-    }
-    if (heights.isEmpty) {
-      return <int>[
-        for (final DownloadQuality quality in DownloadQuality.values)
-          quality.height,
-      ];
-    }
-    final List<int> sorted = heights.toList()..sort((int a, int b) => b - a);
-    return sorted;
-  }
-
   DownloadQuality _qualityOf(int height) => DownloadQuality.values.firstWhere(
     (DownloadQuality quality) => quality.height == height,
     orElse: () => DownloadQuality.p720,
   );
 
-  int _heightFor(Episode episode) =>
-      _rowHeight[episode.ref.opaque] ?? _height ?? widget.defaultQuality.height;
-
-  int? _bytesFor(Episode episode) {
-    final DownloadEstimate? estimate = _estimates[episode.ref.opaque];
-    if (estimate == null || estimate.isEmpty) return null;
-    return estimate.pick(_heightFor(episode))?.bytes;
+  String? _labelFor(Episode episode) {
+    final String? chosen = _rowLabel[episode.ref.opaque] ?? _label;
+    if (chosen != null) return chosen;
+    final List<ProbedQuality> options = _availableOptions();
+    return options.isEmpty ? null : options.first.label;
   }
 
-  bool? _approximateFor(Episode episode) {
+  int _heightFor(Episode episode) {
+    final String? label = _labelFor(episode);
+    if (label != null) {
+      for (final ProbedQuality quality in _availableOptions()) {
+        if (quality.label == label) return quality.height;
+      }
+    }
+    return _rowHeight[episode.ref.opaque] ??
+        _height ??
+        widget.defaultQuality.height;
+  }
+
+  ProbedQuality? _qualityFor(Episode episode) {
     final DownloadEstimate? estimate = _estimates[episode.ref.opaque];
     if (estimate == null || estimate.isEmpty) return null;
-    return estimate.pick(_heightFor(episode))?.approximate;
+    return estimate.pickLabel(_labelFor(episode), _heightFor(episode));
   }
+
+  int? _bytesFor(Episode episode) => _qualityFor(episode)?.bytes;
+
+  bool? _approximateFor(Episode episode) => _qualityFor(episode)?.approximate;
 
   Duration? _durationFor(Episode episode) =>
       _estimates[episode.ref.opaque]?.duration ?? episode.duration;
@@ -340,12 +473,27 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     setState(() => _busy = true);
     final Map<String, DownloadQuality> qualities = <String, DownloadQuality>{};
     final Map<String, String> names = <String, String>{};
+    final Map<String, DownloadChoice> choices = <String, DownloadChoice>{};
     for (final Episode episode in _episodes) {
       final String key = episode.ref.opaque;
-      qualities[key] = _qualityOf(_heightFor(episode));
+      final ProbedQuality? selected = _qualityFor(episode);
+      final int height = selected?.height ?? _heightFor(episode);
+      final String label = selected?.label ?? _labelFor(episode) ?? '${height}p';
+      qualities[key] = _qualityOf(height);
       names[key] = _nameFor(episode);
+      choices[key] = DownloadChoice(
+        label: label,
+        height: height,
+        entryTag: selected?.entryTag,
+        fileName: names[key],
+      );
     }
-    await widget.onStart(qualities, names);
+    final DetailedDownloadStarter? detailed = widget.onStartDetailed;
+    if (detailed != null) {
+      await detailed(choices);
+    } else {
+      await widget.onStart(qualities, names);
+    }
     if (!mounted) return;
     final NavigatorState navigator = Navigator.of(context);
     AppToast.success(context, const ToastMessage(ToastKey.downloadStarted));
@@ -357,8 +505,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final List<int> heights = _availableHeights();
-    final int selected = _height ?? widget.defaultQuality.height;
+    final List<ProbedQuality> options = _availableOptions();
     final int? total = _totalBytes;
     final Duration? duration = _totalDuration;
     final bool? room = _hasRoom;
@@ -381,7 +528,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
               children: <Widget>[
                 _header(theme, scheme, l10n),
                 const SizedBox(height: AppSpacing.md),
-                _qualityChips(heights, selected, theme, scheme),
+                _qualityChips(options, theme, scheme),
                 const SizedBox(height: AppSpacing.sm),
                 _summaryLine(theme, scheme, l10n, total, duration),
                 const SizedBox(height: AppSpacing.md),
@@ -461,23 +608,27 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
   }
 
   Widget _qualityChips(
-    List<int> heights,
-    int selected,
+    List<ProbedQuality> options,
     ThemeData theme,
     ColorScheme scheme,
   ) {
+    final String? selectedLabel = _label;
+    final int selectedHeight = _height ?? widget.defaultQuality.height;
     return Wrap(
       spacing: AppSpacing.xs,
       runSpacing: AppSpacing.xxs,
       children: <Widget>[
-        for (final int height in heights)
+        for (final ProbedQuality option in options)
           ChoiceChip(
-            label: Text('${height}p'),
-            selected: height == selected,
+            label: Text(option.label),
+            selected: selectedLabel != null
+                ? option.label == selectedLabel
+                : option.height == selectedHeight,
             showCheckmark: false,
             onSelected: (_) => setState(() {
               _picked = true;
-              _height = height;
+              _height = option.height;
+              _label = option.label;
             }),
             shape: const RoundedRectangleBorder(
               borderRadius: AppRadii.pillShape,
@@ -505,7 +656,10 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
         ? l10n.downloadApproximate
         : null;
     return Skeletonizer(
-      enabled: _totalBytes == null && _totalDuration == null,
+      enabled:
+          _probing.values.any((bool active) => active) &&
+          _totalBytes == null &&
+          _totalDuration == null,
       child: Row(
         children: <Widget>[
           if (size.isNotEmpty) ...<Widget>[
@@ -626,19 +780,31 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
               ],
             ),
           ),
-          PopupMenuButton<int>(
+          PopupMenuButton<String>(
             tooltip: l10n.downloadSelectQuality,
-            initialValue: height,
-            onSelected: (int value) =>
-                setState(() => _rowHeight[episode.ref.opaque] = value),
-            itemBuilder: (BuildContext context) => <PopupMenuEntry<int>>[
-              for (final int option in _availableHeights())
-                PopupMenuItem<int>(
-                  value: option,
+            initialValue: _labelFor(episode) ?? '${height}p',
+            onSelected: (String value) {
+              final ProbedQuality? option = _availableOptions()
+                  .cast<ProbedQuality?>()
+                  .firstWhere(
+                    (ProbedQuality? item) => item?.label == value,
+                    orElse: () => null,
+                  );
+              setState(() {
+                _rowLabel[episode.ref.opaque] = value;
+                _rowHeight[episode.ref.opaque] = option?.height ?? height;
+              });
+            },
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+              for (final ProbedQuality option in _availableOptions())
+                PopupMenuItem<String>(
+                  value: option.label,
                   child: Text(
-                    '${option}p',
+                    option.label,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: option == height ? FontWeight.w700 : null,
+                      fontWeight: option.label == _labelFor(episode)
+                          ? FontWeight.w700
+                          : null,
                     ),
                   ),
                 ),
@@ -652,7 +818,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Text(
-                    '${height}p',
+                    _labelFor(episode) ?? '${height}p',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),

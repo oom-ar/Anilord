@@ -116,27 +116,6 @@ void main() {
       expect(a, isNot(contains('one')));
     });
 
-    test('auto-switch keeps the exact position and fallback order', () {
-      expect(failoverKeep(const Duration(minutes: 7, seconds: 12)),
-          const Duration(minutes: 7, seconds: 12));
-      expect(failoverKeep(const Duration(milliseconds: 500)), isNull);
-      expect(
-        nextFallbackStep(hasNextCandidate: true, refreshed: false, softwareTried: false),
-        FallbackStep.nextServer,
-      );
-      expect(
-        nextFallbackStep(hasNextCandidate: false, refreshed: false, softwareTried: false),
-        FallbackStep.refreshLinks,
-      );
-      expect(
-        nextFallbackStep(hasNextCandidate: false, refreshed: true, softwareTried: false),
-        FallbackStep.softwareDecode,
-      );
-      expect(
-        nextFallbackStep(hasNextCandidate: false, refreshed: true, softwareTried: true),
-        FallbackStep.giveUp,
-      );
-    });
   });
 
   group('quality', () {
@@ -191,49 +170,44 @@ void main() {
       expect(pickQualityIndex(streams: streams), 0);
     });
 
-    test('smart auto mode picks by measured speed and data saver', () {
+    test('quality-as-server picks default, fallback, nearest lower then higher', () {
+      final List<String> labels = <String>['1080p', '720p', '480p', '360p'];
       expect(
-        pickQualityIndex(
-          streams: streams,
-          auto: true,
-          measuredKbps: 6000,
-        ),
-        0,
-      );
-      expect(
-        pickQualityIndex(
-          streams: streams,
-          auto: true,
-          measuredKbps: 3000,
-        ),
+        pickQualityServerIndex(qualities: labels, preferredQuality: '720p'),
         1,
       );
       expect(
-        pickQualityIndex(
-          streams: streams,
-          auto: true,
-          measuredKbps: 1400,
+        pickQualityServerIndex(
+          qualities: labels,
+          preferredQuality: '4K',
+          fallbackQuality: '480p',
         ),
         2,
       );
       expect(
-        pickQualityIndex(
-          streams: streams,
-          auto: true,
-          measuredKbps: 500,
-        ),
+        pickQualityServerIndex(qualities: labels, preferredQuality: '900p'),
+        1,
+      );
+      expect(
+        pickQualityServerIndex(qualities: labels, preferredQuality: '300p'),
         3,
       );
+      expect(pickQualityServerIndex(qualities: labels), 0);
+    });
+
+    test('quality labels normalise and duplicates get numbered suffixes', () {
+      expect(normalizedQualityLabel('FHD'), '1080p');
+      expect(normalizedQualityLabel('Full HD'), '1080p');
+      expect(normalizedQualityLabel('HD'), '720p');
+      expect(normalizedQualityLabel('SD'), '480p');
+      expect(normalizedQualityLabel('4K'), '2160p');
+      expect(normalizedQualityLabel('720'), '720p');
+      expect(normalizedQualityLabel('عالية'), '720p');
+      expect(normalizedQualityLabel('غريب'), 'غريب');
       expect(
-        pickQualityIndex(
-          streams: streams,
-          auto: true,
-          measuredKbps: 6000,
-          dataSaver: true,
-        ),
-        2,
+        qualityServerLabels(<String>['1080p', '720p', '720p', '480p', '720p']),
+        <String>['1080p', '720p', '720p (2)', '480p', '720p (3)'],
       );
-      expect(autoQualityHeight(measuredKbps: 5500), 1080);
     });
   });
 
@@ -585,7 +559,6 @@ void main() {
     test('new player options default off and round-trip', () {
       const PlayerPreferences defaults = PlayerPreferences();
       expect(defaults.fallbackQuality, isNull);
-      expect(defaults.autoQuality, isFalse);
       expect(defaults.loudnessNormalize, isFalse);
       expect(defaults.dialogueBoost, isFalse);
       expect(defaults.nightWarmth, 0);
@@ -596,7 +569,6 @@ void main() {
             .copyWith(
               quality: '720p',
               fallbackQuality: '480p',
-              autoQuality: true,
               loudnessNormalize: true,
               dialogueBoost: true,
               skipOutro: false,
@@ -607,12 +579,27 @@ void main() {
       );
       expect(restored.quality, '720p');
       expect(restored.fallbackQuality, '480p');
-      expect(restored.autoQuality, isTrue);
       expect(restored.loudnessNormalize, isTrue);
       expect(restored.dialogueBoost, isTrue);
       expect(restored.skipOutro, isFalse);
       expect(restored.nightWarmth, 0.4);
       expect(restored.doubleTapSeek, isFalse);
+    });
+
+    test('old auto quality values and settings are ignored without errors', () {
+      final PlayerPreferences restored = PlayerPreferences.fromJson(
+        <String, Object?>{
+          'quality': 'auto',
+          'fallbackQuality': 'auto',
+          'autoQuality': true,
+          'speed': 1.25,
+          'futureUnknownSetting': 'x',
+        },
+      );
+      expect(restored.quality, isNull);
+      expect(restored.fallbackQuality, isNull);
+      expect(restored.speed, 1.25);
+      expect(restored.toJson().containsKey('autoQuality'), isFalse);
     });
   });
 

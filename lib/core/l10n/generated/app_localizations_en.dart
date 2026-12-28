@@ -482,9 +482,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playFromStart => 'From the start';
 
   @override
-  String get switchingServer => 'Switching to another server';
-
-  @override
   String serverLabel(Object number) {
     return 'Server $number';
   }
@@ -2383,6 +2380,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playbackErrorServer => 'Could not connect to the server';
 
   @override
+  String get playbackStalled => 'Playback stopped';
+
+  @override
+  String get playbackManualHint =>
+      'Pick another server or quality from the player settings, then tap Retry.';
+
+  @override
   String get moreTooltip => 'More';
 
   @override
@@ -2414,9 +2418,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSectionOptions => 'Options';
-
-  @override
-  String get autoQualitySmart => 'Smart auto quality';
 
   @override
   String get fallbackQuality => 'Fallback quality';
@@ -2603,12 +2604,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serverQualityUnmeasured => 'Unmeasured';
-
-  @override
-  String get serverManualSelection => 'Manual selection';
-
-  @override
-  String get serversAutoSorted => 'Sorted automatically';
 
   @override
   String get reportProblemTypePlayback => 'Episode not working';

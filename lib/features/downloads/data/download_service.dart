@@ -49,6 +49,9 @@ abstract class DownloadService {
     required Episode episode,
     DownloadQuality? quality,
     String? fileName,
+    String? qualityLabel,
+    int? chosenHeight,
+    String? entryTag,
   });
 
   Future<void> startMany({
@@ -429,6 +432,9 @@ class HttpDownloadService implements DownloadService {
     required Episode episode,
     DownloadQuality? quality,
     String? fileName,
+    String? qualityLabel,
+    int? chosenHeight,
+    String? entryTag,
   }) async {
     final String id = downloadIdFor(episode.ref);
     final DownloadItem? existing = _find(id);
@@ -443,29 +449,41 @@ class HttpDownloadService implements DownloadService {
     }
 
     final DownloadQuality chosen = quality ?? _prefs.quality;
+    final String? providedLabel = (qualityLabel ?? '').trim().isEmpty
+        ? null
+        : qualityLabel!.trim();
+    final int resolvedHeight = chosenHeight != null && chosenHeight > 0
+        ? chosenHeight
+        : (providedLabel != null && VideoStream.rankOf(providedLabel) > 0
+              ? VideoStream.rankOf(providedLabel)
+              : chosen.height);
+    final String resolvedQuality = providedLabel ?? chosen.resolution;
     final String? name = (fileName ?? '').trim().isEmpty
         ? null
         : fileName!.trim();
     DownloadItem item = existing != null
         ? existing.copyWith(
-            quality: chosen.resolution,
-            height: chosen.height,
+            quality: resolvedQuality,
+            height: resolvedHeight,
             fileName: name,
+            serverTag: entryTag,
+            clearServerTag: entryTag == null,
           )
         : newDownloadItem(
             anime: anime,
             episode: episode,
-            quality: chosen.resolution,
-            height: chosen.height,
+            quality: resolvedQuality,
+            height: resolvedHeight,
             fileName: name,
-          );
+          ).copyWith(serverTag: entryTag);
     final bool reset =
         existing != null &&
         (existing.failureReason == DownloadFailureReason.corrupt ||
             existing.failureReason == DownloadFailureReason.removed ||
-            existing.quality != chosen.resolution ||
-            existing.height != chosen.height ||
-            existing.fileName != name);
+            existing.quality != resolvedQuality ||
+            existing.height != resolvedHeight ||
+            existing.fileName != name ||
+            existing.serverTag != entryTag);
     if (reset) item = _resetTransferState(item);
     final DownloadItem queued = item.copyWith(
       status: DownloadStatus.queued,
@@ -1018,9 +1036,10 @@ class HttpDownloadService implements DownloadService {
   static bool _isExpiredStatus(int status) =>
       status == 401 || status == 403 || status == 410;
 
-  /// Walks the verified servers in order and downloads the first stream that
-  /// works. Expired links are re-resolved through the normal resolver and the
-  /// same server is tried first; completed ranges and segments are preserved.
+  /// Downloads the selected server/quality entry only. An expired link is
+  /// re-resolved for the SAME entry; it never switches server or quality in
+  /// the middle of a transfer. The fallback quality is used only when the
+  /// entry was not chosen yet (selection time).
   Future<void> _resolve(DownloadItem item, CancelToken token) async {
     bool refreshed = false;
     int refreshes = 0;
@@ -1032,18 +1051,122 @@ class HttpDownloadService implements DownloadService {
       );
       if (servers.isEmpty) throw _Unsupported();
 
-      final DownloadPreferences prefs = _prefs;
-      // The quality picked for this episode wins over the default.
-      final List<int> wanted = <int>[
-        current.height > 0 ? current.height : prefs.quality.height,
-        prefs.fallbackQuality.height,
-      ];
+      final bool declared = servers.any(
+        (ResolvedServer server) =>
+            server.streams.any((ResolvedStream stream) => stream.unresolved),
+      );
+      if (declared) {
+        final List<ResolvedStream> entries = <ResolvedStream>[
+          for (final ResolvedServer server in servers)
+            for (final ResolvedStream stream in server.streams)
+              if (stream.url.isNotEmpty) stream,
+        ];
+        if (entries.isEmpty) throw _Unsupported();
+        ResolvedStream? entry;
+        final String? wantedTag = current.serverTag;
+        if (wantedTag != null && wantedTag.isNotEmpty) {
+          for (final ResolvedStream candidate in entries) {
+            if (_entryTagOf(candidate) == wantedTag) {
+              entry = candidate;
+              break;
+            }
+          }
+        }
+        if (entry == null) {
+          if (refreshed || (wantedTag != null && wantedTag.isNotEmpty)) {
+            // The selected entry is gone: report a failure, never substitute.
+            throw _LinkExpired();
+          }
+          final DownloadPreferences prefs = _prefs;
+          entry = _pickDeclaredEntry(entries, current, prefs);
+          if (entry == null) throw _Unsupported();
+          final String tag = _entryTagOf(entry);
+          final String rawLabel = entry.quality;
+          final String label = normalizedQualityLabel(rawLabel).isEmpty
+              ? rawLabel
+              : normalizedQualityLabel(rawLabel);
+          final int height = entry.qualityRank;
+          await _mutateAndWait(
+            current.id,
+            (DownloadItem value) => value.copyWith(
+              serverTag: tag,
+              quality: label,
+              height: height > 0 ? height : value.height,
+            ),
+          );
+        }
+        final ResolvedStream chosenEntry = entry;
+        final String tag = _entryTagOf(chosenEntry);
+        final DownloadItem selected = _find(item.id) ?? current;
+        List<ResolvedStream> resolved;
+        try {
+          resolved = await _repository().resolveDeclared(
+            selected.episodeRef,
+            chosenEntry.toVideoStream(),
+            refresh: refreshed,
+          );
+        } on Object catch (error) {
+          _log('declared', error);
+          resolved = const <ResolvedStream>[];
+        }
+        if (resolved.isEmpty) {
+          if (refreshes < 2) {
+            refreshes++;
+            refreshed = true;
+            continue;
+          }
+          throw _LinkExpired();
+        }
+        final ResolvedStream stream = resolved.first;
+        if (token.isCancelled) throw _Cancelled();
+        final bool hls = stream.isHls || stream.format == VideoFormat.hls;
+        if (!hls && stream.format == VideoFormat.dash) throw _Unsupported();
+        if (selected.serverTag != tag) {
+          await _mutateAndWait(
+            selected.id,
+            (DownloadItem value) => value.copyWith(serverTag: tag),
+          );
+        }
+        final DownloadItem fresh = _find(item.id) ?? selected;
+        try {
+          if (hls) {
+            await _downloadHls(stream, fresh, token);
+          } else {
+            await _downloadMp4(stream, fresh, token);
+          }
+          return;
+        } on _Cancelled {
+          rethrow;
+        } on _LinkExpired {
+          if (refreshes < 2) {
+            refreshes++;
+            refreshed = true;
+            continue;
+          }
+          throw _LinkExpired();
+        } on Object catch (error) {
+          if (token.isCancelled) throw _Cancelled();
+          if (_shouldPauseForNetwork(error)) rethrow;
+          _log('stream', error);
+          if (refreshes < 2) {
+            refreshes++;
+            refreshed = true;
+            continue;
+          }
+          throw _Unsupported();
+        }
+      }
 
+      final DownloadPreferences prefs = _prefs;
+      // Target height is fixed at selection time; the fallback quality only
+      // applies when no height was chosen yet.
+      final int targetHeight = _selectionHeight(current, prefs);
       final List<
         ({int position, ResolvedStream stream, String serverTag})
       > candidates = <({int position, ResolvedStream stream, String serverTag})>[];
       for (final ResolvedServer server in servers) {
         for (final ResolvedStream stream in server.streams) {
+          if (stream.url.isEmpty) continue;
           candidates.add((
             position: candidates.length,
             stream: stream,
@@ -1051,72 +1174,147 @@ class HttpDownloadService implements DownloadService {
           ));
         }
       }
+      if (candidates.isEmpty) throw _Unsupported();
       final String? preferred = current.serverTag;
-      candidates.sort((
-        ({int position, ResolvedStream stream, String serverTag}) a,
-        ({int position, ResolvedStream stream, String serverTag}) b,
-      ) {
-        if (refreshed && preferred != null) {
-          final int byServer = (a.serverTag == preferred ? 0 : 1).compareTo(
-            b.serverTag == preferred ? 0 : 1,
-          );
-          if (byServer != 0) return byServer;
+      final int selectedHeight = current.height > 0
+          ? current.height
+          : targetHeight;
+      final List<({int position, ResolvedStream stream, String serverTag})>
+      matching = candidates.where((candidate) {
+        final bool tagOk =
+            preferred == null ||
+            preferred.isEmpty ||
+            candidate.serverTag == preferred;
+        final int rank = candidate.stream.qualityRank;
+        final bool qualityOk =
+            selectedHeight <= 0 || rank == 0 || rank == selectedHeight;
+        return tagOk && qualityOk;
+      }).toList();
+      if (matching.isEmpty) {
+        if (refreshed) throw _LinkExpired();
+        // Selection time: nearest to the chosen height, then fallback.
+        candidates.sort((a, b) {
+          final int byQuality = _distance(
+            a.stream,
+            targetHeight,
+          ).compareTo(_distance(b.stream, targetHeight));
+          return byQuality != 0
+              ? byQuality
+              : a.position.compareTo(b.position);
+        });
+        final ({int position, ResolvedStream stream, String serverTag}) best =
+            candidates.first;
+        final ResolvedStream stream = best.stream;
+        await _mutateAndWait(
+          current.id,
+          (DownloadItem value) => value.copyWith(
+            serverTag: best.serverTag,
+            quality: stream.quality,
+            height: stream.qualityRank > 0
+                ? stream.qualityRank
+                : value.height,
+          ),
+        );
+        matching.add(best);
+      }
+      final ({int position, ResolvedStream stream, String serverTag})
+      chosen = matching.first;
+      final ResolvedStream stream = chosen.stream;
+      if (token.isCancelled) throw _Cancelled();
+      final bool hls = stream.isHls || stream.format == VideoFormat.hls;
+      if (!hls && stream.format == VideoFormat.dash) throw _Unsupported();
+      final DownloadItem fresh = _find(item.id) ?? current;
+      try {
+        if (hls) {
+          await _downloadHls(stream, fresh, token);
+        } else {
+          await _downloadMp4(stream, fresh, token);
         }
-        final int byQuality = _distance(
-          a.stream,
-          wanted,
-        ).compareTo(_distance(b.stream, wanted));
-        return byQuality != 0
-            ? byQuality
-            : a.position.compareTo(b.position);
-      });
-
-      bool sawExpired = false;
-      for (final ({int position, ResolvedStream stream, String serverTag})
-          candidate in candidates) {
-        final ResolvedStream stream = candidate.stream;
-        if (token.isCancelled) throw _Cancelled();
-        if (stream.url.isEmpty) continue;
-        final bool hls = stream.isHls || stream.format == VideoFormat.hls;
-        if (!hls && stream.format == VideoFormat.dash) continue;
-        if (candidate.serverTag.isNotEmpty &&
-            current.serverTag != candidate.serverTag) {
-          _mutate(
-            current.id,
-            (DownloadItem value) =>
-                value.copyWith(serverTag: candidate.serverTag),
-          );
-        }
-        try {
-          if (hls) {
-            await _downloadHls(stream, current, token);
-          } else {
-            await _downloadMp4(stream, current, token);
-          }
-          return;
-        } on _Cancelled {
-          rethrow;
-        } on _LinkExpired {
-          sawExpired = true;
-          break;
-        } on _Aborted {
-          // A sibling worker already failed; the first error is rethrown there.
+        return;
+      } on _Cancelled {
+        rethrow;
+      } on _LinkExpired {
+        if (refreshes < 2) {
+          refreshes++;
+          refreshed = true;
           continue;
-        } on Object catch (error) {
-          if (token.isCancelled) throw _Cancelled();
-          if (_shouldPauseForNetwork(error)) rethrow;
-          _log('stream', error);
-          // This stream cannot be fetched; try the next one.
         }
+        throw _LinkExpired();
+      } on Object catch (error) {
+        if (token.isCancelled) throw _Cancelled();
+        if (_shouldPauseForNetwork(error)) rethrow;
+        _log('stream', error);
+        if (refreshes < 2) {
+          refreshes++;
+          refreshed = true;
+          continue;
+        }
+        throw _Unsupported();
       }
-      if (sawExpired && refreshes < 2) {
-        refreshes++;
-        refreshed = true;
-        continue;
-      }
-      if (sawExpired) throw _LinkExpired();
-      throw _Unsupported();
     }
+  }
+
+  Future<void> _mutateAndWait(
+    String id,
+    DownloadItem Function(DownloadItem) change,
+  ) async {
+    _mutate(id, change, persist: true);
+    await _saveNow(id);
+  }
+
+  static int _selectionHeight(DownloadItem item, DownloadPreferences prefs) {
+    if (item.height > 0) return item.height;
+    final int fromLabel = VideoStream.rankOf(item.quality);
+    if (fromLabel > 0) return fromLabel;
+    if (prefs.quality.height > 0) return prefs.quality.height;
+    return prefs.fallbackQuality.height;
+  }
+
+  ResolvedStream? _pickDeclaredEntry(
+    List<ResolvedStream> entries,
+    DownloadItem item,
+    DownloadPreferences prefs,
+  ) {
+    if (entries.isEmpty) return null;
+    if (item.serverTag != null && item.serverTag!.isNotEmpty) {
+      for (final ResolvedStream entry in entries) {
+        if (_entryTagOf(entry) == item.serverTag) return entry;
+      }
+    }
+    final List<int> wanted = <int>[
+      if (item.height > 0)
+        item.height
+      else if (VideoStream.rankOf(item.quality) > 0)
+        VideoStream.rankOf(item.quality)
+      else
+        prefs.quality.height,
+      prefs.fallbackQuality.height,
+    ];
+    ResolvedStream? best;
+    int bestScore = 1 << 30;
+    for (final ResolvedStream entry in entries) {
+      final int rank = entry.qualityRank;
+      int score;
+      if (rank > 0 && rank == wanted.first) {
+        score = 0;
+      } else if (rank > 0 && wanted.length > 1 && rank == wanted.last) {
+        score = 10;
+      } else if (rank > 0) {
+        int gap = 1 << 20;
+        for (final int target in wanted) {
+          final int d = (rank - target).abs();
+          if (d < gap) gap = d;
+        }
+        score = 100 + gap;
+      } else {
+        score = 100000;
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = entry;
+      }
+    }
+    return best;
   }
 
   /// The verified streams of an episode, with the raw mirrors as a fallback so
@@ -1154,6 +1352,7 @@ class HttpDownloadService implements DownloadService {
                 format: stream.format,
                 headers: stream.headers,
                 subtitles: stream.subtitles,
+                unresolved: stream.unresolved,
               ),
           ],
         ),
@@ -1166,8 +1365,23 @@ class HttpDownloadService implements DownloadService {
   static String _serverTagOf(ResolvedStream stream) {
     final Uri? uri = Uri.tryParse(stream.url);
     final String basis = (uri?.host.isNotEmpty ?? false)
-        ? '${uri!.host}:${uri.port}'
+        ? uri!.host
         : stream.url.split('?').first;
+    return _hashTag(basis);
+  }
+
+  /// Opaque identity of one declared quality entry: its host, path and
+  /// quality label, so two qualities of the same host never collapse.
+  static String _entryTagOf(ResolvedStream stream) {
+    if (!stream.unresolved) return _serverTagOf(stream);
+    final Uri? uri = Uri.tryParse(stream.url);
+    final String basis = uri == null || uri.host.isEmpty
+        ? '${stream.url.split('?').first}|${stream.quality}'
+        : '${uri.host}${uri.path}|${stream.quality}';
+    return _hashTag(basis);
+  }
+
+  static String _hashTag(String basis) {
     int hash = 0x811c9dc5;
     for (final int unit in basis.codeUnits) {
       hash ^= unit;
@@ -1176,16 +1390,11 @@ class HttpDownloadService implements DownloadService {
     return hash.toRadixString(16).padLeft(8, '0');
   }
 
-  static int _distance(ResolvedStream stream, List<int> wanted) {
+  static int _distance(ResolvedStream stream, int target) {
     final int rank = stream.qualityRank;
     if (rank == 0) return 100000;
-    if (rank == wanted.first) return 0;
-    if (rank == wanted.last) return 10;
-    int best = 10000;
-    for (final int target in wanted) {
-      final int gap = (rank - target).abs();
-      if (gap < best) best = gap;
-    }
+    if (rank == target) return 0;
+    final int best = (rank - target).abs();
     return 100 + best;
   }
 

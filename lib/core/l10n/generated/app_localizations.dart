@@ -926,12 +926,6 @@ abstract class AppLocalizations {
   /// **'من البداية'**
   String get playFromStart;
 
-  /// No description provided for @switchingServer.
-  ///
-  /// In ar, this message translates to:
-  /// **'جارٍ التبديل إلى سيرفر آخر'**
-  String get switchingServer;
-
   /// No description provided for @serverLabel.
   ///
   /// In ar, this message translates to:
@@ -4322,6 +4316,18 @@ abstract class AppLocalizations {
   /// **'تعذّر الاتصال بالسيرفر'**
   String get playbackErrorServer;
 
+  /// No description provided for @playbackStalled.
+  ///
+  /// In ar, this message translates to:
+  /// **'توقّف التشغيل'**
+  String get playbackStalled;
+
+  /// No description provided for @playbackManualHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختر سيرفراً أو جودة أخرى من إعدادات المشغّل، ثم اضغط إعادة المحاولة.'**
+  String get playbackManualHint;
+
   /// No description provided for @moreTooltip.
   ///
   /// In ar, this message translates to:
@@ -4387,12 +4393,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'خيارات'**
   String get settingsSectionOptions;
-
-  /// No description provided for @autoQualitySmart.
-  ///
-  /// In ar, this message translates to:
-  /// **'جودة تلقائية ذكية'**
-  String get autoQualitySmart;
 
   /// No description provided for @fallbackQuality.
   ///
@@ -4741,18 +4741,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'غير مُقاس'**
   String get serverQualityUnmeasured;
-
-  /// No description provided for @serverManualSelection.
-  ///
-  /// In ar, this message translates to:
-  /// **'اختيار يدوي'**
-  String get serverManualSelection;
-
-  /// No description provided for @serversAutoSorted.
-  ///
-  /// In ar, this message translates to:
-  /// **'مرتّب تلقائياً'**
-  String get serversAutoSorted;
 
   /// No description provided for @reportProblemTypePlayback.
   ///

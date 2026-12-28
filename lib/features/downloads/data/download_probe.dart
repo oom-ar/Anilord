@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:anilord/core/sources/anime_repository.dart';
 import 'package:anilord/core/sources/models/enums.dart';
 import 'package:anilord/core/sources/models/episode.dart';
+import 'package:anilord/core/sources/models/video_stream.dart';
 import 'package:anilord/core/sources/stream_resolver.dart';
 import 'package:anilord/features/downloads/data/hls_playlist.dart';
 import 'package:dio/dio.dart';
@@ -17,11 +18,15 @@ class ProbedQuality {
     required this.label,
     this.bytes,
     this.approximate = false,
+    this.entryTag,
   });
 
   /// The vertical resolution, `0` when the source names no height.
   final int height;
   final String label;
+
+  /// Opaque identity of the declared server entry, when it is its own server.
+  final String? entryTag;
 
   /// The expected size, null when the host publishes neither a length nor a
   /// bitrate.
@@ -53,6 +58,16 @@ class DownloadEstimate {
     for (final ProbedQuality quality in qualities)
       if (quality.height > 0) quality.height,
   ];
+
+  /// Looks up one rendition by its display label, then by height.
+  ProbedQuality? pickLabel(String? label, int height) {
+    if (label != null && label.isNotEmpty) {
+      for (final ProbedQuality quality in qualities) {
+        if (quality.label == label) return quality;
+      }
+    }
+    return pick(height);
+  }
 
   /// The exact height, then the nearest lower one, then the nearest above.
   ProbedQuality? pick(int height) {
@@ -105,6 +120,42 @@ class DownloadProbe {
   final Map<String, Future<DownloadEstimate>> _inflight =
       <String, Future<DownloadEstimate>>{};
 
+  /// The declared list of a quality-as-server episode: every entry appears
+  /// at once, with no probing, so the popup can paint the full set immediately.
+  Future<DownloadEstimate> declared(Episode episode) async {
+    if (!_repository.isQualityAsServer(episode.ref.sourceId)) {
+      return DownloadEstimate.empty;
+    }
+    try {
+      final List<VideoServer> servers = await _repository.servers(
+        episode.ref,
+      );
+      if (servers.isEmpty) return DownloadEstimate.empty;
+      final List<String> raw = <String>[
+        for (final VideoServer server in servers)
+          server.streams.isEmpty ? '' : server.streams.first.quality,
+      ];
+      final List<String> labels = _labelsFor(raw);
+      return DownloadEstimate(
+        qualities: <ProbedQuality>[
+          for (int i = 0; i < servers.length; i++)
+            ProbedQuality(
+              height: servers[i].streams.isEmpty
+                  ? 0
+                  : servers[i].streams.first.qualityRank,
+              label: labels[i],
+              entryTag: servers[i].streams.isEmpty
+                  ? null
+                  : _entryTagOf(servers[i].streams.first),
+            ),
+        ],
+        duration: episode.duration,
+      );
+    } on Object {
+      return DownloadEstimate.empty;
+    }
+  }
+
   Future<DownloadEstimate> estimate(
     Episode episode, {
     bool refresh = false,
@@ -136,6 +187,9 @@ class DownloadProbe {
   }
 
   Future<DownloadEstimate> _build(Episode episode) async {
+    if (_repository.isQualityAsServer(episode.ref.sourceId)) {
+      return _buildDeclared(episode);
+    }
     List<ResolvedServer> servers;
     try {
       servers = await _repository.resolvedServers(episode.ref);
@@ -222,6 +276,108 @@ class DownloadProbe {
       growable: false,
     )..sort((ProbedQuality a, ProbedQuality b) => b.height.compareTo(a.height));
     return DownloadEstimate(qualities: qualities, duration: duration);
+  }
+
+  Future<DownloadEstimate> _buildDeclared(Episode episode) async {
+    final List<VideoServer> servers;
+    try {
+      servers = await _repository.servers(episode.ref);
+    } on Object {
+      return DownloadEstimate.empty;
+    }
+    if (servers.isEmpty) return DownloadEstimate.empty;
+    final List<String> raw = <String>[
+      for (final VideoServer server in servers)
+        server.streams.isEmpty ? '' : server.streams.first.quality,
+    ];
+    final List<String> labels = _labelsFor(raw);
+    final List<ProbedQuality?> qualities = List<ProbedQuality?>.filled(
+      servers.length,
+      null,
+    );
+    int next = 0;
+    Duration? duration = episode.duration;
+    const int workers = 3;
+    Future<void> worker() async {
+      while (true) {
+        final int index = next++;
+        if (index >= servers.length) return;
+        final VideoServer server = servers[index];
+        final VideoStream declared = server.streams.isEmpty
+            ? const VideoStream(url: '', quality: '', format: VideoFormat.other)
+            : server.streams.first;
+        int height = declared.qualityRank;
+        int? bytes;
+        final String? tag = declared.url.isEmpty ? null : _entryTagOf(declared);
+        try {
+          if (declared.url.isNotEmpty) {
+            final List<ResolvedStream> resolved =
+                await _repository.resolveDeclared(episode.ref, declared);
+            if (resolved.isNotEmpty) {
+              final ResolvedStream stream = resolved.first;
+              if (stream.qualityRank > 0) height = stream.qualityRank;
+              final bool hls =
+                  stream.isHls || stream.format == VideoFormat.hls;
+              if (!hls && stream.length > 0) {
+                bytes = stream.length;
+              } else if (hls) {
+                final _HlsFacts? facts = await _hlsFacts(stream);
+                if (facts != null) {
+                  duration ??= facts.duration;
+                  bytes = facts.bytes;
+                }
+              }
+            }
+          }
+        } on Object {
+          // An entry that cannot be sized still stays in the list.
+        }
+        qualities[index] = ProbedQuality(
+          height: height,
+          label: labels[index],
+          bytes: bytes,
+          approximate: bytes != null,
+          entryTag: tag,
+        );
+      }
+    }
+
+    await Future.wait(<Future<void>>[
+      for (int i = 0; i < math.min(workers, servers.length); i++) worker(),
+    ]);
+    return DownloadEstimate(
+      qualities: <ProbedQuality>[
+        for (final ProbedQuality? quality in qualities) ?quality,
+      ],
+      duration: duration,
+    );
+  }
+
+  static List<String> _labelsFor(List<String> raws) {
+    final Map<String, int> counts = <String, int>{};
+    return <String>[
+      for (final String raw in raws)
+        () {
+          final String normalized = normalizedQualityLabel(raw);
+          final String base = normalized.isEmpty ? 'auto' : normalized;
+          final int count = (counts[base] ?? 0) + 1;
+          counts[base] = count;
+          return count == 1 ? base : '$base ($count)';
+        }(),
+    ];
+  }
+
+  static String _entryTagOf(VideoStream stream) {
+    final Uri? uri = Uri.tryParse(stream.url);
+    final String basis = uri == null || uri.host.isEmpty
+        ? '${stream.url.split('?').first}|${stream.quality}'
+        : '${uri.host}${uri.path}|${stream.quality}';
+    int hash = 0x811c9dc5;
+    for (final int unit in basis.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
   }
 
   Future<_HlsFacts?> _hlsFacts(ResolvedStream stream) async {

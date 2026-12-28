@@ -48,6 +48,8 @@ Future<void> _pumpSheet(
   required Map<String, DownloadEstimate> estimates,
   int freeBytes = 10 * 1024 * 1024 * 1024,
   DownloadStarter? onStart,
+  DeclaredEstimateLoader? loadDeclared,
+  DetailedDownloadStarter? onStartDetailed,
 }) async {
   tester.view.physicalSize = const Size(1200, 2800);
   tester.view.devicePixelRatio = 3;
@@ -67,7 +69,9 @@ Future<void> _pumpSheet(
             fallbackQuality: DownloadQuality.p480,
             loadEstimate: (Episode episode) async =>
                 estimates[episode.ref.opaque] ?? DownloadEstimate.empty,
+            loadDeclared: loadDeclared,
             loadFreeBytes: () async => freeBytes,
+            onStartDetailed: onStartDetailed,
             onStart:
                 onStart ??
                 (
@@ -203,4 +207,48 @@ void main() {
     expect(find.text('قاتل الشياطين 3'), findsOneWidget);
     expect(find.textContaining('Download (3)'), findsOneWidget);
   });
+
+  testWidgets(
+    'declared quality-as-server chips show the complete labelled set at once',
+    (WidgetTester tester) async {
+      final Episode episode = _episode(9);
+      const DownloadEstimate declared = DownloadEstimate(
+        qualities: <ProbedQuality>[
+          ProbedQuality(height: 1080, label: '1080p', entryTag: 't1'),
+          ProbedQuality(height: 1080, label: '1080p (2)', entryTag: 't2'),
+          ProbedQuality(height: 720, label: '720p', entryTag: 't3'),
+          ProbedQuality(height: 480, label: '480p', entryTag: 't4'),
+        ],
+        duration: Duration(minutes: 23, seconds: 40),
+      );
+      DownloadChoice? started;
+      await _pumpSheet(
+        tester,
+        episodes: <Episode>[episode],
+        estimates: <String, DownloadEstimate>{
+          episode.ref.opaque: declared,
+        },
+        loadDeclared: (Episode e) async => declared,
+        onStartDetailed: (Map<String, DownloadChoice> choices) async {
+          started = choices[episode.ref.opaque];
+        },
+      );
+      for (final String label in <String>[
+        '1080p',
+        '1080p (2)',
+        '720p',
+        '480p',
+      ]) {
+        expect(find.text(label), findsWidgets);
+      }
+      await tester.tap(find.text('1080p (2)').first);
+      await tester.pump();
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(started, isNotNull);
+      expect(started!.label, '1080p (2)');
+      expect(started!.height, 1080);
+      expect(started!.entryTag, 't2');
+    },
+  );
 }

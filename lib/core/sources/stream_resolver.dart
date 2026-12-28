@@ -23,6 +23,7 @@ class ResolvedStream {
     this.contentType = '',
     this.length = 0,
     this.supportsRanges = false,
+    this.unresolved = false,
   });
 
   final String url;
@@ -34,10 +35,11 @@ class ResolvedStream {
   final int length;
   final bool supportsRanges;
 
-  int get qualityRank {
-    final String? digits = RegExp(r'\d+').firstMatch(quality)?.group(0);
-    return int.tryParse(digits ?? '') ?? 0;
-  }
+  /// True when the entry is a declared source link that was not extracted or
+  /// probed yet; the player and the downloader resolve it on selection.
+  final bool unresolved;
+
+  int get qualityRank => VideoStream.rankOf(quality);
 
   bool get isHls =>
       format == VideoFormat.hls || url.toLowerCase().contains('.m3u8');
@@ -48,6 +50,7 @@ class ResolvedStream {
     format: format,
     headers: headers,
     subtitles: subtitles,
+    unresolved: unresolved,
   );
 
   ResolvedStream withHeaders(Map<String, String> updated) => ResolvedStream(
@@ -59,6 +62,7 @@ class ResolvedStream {
     contentType: contentType,
     length: length,
     supportsRanges: supportsRanges,
+    unresolved: unresolved,
   );
 }
 
@@ -104,17 +108,23 @@ typedef ResolvedServersUpdate =
 class StreamResolver {
   StreamResolver({
     required Future<List<VideoServer>> Function(EpisodeRef) load,
+    int Function(EpisodeRef)? versionOf,
+    Future<List<VideoStream>> Function(EpisodeRef, VideoStream)? expand,
     Dio? dio,
   }) : _load = load, // ignore: prefer_initializing_formals
+       _versionOf = versionOf, // ignore: prefer_initializing_formals
+       _expand = expand, // ignore: prefer_initializing_formals
        _dio = dio ?? SourceHttp.mediaClient();
 
   final Future<List<VideoServer>> Function(EpisodeRef) _load;
+  final int Function(EpisodeRef)? _versionOf;
+  final Future<List<VideoStream>> Function(EpisodeRef, VideoStream)? _expand;
   final Dio _dio;
 
   static const Duration _cacheTtl = Duration(minutes: 4);
+  static const Duration _incompleteTtl = Duration(seconds: 15);
+  static const Duration _quietRetryDelay = Duration(milliseconds: 300);
   static const Duration _defaultProbeTimeout = Duration(seconds: 3);
-  static const int _streamsPerServer = 4;
-  static const int _serversLimit = 6;
   static const int _cacheLimit = 24;
 
   final Map<String, _CachedServers> _cache = <String, _CachedServers>{};
@@ -126,17 +136,21 @@ class StreamResolver {
   /// callers share one probe pass, and the answer is cached for a few minutes.
   /// [probeTimeout] lets the player use a shorter deadline on a good
   /// connection and a longer, bounded one on a weak link.
+  String _keyOf(EpisodeRef ref) =>
+      '${ref.opaque}|v${_versionOf?.call(ref) ?? 1}';
+
   Future<List<ResolvedServer>> resolve(
     EpisodeRef ref, {
     bool refresh = false,
     ResolvedServersUpdate? onUpdate,
     Duration? probeTimeout,
   }) {
-    final String key = ref.opaque;
+    final String key = _keyOf(ref);
     if (!refresh) {
       final _CachedServers? cached = _cache[key];
       if (cached != null &&
-          DateTime.now().difference(cached.storedAt) < _cacheTtl) {
+          DateTime.now().difference(cached.storedAt) <
+              (cached.complete ? _cacheTtl : _incompleteTtl)) {
         final _ProbeRun? running = _runs[key];
         if (running != null && onUpdate != null) {
           running.listeners.add(onUpdate);
@@ -184,9 +198,42 @@ class StreamResolver {
       return;
     }
 
+    // A declared-list source (each quality is its own entry) is published in
+    // full and immediately: nothing is probed or dropped before display.
+    if (servers.any(
+      (VideoServer server) =>
+          server.streams.any((VideoStream stream) => stream.unresolved),
+    )) {
+      final List<ResolvedServer> declared = <ResolvedServer>[
+        for (final VideoServer server in servers)
+          if (!server.isEmpty)
+            ResolvedServer(
+              streams: <ResolvedStream>[
+                for (final VideoStream stream in server.streams)
+                  ResolvedStream(
+                    url: stream.url,
+                    quality: stream.quality,
+                    format: stream.format,
+                    headers: stream.headers,
+                    subtitles: stream.subtitles,
+                    unresolved: stream.unresolved,
+                  ),
+              ],
+            ),
+      ];
+      final bool complete = servers.every((VideoServer s) => s.complete);
+      if (identical(_runs[key], run)) _runs.remove(key);
+      _store(key, declared, complete: complete);
+      _publish(run, declared, done: complete);
+      if (!run.first.isCompleted) run.first.complete(declared);
+      if (!complete) {
+        unawaited(_quietRetry(ref, key, run, declared.length));
+      }
+      return;
+    }
+
     final List<VideoServer> limited = servers
         .where((VideoServer server) => !server.isEmpty)
-        .take(_serversLimit)
         .toList(growable: false);
     if (limited.isEmpty) {
       _finishRun(key, run, const <ResolvedServer>[]);
@@ -245,6 +292,82 @@ class StreamResolver {
     }
   }
 
+  /// One quiet retry for a declared list that came back incomplete. The
+  /// partial list was already shown; if the retry reads more, the cache and
+  /// the listeners receive the fuller answer.
+  Future<void> _quietRetry(
+    EpisodeRef ref,
+    String key,
+    _ProbeRun run,
+    int previousCount,
+  ) async {
+    await Future<void>.delayed(_quietRetryDelay);
+    List<VideoServer> servers;
+    try {
+      servers = await _load(ref);
+    } on Object catch (error) {
+      _log('retry', error);
+      return;
+    }
+    final List<ResolvedServer> declared = <ResolvedServer>[
+      for (final VideoServer server in servers)
+        if (!server.isEmpty)
+          ResolvedServer(
+            streams: <ResolvedStream>[
+              for (final VideoStream stream in server.streams)
+                ResolvedStream(
+                  url: stream.url,
+                  quality: stream.quality,
+                  format: stream.format,
+                  headers: stream.headers,
+                  subtitles: stream.subtitles,
+                  unresolved: stream.unresolved,
+                ),
+            ],
+          ),
+    ];
+    final bool complete = servers.every((VideoServer s) => s.complete);
+    if (declared.isEmpty) return;
+    if (!complete && declared.length <= previousCount) return;
+    _store(key, declared, complete: complete);
+    _publish(run, declared, done: true);
+  }
+
+  /// Expands and verifies one declared entry on demand. Returns the verified
+  /// streams, best first, or an empty list when the entry cannot be resolved.
+  Future<List<ResolvedStream>> resolveStream(
+    EpisodeRef ref,
+    VideoStream stream, {
+    bool refresh = false,
+    Duration? probeTimeout,
+  }) async {
+    final Duration timeout = probeTimeout ?? _defaultProbeTimeout;
+    List<VideoStream> expanded;
+    if (stream.unresolved) {
+      try {
+        expanded = await _expand?.call(ref, stream) ?? const <VideoStream>[];
+      } on Object catch (error) {
+        _log('expand', error);
+        expanded = const <VideoStream>[];
+      }
+    } else {
+      expanded = <VideoStream>[stream];
+      if (refresh) {
+        // Nothing extra to expand for a plain stream; verify it again.
+      }
+    }
+    final List<ResolvedStream?> probed = await Future.wait(
+      expanded.map((VideoStream item) => _probe(item, timeout)),
+    );
+    final List<ResolvedStream> verified = <ResolvedStream>[
+      for (final ResolvedStream? item in probed) ?item,
+    ]..sort(
+      (ResolvedStream a, ResolvedStream b) =>
+          b.qualityRank.compareTo(a.qualityRank),
+    );
+    return verified;
+  }
+
   void _finishRun(String key, _ProbeRun run, List<ResolvedServer> servers) {
     if (identical(_runs[key], run)) _runs.remove(key);
     _publish(run, servers, done: true);
@@ -274,9 +397,7 @@ class StreamResolver {
       );
 
     final List<ResolvedStream?> probes = await Future.wait(
-      ordered.take(_streamsPerServer).map(
-        (VideoStream stream) => _probe(stream, probeTimeout),
-      ),
+      ordered.map((VideoStream stream) => _probe(stream, probeTimeout)),
     );
     return ResolvedServer(
       streams: <ResolvedStream>[

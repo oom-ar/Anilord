@@ -39,3 +39,18 @@ abstract interface class AnimeSource {
 
   Future<List<VideoServer>> getServers(EpisodeRef ref);
 }
+
+/// A catalogue where each declared quality entry is its own server.
+///
+/// The adapter lists every entry as published, without extracting or probing
+/// its link. A link is expanded and verified only when the user selects it (or
+/// when the default quality is chosen at start).
+abstract interface class DeclaredStreamSource {
+  /// Bumped whenever the declared-list reading changes, so caches built by an
+  /// older adapter are dropped.
+  int get adapterVersion;
+
+  /// Expands one declared entry into playable streams. An empty answer means
+  /// this entry could not be resolved; the entry stays in the list.
+  Future<List<VideoStream>> expandDeclared(EpisodeRef ref, VideoStream stream);
+}

@@ -78,7 +78,47 @@ class AnimeRepository {
   ContentGate get gate => _gateOf();
 
   /// The one resolver every player and download reads streams from.
-  late final StreamResolver resolver = StreamResolver(load: servers);
+  late final StreamResolver resolver = StreamResolver(
+    load: servers,
+    versionOf: _adapterVersionOf,
+    expand: _expandDeclared,
+  );
+
+  int _adapterVersionOf(EpisodeRef ref) {
+    final AnimeSource? source = _sourceOf(ref.sourceId);
+    if (source is DeclaredStreamSource) {
+      return (source as DeclaredStreamSource).adapterVersion;
+    }
+    return 1;
+  }
+
+  Future<List<VideoStream>> _expandDeclared(
+    EpisodeRef ref,
+    VideoStream stream,
+  ) async {
+    final AnimeSource? source = _sourceOf(ref.sourceId);
+    if (source is DeclaredStreamSource) {
+      return (source as DeclaredStreamSource).expandDeclared(ref, stream);
+    }
+    return <VideoStream>[stream];
+  }
+
+  /// True when this catalogue publishes each quality as its own server entry.
+  bool isQualityAsServer(String sourceId) =>
+      _sourceOf(sourceId) is DeclaredStreamSource;
+
+  /// Expands and verifies one declared entry on selection.
+  Future<List<ResolvedStream>> resolveDeclared(
+    EpisodeRef ref,
+    VideoStream stream, {
+    bool refresh = false,
+    Duration? probeTimeout,
+  }) => resolver.resolveStream(
+    ref,
+    stream,
+    refresh: refresh,
+    probeTimeout: probeTimeout,
+  );
 
   late _Feed<LatestEpisode> _latest = _newLatestFeed();
 
@@ -957,6 +997,22 @@ class AnimeRepository {
       attempts: 2,
     );
     if (servers.isEmpty) throw const NoServersFailure();
+    if (source is DeclaredStreamSource) {
+      // Quality-as-server ordering: highest normalised quality first, ties in
+      // the order the source published them.
+      final List<int> order = List<int>.generate(servers.length, (int i) => i);
+      order.sort((int a, int b) {
+        final int rankA = servers[a].streams.isEmpty
+            ? 0
+            : servers[a].streams.first.qualityRank;
+        final int rankB = servers[b].streams.isEmpty
+            ? 0
+            : servers[b].streams.first.qualityRank;
+        final int byRank = rankB.compareTo(rankA);
+        return byRank != 0 ? byRank : a.compareTo(b);
+      });
+      return <VideoServer>[for (final int index in order) servers[index]];
+    }
     return [...servers]..sort(_compareServers);
   }
 

@@ -33,15 +33,19 @@ typedef _ServerEntry = ({
 /// Search and popularity pages come from its public index; episodes and mirror
 /// links come from its document store. Every step mirrors the original
 /// catalogue: the same credentials, the same documents, the same extraction.
-class CatalogueSource implements AnimeSource {
+class CatalogueSource implements AnimeSource, DeclaredStreamSource {
   CatalogueSource(this._index, this._firestore, this._extraction);
 
   static const String _id = 'catalogue';
   static const int _pageSize = 30;
   static const int _featuredPageSize = 24;
 
-  /// How many mirrors are read at the same time.
-  static const int _resolveBatch = 4;
+  /// Bumped when the declared server-list reading changes; resolver caches
+  /// built by an older adapter use another key and are dropped.
+  static const int _adapterVersion = 2;
+
+  @override
+  int get adapterVersion => _adapterVersion;
 
   final SearchIndexClient _index;
   final FirestoreClient _firestore;
@@ -357,6 +361,7 @@ class CatalogueSource implements AnimeSource {
   Future<List<VideoServer>> getServers(EpisodeRef ref) async {
     final path = ref.animePath ?? 'anime_list/${ref.animeKey}';
     final documents = <Map<String, dynamic>>[];
+    var partial = false;
 
     try {
       final summary = await _firestore.get(
@@ -365,10 +370,16 @@ class CatalogueSource implements AnimeSource {
       );
       final raw = summary.list('servers');
       for (final item in raw) {
-        if (item is Map) documents.add(item.cast<String, dynamic>());
+        if (item is Map) {
+          documents.add(item.cast<String, dynamic>());
+        } else {
+          // An unreadable row means the declared list may be incomplete.
+          partial = true;
+        }
       }
     } on Object catch (error) {
       _log('server-summary', error);
+      partial = true;
     }
 
     if (documents.isEmpty) {
@@ -382,6 +393,8 @@ class CatalogueSource implements AnimeSource {
     }
     if (documents.isEmpty) throw const NoServersFailure();
 
+    // Each published entry is its own quality/server. Every visible entry is
+    // listed exactly as declared: no extraction, no probing, no dropping.
     final entries = <_ServerEntry>[];
     for (final document in documents) {
       final entry = (
@@ -396,34 +409,79 @@ class CatalogueSource implements AnimeSource {
       final String target = entry.link.isEmpty
           ? (entry.directLink ?? '')
           : entry.link;
-      if (target.isEmpty) continue;
+      if (target.isEmpty) {
+        // A visible row without a link is still an entry; it is listed and
+        // fails only if the user picks it.
+        if (entry.name.trim().isEmpty && (entry.quality ?? '').trim().isEmpty) {
+          continue;
+        }
+      }
       entries.add(entry);
     }
-    entries.sort((a, b) {
-      final byFlavor = _flavorRank(a).compareTo(_flavorRank(b));
-      if (byFlavor != 0) return byFlavor;
-      return _qualityRank(b.quality).compareTo(_qualityRank(a.quality));
+    if (entries.isEmpty) throw const NoServersFailure();
+
+    final List<({int order, _ServerEntry entry})> ordered =
+        <({int order, _ServerEntry entry})>[
+          for (int i = 0; i < entries.length; i++)
+            (order: i, entry: entries[i]),
+        ];
+    ordered.sort((a, b) {
+      final int byQuality = VideoStream.rankOf(
+        b.entry.quality ?? '',
+      ).compareTo(VideoStream.rankOf(a.entry.quality ?? ''));
+      if (byQuality != 0) return byQuality;
+      return a.order.compareTo(b.order);
     });
 
-    // Every published mirror is read at the same time, in small batches so a
-    // long list never floods the hosts. Reading them one by one made the
-    // server list and the first frame arrive late.
-    final servers = <VideoServer>[];
-    for (int start = 0; start < entries.length; start += _resolveBatch) {
-      final int end = (start + _resolveBatch).clamp(0, entries.length);
-      final List<List<VideoStream>> batch = await Future.wait(
-        <Future<List<VideoStream>>>[
-          for (final entry in entries.sublist(start, end))
-            _resolveSafely(_classify(entry), entry),
-        ],
-      );
-      for (final streams in batch) {
-        if (streams.isEmpty) continue;
-        servers.add(VideoServer(streams: streams));
-      }
+    return <VideoServer>[
+      for (final item in ordered)
+        VideoServer(
+          complete: !partial,
+          streams: <VideoStream>[
+            VideoStream(
+              url: item.entry.link.isNotEmpty
+                  ? item.entry.link
+                  : (item.entry.directLink ?? ''),
+              quality: _labelOf(item.entry),
+              format: VideoFormat.fromUrl(
+                item.entry.link.isNotEmpty
+                    ? item.entry.link
+                    : (item.entry.directLink ?? ''),
+              ),
+              unresolved: true,
+            ),
+          ],
+        ),
+    ];
+  }
+
+  /// Label of one declared entry: its quality, or a neutral fallback when the
+  /// source names none. The entry is never dropped for an unknown label.
+  static String _labelOf(_ServerEntry entry) {
+    final String quality = (entry.quality ?? '').trim();
+    if (quality.isNotEmpty) return quality;
+    return 'auto';
+  }
+
+  @override
+  Future<List<VideoStream>> expandDeclared(
+    EpisodeRef ref,
+    VideoStream stream,
+  ) async {
+    final _ServerEntry entry = (
+      visible: true,
+      openBrowser: false,
+      name: '',
+      link: stream.url,
+      quality: stream.quality,
+      directLink: null,
+    );
+    try {
+      return await _resolve(_classify(entry), entry);
+    } on Object catch (error) {
+      _log('server-link', error);
+      return const <VideoStream>[];
     }
-    if (servers.isEmpty) throw const NoServersFailure();
-    return servers;
   }
 
   AnimeSummary _mapSummary(Map<String, dynamic> hit) {
@@ -688,20 +746,6 @@ class CatalogueSource implements AnimeSource {
     return <String, String>{'Referer': '$origin/', 'Origin': origin};
   }
 
-  /// Reads one mirror, and reports a broken one as an empty answer so the
-  /// rest of the batch still lands.
-  Future<List<VideoStream>> _resolveSafely(
-    _Flavor flavor,
-    _ServerEntry entry,
-  ) async {
-    try {
-      return await _resolve(flavor, entry);
-    } on Object catch (error) {
-      _log('server-link', error);
-      return const <VideoStream>[];
-    }
-  }
-
   Future<List<VideoStream>> _resolve(_Flavor flavor, _ServerEntry entry) async {
     final quality = entry.quality;
     switch (flavor) {
@@ -757,20 +801,6 @@ class CatalogueSource implements AnimeSource {
     if (rating == null || rating <= 0) return null;
     if (rating > 10) return (rating / 10).clamp(0, 10).toDouble();
     return (rating * 2).round() / 2;
-  }
-
-  static int _qualityRank(String? quality) {
-    final digits = RegExp(r'\d+').firstMatch(quality ?? '')?.group(0);
-    return int.tryParse(digits ?? '') ?? 0;
-  }
-
-  static int _flavorRank(_ServerEntry entry) {
-    final link = entry.link.toLowerCase();
-    if (link.contains('pixeldrain')) return 0;
-    if (link.contains('mediafire')) return 1;
-    if (link.contains('.m3u8')) return 2;
-    if (link.contains('.mp4')) return 3;
-    return 4;
   }
 
   static _Flavor _classify(_ServerEntry entry) {

@@ -72,7 +72,7 @@ class _DeviceMemory {
 }
 
 /// The full-screen player: streaming through media_kit with the source
-/// headers, its own controls, gestures, settings sheet, failover and PiP.
+/// headers, its own controls, gestures, settings sheet, manual choices and PiP.
 class PlayerScreen extends ConsumerStatefulWidget {
   const PlayerScreen({this.opaque, this.launch, super.key});
 
@@ -126,10 +126,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   bool _buffering = false;
   bool _ready = false;
   bool _hasStartedPlayback = false;
-  bool _software = false;
+  bool _qualityAsServer = false;
+  int? _loadingServerIndex;
+  final Map<int, VideoStream> _declaredEntries = <int, VideoStream>{};
 
   PlaybackErrorKind? _errorKind;
-  String? _lastError;
 
   bool _overlay = true;
   bool _locked = false;
@@ -141,8 +142,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   List<String> _serverKeys = const <String>[];
   List<_Candidate> _candidates = const <_Candidate>[];
   final Set<int> _failedServers = <int>{};
-  bool _manualServerSelection = false;
-  bool _refreshedStreams = false;
   int _candidate = 0;
   int _serverIndex = 0;
   int _streamIndex = 0;
@@ -150,7 +149,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   bool _switching = false;
   bool _offline = false;
   bool _completed = false;
-  bool _failoverBusy = false;
   Stopwatch? _openStopwatch;
   DateTime? _openAt;
   bool _openAttempted = false;
@@ -158,8 +156,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Duration _lastAdvancePosition = Duration.zero;
   Stopwatch? _playWatch;
   Timer? _watchdog;
-  int _lowBufferChecks = 0;
-  int _highBufferChecks = 0;
   int _lastStartMs = 0;
   String? _prefetchedFor;
 
@@ -289,7 +285,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     serverIndex: 0,
     qualityHeights: <int>[],
     selectedHeight: 0,
-    autoQuality: false,
     subtitles: <VideoSubtitle>[],
     subtitleLanguage: null,
     audioLabels: <String>[],
@@ -317,8 +312,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _episodeRef = EpisodeRef.parse(widget.opaque) ?? _episodeRef;
     _launch = widget.launch;
     _memoryFuture = _readDeviceMemory();
-    _resolving = _beginResolve();
-    unawaited(_resolving!.then<void>((_) {}, onError: (Object _) {}));
+    _qualityAsServer = ref
+        .read(animeRepositoryProvider)
+        .isQualityAsServer(_episodeRef.sourceId);
+    if (!_qualityAsServer) {
+      _resolving = _beginResolve();
+      unawaited(_resolving!.then<void>((_) {}, onError: (Object _) {}));
+    }
     ref.listenManual<PlayerPreferences>(playerPreferencesProvider, (
       PlayerPreferences? previous,
       PlayerPreferences next,
@@ -335,11 +335,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           (previous.loudnessNormalize != next.loudnessNormalize ||
               previous.dialogueBoost != next.dialogueBoost)) {
         _applyAudioFilters();
-      }
-      if (previous != null &&
-          previous.autoQuality != next.autoQuality &&
-          next.autoQuality) {
-        _chooseAutoQuality();
       }
       _refreshSheet();
       setState(() {});
@@ -693,9 +688,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           _errorKind == null &&
           _openAt != null &&
           now.difference(_openAt!).inSeconds > 10 &&
-          (_playing || !_hasStartedPlayback) &&
-          !_failoverBusy) {
-        unawaited(_failover());
+          (_playing || !_hasStartedPlayback)) {
+        _recordCurrentServerFailure();
+        _fail(PlaybackErrorKind.serverFailed);
         return;
       }
       if (_playing &&
@@ -703,21 +698,36 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           !_buffering &&
           _duration > Duration.zero &&
           !_completed &&
-          !_failoverBusy &&
           now.difference(_lastAdvanceAt) > stallThreshold) {
-        unawaited(_failover());
+        _recordCurrentServerFailure();
+        _fail(PlaybackErrorKind.stalled);
         return;
       }
-      _maybeAdaptQuality();
     });
+  }
+
+  /// Records a failed experience for the passive per-server indicator. It
+  /// never triggers a server change by itself.
+  void _recordCurrentServerFailure() {
+    if (_offline ||
+        _servers.isEmpty ||
+        _serverIndex < 0 ||
+        _serverIndex >= _serverKeys.length) {
+      return;
+    }
+    unawaited(
+      ref
+          .read(serverScoreBookProvider.notifier)
+          .record(_serverKeys[_serverIndex], success: false),
+    );
   }
 
   Future<void> _loadServers({Duration? keep}) async {
     if (!mounted) return;
     _offline = false;
     _errorKind = null;
-    _lastError = null;
-    _refreshedStreams = false;
+    _loadingServerIndex = null;
+    _declaredEntries.clear();
     _set(() {
       _loading = true;
       _switching = false;
@@ -727,15 +737,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _openAt = null;
     });
 
-    // The mirrors are already resolving (started in initState); this keeps the
-    // same pass while the download check runs, so the first frame never waits
-    // for that check.
     final repository = ref.read(animeRepositoryProvider);
     _serversReady = false;
-    final Future<List<ResolvedServer>> resolving =
-        _resolving ??= _beginResolve();
-    // Keep the error for the await below even when the download plays first.
-    unawaited(resolving.then<void>((_) {}, onError: (Object _) {}));
+    Future<List<ResolvedServer>>? resolving;
+    if (!_qualityAsServer) {
+      resolving = _resolving ??= _beginResolve();
+      // Keep the error for the await below even when the download plays first.
+      unawaited(resolving.then<void>((_) {}, onError: (Object _) {}));
+    }
 
     // A finished download always plays first, with no network at all.
     try {
@@ -756,9 +765,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           _applyAudioFilters();
           _restoreSubtitleFromOptions(const <VideoSubtitle>[]);
           return;
-        } on Object catch (error) {
+        } on Object catch (_) {
           _offline = false;
-          _lastError = error.toString();
         }
       }
     } on Object {
@@ -767,15 +775,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (!mounted) return;
 
     try {
-      final List<ResolvedServer> firstResolved = await resolving;
-      _resolving = null;
-      if (!mounted) return;
-      final List<ResolvedServer> resolved =
-          _latestResolved ?? firstResolved;
-      List<VideoServer> servers = <VideoServer>[
-        for (final ResolvedServer server in resolved) server.toVideoServer(),
-      ];
-      if (servers.isEmpty) servers = await repository.servers(_episodeRef);
+      List<VideoServer> servers;
+      if (_qualityAsServer) {
+        // Every declared quality enters the list immediately; no probing and
+        // no dropping. The chosen entry is resolved on demand.
+        servers = await repository.servers(_episodeRef);
+      } else {
+        final List<ResolvedServer> firstResolved = await resolving!;
+        _resolving = null;
+        if (!mounted) return;
+        final List<ResolvedServer> resolved =
+            _latestResolved ?? firstResolved;
+        servers = <VideoServer>[
+          for (final ResolvedServer server in resolved) server.toVideoServer(),
+        ];
+        if (servers.isEmpty) servers = await repository.servers(_episodeRef);
+      }
       if (!mounted) return;
       if (servers.isEmpty) {
         _fail(
@@ -788,11 +803,28 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
       _servers = _rankServers(servers);
       _failedServers.clear();
-      _manualServerSelection = false;
       _candidate = 0;
-      final List<VideoStream> ordered = _ordered(_servers.first);
-      final int index = _pickInitialStream(ordered);
-      _candidates = _buildCandidates(0, index);
+      if (_qualityAsServer) {
+        final List<VideoStream> entries = <VideoStream>[
+          for (final VideoServer server in _servers)
+            if (server.streams.isNotEmpty)
+              _ordered(server).first,
+        ];
+        final int index = pickQualityIndex(
+          streams: entries,
+          preferredQuality: _prefs.quality,
+          fallbackQuality: _prefs.fallbackQuality,
+          dataSaver: ref.read(dataSaverActiveProvider),
+        );
+        final int chosen = index < 0 ? 0 : index;
+        _serverIndex = chosen;
+        _streamIndex = 0;
+        _candidates = <_Candidate>[_Candidate(chosen, 0)];
+      } else {
+        final List<VideoStream> ordered = _ordered(_servers.first);
+        final int index = _pickInitialStream(ordered);
+        _candidates = _buildCandidates(0, index);
+      }
       _serversReady = true;
       _set(() {
         _loading = false;
@@ -803,13 +835,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         autoplay: true,
         fresh: keep == null,
       );
-      if (!opened) await _failover();
+      if (!opened && mounted && _errorKind == null) {
+        _fail(
+          ref.read(offlineProvider)
+              ? PlaybackErrorKind.offline
+              : PlaybackErrorKind.serverFailed,
+        );
+      }
     } on AnimeFailure catch (failure) {
       if (!mounted) return;
       _fail(_kindForFailure(failure));
-    } on Object catch (error) {
+    } on Object catch (_) {
       if (!mounted) return;
-      _lastError = error.toString();
       _fail(
         ref.read(offlineProvider)
             ? PlaybackErrorKind.offline
@@ -841,7 +878,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   ) {
     if (!mounted || generation != _resolveGeneration) return;
     _latestResolved = partial;
-    if (!_serversReady || _offline || _failoverBusy) return;
+    if (_qualityAsServer) return;
+    if (!_serversReady || _offline) return;
     final List<VideoServer> fresh = <VideoServer>[
       for (final ResolvedServer server in partial)
         if (!server.isEmpty) server.toVideoServer(),
@@ -898,6 +936,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   List<VideoServer> _rankServers(List<VideoServer> servers) {
+    if (_qualityAsServer) {
+      // Presentational order only: highest normalised quality first, ties
+      // kept in the order the source published them.
+      final List<int> order = List<int>.generate(servers.length, (int i) => i);
+      order.sort((int a, int b) {
+        final int rankA = servers[a].streams.isEmpty
+            ? 0
+            : serverQualityRank(servers[a]);
+        final int rankB = servers[b].streams.isEmpty
+            ? 0
+            : serverQualityRank(servers[b]);
+        final int byRank = rankB.compareTo(rankA);
+        return byRank != 0 ? byRank : a.compareTo(b);
+      });
+      final List<VideoServer> ranked = <VideoServer>[
+        for (final int index in order) servers[index],
+      ];
+      _serverKeys = <String>[
+        for (int i = 0; i < ranked.length; i++)
+          '${serverIdentity(ranked[i])}#$i',
+      ];
+      return ranked;
+    }
     final List<String> keys = <String>[
       for (final VideoServer server in servers) serverIdentity(server),
     ];
@@ -908,6 +969,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     ];
     _serverKeys = <String>[for (final int index in order) keys[index]];
     return ranked;
+  }
+
+  int serverQualityRank(VideoServer server) {
+    if (server.streams.isEmpty) return 0;
+    return server.streams.first.qualityRank;
   }
 
   int _estimateKbps() {
@@ -925,8 +991,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       streams: ordered,
       preferredQuality: prefs.quality,
       fallbackQuality: prefs.fallbackQuality,
-      auto: prefs.autoQuality,
-      measuredKbps: _estimateKbps(),
       dataSaver: ref.read(dataSaverActiveProvider),
     );
   }
@@ -989,10 +1053,54 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         _candidates[_candidate.clamp(0, _candidates.length - 1)];
     final List<VideoStream> ordered = _ordered(_servers[candidate.server]);
     if (ordered.isEmpty) return false;
-    final int index = candidate.stream.clamp(0, ordered.length - 1);
-    final VideoStream stream = ordered[index];
+    int index = candidate.stream.clamp(0, ordered.length - 1);
+    VideoStream stream = ordered[index];
     final bool wasPlaying = _playing;
     final bool shouldPlay = autoplay ?? (fresh || wasPlaying);
+
+    if (stream.unresolved) {
+      // Lazy resolution: the entry was listed from the source declaration and
+      // its real media link is extracted and verified only now.
+      _loadingServerIndex = candidate.server;
+      _refreshSheet();
+      final VideoStream declared =
+          _declaredEntries[candidate.server] ?? stream;
+      _declaredEntries[candidate.server] = declared;
+      final List<ResolvedStream> resolved;
+      try {
+        resolved = await ref
+            .read(animeRepositoryProvider)
+            .resolveDeclared(
+              _episodeRef,
+              declared,
+              probeTimeout: probeTimeoutForKbps(_estimateKbps()),
+            );
+      } on Object catch (_) {
+        _loadingServerIndex = null;
+        _refreshSheet();
+        return false;
+      }
+      if (!mounted) return false;
+      if (resolved.isEmpty) {
+        _loadingServerIndex = null;
+        _refreshSheet();
+        return false;
+      }
+      final VideoStream playable = resolved.first.toVideoStream();
+      stream = VideoStream(
+        url: playable.url,
+        quality: declared.quality,
+        format: playable.format,
+        headers: playable.headers,
+        subtitles: playable.subtitles,
+      );
+      _servers[candidate.server] = VideoServer(
+        streams: <VideoStream>[stream],
+        complete: _servers[candidate.server].complete,
+      );
+      index = 0;
+      _loadingServerIndex = null;
+    }
 
     if (fresh) _prepareFresh();
     _openStopwatch = Stopwatch()..start();
@@ -1028,9 +1136,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
       _restoreSubtitleFromOptions(stream.subtitles);
       _restoreAudio();
+      _loadingServerIndex = null;
+      _refreshSheet();
       return true;
-    } on Object catch (error) {
-      _lastError = error.toString();
+    } on Object catch (_) {
+      _loadingServerIndex = null;
+      _refreshSheet();
       return false;
     }
   }
@@ -1074,127 +1185,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
   }
 
-  Future<void> _failover() async {
-    if (_failoverBusy || !mounted) return;
-    _failoverBusy = true;
-    try {
-      while (mounted) {
-        final bool shouldAuto = _playing || !_hasStartedPlayback;
-        final Duration keep = _position > const Duration(seconds: 1)
-            ? _position
-            : Duration.zero;
-        if (!_offline &&
-            _servers.isNotEmpty &&
-            _serverIndex < _serverKeys.length) {
-          unawaited(
-            ref
-                .read(serverScoreBookProvider.notifier)
-                .record(_serverKeys[_serverIndex], success: false),
-          );
-        }
-
-        if (_candidate + 1 < _candidates.length) {
-          final int previous = _candidates[_candidate].server;
-          _candidate++;
-          if (_candidates[_candidate].server != previous) {
-            _failedServers.add(previous);
-          }
-          _switching = true;
-          _showPill(AppLocalizations.of(context).switchingServer);
-          _refreshSheet();
-          final bool opened = await _openCandidate(
-            keep: keep > Duration.zero ? keep : null,
-            autoplay: shouldAuto,
-          );
-          if (opened) return;
-          continue;
-        }
-
-        if (!_refreshedStreams) {
-          _refreshedStreams = true;
-          _switching = true;
-          _showPill(AppLocalizations.of(context).switchingServer);
-          try {
-            _serversReady = false;
-            _resolving = _beginResolve(refresh: true);
-            final List<ResolvedServer> resolved = await _resolving!;
-            if (!mounted) return;
-            if (resolved.isNotEmpty) {
-              final List<ResolvedServer> latest = _latestResolved ?? resolved;
-              final List<VideoServer> servers = <VideoServer>[
-                for (final ResolvedServer server in latest)
-                  if (!server.isEmpty) server.toVideoServer(),
-              ];
-              _servers = _rankServers(servers);
-              _failedServers.clear();
-              final List<VideoStream> ordered = _ordered(_servers.first);
-              _candidates = _buildCandidates(0, _pickInitialStream(ordered));
-              _candidate = 0;
-              _serversReady = true;
-              final bool opened = await _openCandidate(
-                keep: keep > Duration.zero ? keep : null,
-                autoplay: shouldAuto,
-              );
-              if (opened) return;
-              continue;
-            }
-            _serversReady = true;
-          } on Object {
-            // Nothing answered the fresh pass; the fallback paths stay.
-          }
-        }
-
-        if (!_software) {
-          _software = true;
-          _switching = true;
-          _showPill(AppLocalizations.of(context).switchingServer);
-          try {
-            await _player.stop();
-          } on Object {
-            // Already stopped.
-          }
-          if (!mounted) return;
-          final Player? current = _playerInstance;
-          if (current == null) return;
-          final platform = current.platform;
-          if (platform is NativePlayer) {
-            unawaited(platform.setProperty('hwdec', 'no'));
-          }
-          _set(() {
-            _video = VideoController(
-              current,
-              configuration: const VideoControllerConfiguration(
-                enableHardwareAcceleration: false,
-              ),
-            );
-          });
-          _candidates = _buildCandidates(
-            0,
-            _candidates.isEmpty ? 0 : _candidates.first.stream,
-          );
-          _candidate = 0;
-          final bool opened = await _openCandidate(
-            keep: keep > Duration.zero ? keep : null,
-            autoplay: shouldAuto,
-          );
-          if (opened) return;
-          continue;
-        }
-
-        _fail(
-          classifyPlaybackError(
-            online: !ref.read(offlineProvider),
-            message: _lastError,
-            allServersFailed: true,
-          ),
-        );
-        return;
-      }
-    } finally {
-      _failoverBusy = false;
-    }
-  }
-
   void _fail(PlaybackErrorKind kind) {
     if (!mounted) return;
     unawaited(_player.pause());
@@ -1202,12 +1192,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _flushWatchStats();
     _statsCounting = false;
     _statsTick = null;
+    _loadingServerIndex = null;
     _set(() {
       _errorKind = kind;
       _switching = false;
       _loading = false;
       _playing = false;
       _buffering = false;
+      _openAttempted = false;
       _overlay = true;
     });
     _refreshSheet();
@@ -1215,9 +1207,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   void _onError(String message) {
     if (!mounted || _errorKind != null) return;
-    _lastError = message;
-    if (_failoverBusy || _switching) return;
-    unawaited(_failover());
+    _recordCurrentServerFailure();
+    _fail(
+      classifyPlaybackError(
+        online: !ref.read(offlineProvider),
+        message: message,
+      ),
+    );
   }
 
   /// Sets the headers mpv sends for the manifest and every request it derives
@@ -1510,6 +1506,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _resolving = null;
     _serversReady = false;
     _latestResolved = null;
+    _declaredEntries.clear();
+    _loadingServerIndex = null;
+    _qualityAsServer = ref
+        .read(animeRepositoryProvider)
+        .isQualityAsServer(episode.ref.sourceId);
     _set(() {
       _episodeRef = episode.ref;
       _position = Duration.zero;
@@ -1872,110 +1873,52 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     PlayerFit.ratio4x3 => l10n.aspect43,
   };
 
-  void _toggleAutoQuality(bool on) {
-    final PlayerPreferences prefs = _prefs;
-    unawaited(
-      ref
-          .read(playerPreferencesProvider.notifier)
-          .update(prefs.copyWith(autoQuality: on)),
-    );
-    if (on) _chooseAutoQuality();
-    _refreshSheet();
-  }
-
-  void _chooseAutoQuality() {
-    if (_servers.isEmpty) return;
-    final List<VideoStream> ordered = _ordered(_servers[_serverIndex]);
-    final int index = pickQualityIndex(
-      streams: ordered,
-      auto: true,
-      measuredKbps: _estimateKbps(),
-      dataSaver: ref.read(dataSaverActiveProvider),
-    );
-    if (index < 0) return;
-    _switchQualityIndex(index, keepAuto: true);
-  }
-
-  void _maybeAdaptQuality() {
-    if (!_prefs.autoQuality || _servers.isEmpty || !_playing || !_ready) {
-      return;
-    }
-    if (_buffering || _switching || _duration <= Duration.zero) return;
-    final Duration ahead = _buffer - _position;
-    if (ahead < const Duration(seconds: 4)) {
-      _lowBufferChecks++;
-      _highBufferChecks = 0;
-      if (_lowBufferChecks >= 2) {
-        _lowBufferChecks = 0;
-        _stepQuality(down: true);
-      }
-    } else if (ahead > const Duration(seconds: 20)) {
-      _highBufferChecks++;
-      _lowBufferChecks = 0;
-      if (_highBufferChecks >= 4) {
-        _highBufferChecks = 0;
-        _stepQuality(down: false);
-      }
-    } else {
-      _lowBufferChecks = 0;
-      _highBufferChecks = 0;
-    }
-  }
-
-  void _stepQuality({required bool down}) {
-    final List<VideoStream> ordered = _ordered(_servers[_serverIndex]);
-    final List<int> heights = realQualityHeights(ordered);
-    if (heights.length < 2) return;
-    final int current = _currentStream?.qualityRank ?? 0;
-    final int index = heights.indexOf(current);
-    if (index < 0) return;
-    final int target = down ? index + 1 : index - 1;
-    if (target < 0 || target >= heights.length) return;
-    _chooseQualityHeight(heights[target], keepAuto: true);
-  }
-
-  Future<void> _chooseQualityHeight(int height, {bool keepAuto = false}) async {
-    if (_servers.isEmpty) return;
-    if (!keepAuto && _prefs.autoQuality) {
-      unawaited(
-        ref
-            .read(playerPreferencesProvider.notifier)
-            .update(_prefs.copyWith(autoQuality: false)),
-      );
-    }
+  Future<void> _chooseQualityHeight(int height) async {
+    if (_servers.isEmpty || _qualityAsServer) return;
     final List<VideoStream> ordered = _ordered(_servers[_serverIndex]);
     final int index = streamIndexForHeight(ordered, height);
     if (index < 0) return;
-    await _switchQualityIndex(index, keepAuto: keepAuto);
+    await _switchQualityIndex(index);
   }
 
-  Future<void> _switchQualityIndex(int index, {bool keepAuto = false}) async {
+  Future<void> _switchQualityIndex(int index) async {
     final Duration keep = _position;
     final bool shouldPlay = _playing || !_hasStartedPlayback;
-    _candidates = _buildCandidates(_serverIndex, index);
+    if (_servers.isEmpty) return;
+    final List<VideoStream> ordered = _ordered(_servers[_serverIndex]);
+    if (ordered.isEmpty) return;
+    _candidates = <_Candidate>[
+      _Candidate(_serverIndex, index.clamp(0, ordered.length - 1)),
+    ];
     _candidate = 0;
     _switching = true;
+    _errorKind = null;
+    _set(() {
+      _errorKind = null;
+      _ready = false;
+    });
     _refreshSheet();
     final bool opened = await _openCandidate(
       keep: keep > const Duration(seconds: 1) ? keep : null,
       autoplay: shouldPlay,
     );
-    if (!opened) {
-      _switching = false;
-      await _failover();
+    if (!opened && mounted && _errorKind == null) {
+      _recordCurrentServerFailure();
+      _fail(PlaybackErrorKind.serverFailed);
     }
   }
 
   Future<void> _chooseServer(int index) async {
-    _manualServerSelection = true;
     if (index < 0 || index >= _servers.length) return;
     if (index == _serverIndex && _errorKind == null) return;
     final Duration keep = _position;
     final bool shouldPlay = _playing || !_hasStartedPlayback;
     final List<VideoStream> ordered = _ordered(_servers[index]);
     if (ordered.isEmpty) return;
-    final int preferred = _pickInitialStream(ordered);
-    _candidates = _buildCandidates(index, preferred);
+    final int preferred = _qualityAsServer
+        ? 0
+        : _pickInitialStream(ordered).clamp(0, ordered.length - 1);
+    _candidates = <_Candidate>[_Candidate(index, preferred)];
     _candidate = 0;
     _switching = true;
     _errorKind = null;
@@ -1989,9 +1932,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       keep: keep > const Duration(seconds: 1) ? keep : null,
       autoplay: shouldPlay,
     );
-    if (!opened) {
-      _switching = false;
-      await _failover();
+    if (!opened && mounted && _errorKind == null) {
+      _recordCurrentServerFailure();
+      _fail(PlaybackErrorKind.serverFailed);
     }
   }
 
@@ -2081,22 +2024,37 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         ? const <VideoStream>[]
         : _ordered(_servers[_serverIndex]);
     final PlayerPreferences prefs = _prefs;
+    final List<String> labels = _qualityAsServer
+        ? qualityServerLabels(<String>[
+            for (final VideoServer server in _servers)
+              server.streams.isEmpty ? '' : server.streams.first.quality,
+          ])
+        : const <String>[];
     _sheet.value = PlayerSheetSnapshot(
       serverCount: _servers.length,
       serverIndex: _serverIndex,
-      serverQualities: <ServerQuality>[
-        for (int i = 0; i < _servers.length; i++)
-          serverQualityFor(
-            ref
-                .read(serverScoreBookProvider)
-                .scoreFor(i < _serverKeys.length ? _serverKeys[i] : ''),
-            recentFailure: _failedServers.contains(i),
-          ),
-      ],
-      serverManual: _manualServerSelection,
-      qualityHeights: realQualityHeights(ordered),
-      selectedHeight: _currentStream?.qualityRank ?? 0,
-      autoQuality: prefs.autoQuality,
+      serverLabels: labels,
+      serverQualities: _qualityAsServer
+          ? const <ServerQuality>[]
+          : <ServerQuality>[
+              for (int i = 0; i < _servers.length; i++)
+                serverQualityFor(
+                  ref
+                      .read(serverScoreBookProvider)
+                      .scoreFor(
+                        i < _serverKeys.length ? _serverKeys[i] : '',
+                      ),
+                  recentFailure: _failedServers.contains(i),
+                ),
+            ],
+      qualityAsServer: _qualityAsServer,
+      loadingServer: _loadingServerIndex,
+      qualityHeights: _qualityAsServer
+          ? const <int>[]
+          : realQualityHeights(ordered),
+      selectedHeight: _qualityAsServer
+          ? 0
+          : (_currentStream?.qualityRank ?? 0),
       subtitles: _currentStream?.subtitles ?? const <VideoSubtitle>[],
       subtitleLanguage: _subtitleLanguage,
       audioLabels: _audioLabels,
@@ -2121,7 +2079,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final PlayerSheetActions actions = PlayerSheetActions(
       onSelectServer: (int index) => unawaited(_chooseServer(index)),
       onSelectQuality: (int height) => unawaited(_chooseQualityHeight(height)),
-      onToggleAutoQuality: _toggleAutoQuality,
       onSelectSubtitle: _setSubtitle,
       onSelectAudio: _selectAudio,
       onSpeed: _setSpeed,
@@ -2540,6 +2497,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         PlaybackErrorKind.linkExpired => l10n.playbackErrorExpired,
         PlaybackErrorKind.decode => l10n.playbackErrorDecode,
         PlaybackErrorKind.serverFailed => l10n.playbackErrorServer,
+        PlaybackErrorKind.stalled => l10n.playbackStalled,
       };
 
   String _format(Duration duration) => appNumbersOf(context).duration(duration);
@@ -2986,6 +2944,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    l10n.playbackManualHint,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 13,
+                      height: 1.5,
+                    ),
+                  ),
                   const SizedBox(height: AppSpacing.sm),
                   Wrap(
                     alignment: WrapAlignment.center,
@@ -3017,12 +2985,54 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
   }
 
+  /// Retries the SAME selected server/quality entry only. It never moves to
+  /// another server or quality; for a declared entry the link is resolved
+  /// again for that same entry.
   Future<void> _retry() async {
-    _software = false;
-    _candidate = 0;
-    _refreshedStreams = false;
+    if (!mounted) return;
+    if (_servers.isEmpty || _serverIndex >= _servers.length) {
+      _errorKind = null;
+      await _loadServers();
+      return;
+    }
+    final Duration keep = _position;
     _errorKind = null;
-    await _loadServers();
+    _switching = true;
+    if (_qualityAsServer) {
+      final VideoStream? declared = _declaredEntries[_serverIndex];
+      if (declared != null) {
+        _servers[_serverIndex] = VideoServer(
+          streams: <VideoStream>[
+            VideoStream(
+              url: declared.url,
+              quality: declared.quality,
+              format: declared.format,
+              headers: declared.headers,
+              subtitles: declared.subtitles,
+              unresolved: true,
+            ),
+          ],
+          complete: _servers[_serverIndex].complete,
+        );
+      }
+      _streamIndex = 0;
+    }
+    _candidates = <_Candidate>[_Candidate(_serverIndex, _streamIndex)];
+    _candidate = 0;
+    _set(() {
+      _errorKind = null;
+      _ready = false;
+      _loading = true;
+    });
+    _refreshSheet();
+    final bool opened = await _openCandidate(
+      keep: keep > const Duration(seconds: 1) ? keep : null,
+      autoplay: true,
+    );
+    if (!opened && mounted && _errorKind == null) {
+      _recordCurrentServerFailure();
+      _fail(PlaybackErrorKind.serverFailed);
+    }
   }
 
   Widget _errorTopBar(

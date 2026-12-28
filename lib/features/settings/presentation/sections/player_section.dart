@@ -107,13 +107,6 @@ class PlayerSection extends ConsumerWidget {
             );
           },
         ),
-        SettingsSwitchRow(
-          icon: AppIcons.sparkle,
-          title: l10n.autoQualitySmart,
-          value: prefs.autoQuality,
-          onChanged: (bool value) =>
-              controller.update(prefs.copyWith(autoQuality: value)),
-        ),
         SettingsRow(
           icon: AppIcons.gauge,
           title: l10n.settingsDefaultSpeed,

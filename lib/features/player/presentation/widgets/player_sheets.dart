@@ -25,11 +25,12 @@ class PlayerSheetSnapshot {
   const PlayerSheetSnapshot({
     required this.serverCount,
     required this.serverIndex,
+    this.serverLabels = const <String>[],
     this.serverQualities = const <ServerQuality>[],
-    this.serverManual = false,
+    this.qualityAsServer = false,
+    this.loadingServer,
     required this.qualityHeights,
     required this.selectedHeight,
-    required this.autoQuality,
     required this.subtitles,
     required this.subtitleLanguage,
     required this.audioLabels,
@@ -48,11 +49,19 @@ class PlayerSheetSnapshot {
 
   final int serverCount;
   final int serverIndex;
+
+  /// Display labels of the server entries: quality labels for the
+  /// quality-as-server catalogue, empty for numbered servers.
+  final List<String> serverLabels;
   final List<ServerQuality> serverQualities;
-  final bool serverManual;
+
+  /// True when each quality is its own server entry (single «الجودة» list).
+  final bool qualityAsServer;
+
+  /// Index of the entry currently resolving or opening, for its own spinner.
+  final int? loadingServer;
   final List<int> qualityHeights;
   final int selectedHeight;
-  final bool autoQuality;
   final List<VideoSubtitle> subtitles;
   final String? subtitleLanguage;
   final List<String> audioLabels;
@@ -74,7 +83,6 @@ class PlayerSheetActions {
   const PlayerSheetActions({
     required this.onSelectServer,
     required this.onSelectQuality,
-    required this.onToggleAutoQuality,
     required this.onSelectSubtitle,
     required this.onSelectAudio,
     required this.onSpeed,
@@ -91,7 +99,6 @@ class PlayerSheetActions {
 
   final ValueChanged<int> onSelectServer;
   final ValueChanged<int> onSelectQuality;
-  final ValueChanged<bool> onToggleAutoQuality;
   final ValueChanged<String?> onSelectSubtitle;
   final ValueChanged<int> onSelectAudio;
   final ValueChanged<double> onSpeed;
@@ -142,78 +149,74 @@ Future<void> showPlayerSettingsSheet(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              _SettingsSection(
-                title: l10n.settingsSectionServer,
-                children: <Widget>[
-                  if (s.serverManual)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        bottom: AppSpacing.xxs,
-                      ),
-                      child: Text(
-                        l10n.serverManualSelection,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  if (!s.serverManual && s.serverCount > 1)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        bottom: AppSpacing.xxs,
-                      ),
-                      child: Text(
-                        l10n.serversAutoSorted,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  Wrap(
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xxs,
-                    children: <Widget>[
-                      for (int index = 0; index < s.serverCount; index++)
-                        _ServerQualityRow(
-                          label: appNumbersOf(context).text(
-                            l10n.serverLabel(index + 1),
-                          ),
-                          selected: index == s.serverIndex,
-                          quality: index < s.serverQualities.length
-                              ? s.serverQualities[index]
-                              : ServerQuality.unmeasured,
-                          onTap: () => actions.onSelectServer(index),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-              _SettingsSection(
-                title: l10n.qualityTitle,
-                children: <Widget>[
-                  Wrap(
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xs,
-                    children: <Widget>[
-                      _ChoiceChip(
-                        label: l10n.autoQualitySmart,
-                        selected: s.autoQuality,
-                        onTap: () => actions.onToggleAutoQuality(!s.autoQuality),
-                      ),
-                      if (!s.autoQuality) ...<Widget>[
-                        for (final int height in s.qualityHeights)
-                          _ChoiceChip(
-                            label: qualityLabel(height).isEmpty
-                                ? l10n.qualityAuto
-                                : qualityLabel(height),
-                            selected: height == s.selectedHeight,
-                            onTap: () => actions.onSelectQuality(height),
+              if (s.qualityAsServer)
+                _SettingsSection(
+                  title: l10n.qualityTitle,
+                  children: <Widget>[
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xxs,
+                      children: <Widget>[
+                        for (int index = 0; index < s.serverCount; index++)
+                          _ServerQualityRow(
+                            label: index < s.serverLabels.length
+                                ? s.serverLabels[index]
+                                : l10n.qualityAuto,
+                            selected: index == s.serverIndex,
+                            loading: index == s.loadingServer,
+                            showIndicator: false,
+                            quality: ServerQuality.unmeasured,
+                            onTap: () => actions.onSelectServer(index),
                           ),
                       ],
+                    ),
+                  ],
+                )
+              else ...<Widget>[
+                _SettingsSection(
+                  title: l10n.settingsSectionServer,
+                  children: <Widget>[
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xxs,
+                      children: <Widget>[
+                        for (int index = 0; index < s.serverCount; index++)
+                          _ServerQualityRow(
+                            label: appNumbersOf(context).text(
+                              l10n.serverLabel(index + 1),
+                            ),
+                            selected: index == s.serverIndex,
+                            loading: index == s.loadingServer,
+                            quality: index < s.serverQualities.length
+                                ? s.serverQualities[index]
+                                : ServerQuality.unmeasured,
+                            onTap: () => actions.onSelectServer(index),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+                if (s.qualityHeights.isNotEmpty)
+                  _SettingsSection(
+                    title: l10n.qualityTitle,
+                    children: <Widget>[
+                      Wrap(
+                        spacing: AppSpacing.xs,
+                        runSpacing: AppSpacing.xs,
+                        children: <Widget>[
+                          for (final int height in s.qualityHeights)
+                            _ChoiceChip(
+                              label: qualityLabel(height).isEmpty
+                                  ? l10n.qualityAuto
+                                  : qualityLabel(height),
+                              selected: height == s.selectedHeight,
+                              onTap: () => actions.onSelectQuality(height),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
-                ],
-              ),
+              ],
               _SettingsSection(
                 title: l10n.speedTitle,
                 children: <Widget>[
@@ -974,10 +977,14 @@ class _ServerQualityRow extends StatelessWidget {
     required this.selected,
     required this.quality,
     required this.onTap,
+    this.loading = false,
+    this.showIndicator = true,
   });
 
   final String label;
   final bool selected;
+  final bool loading;
+  final bool showIndicator;
   final ServerQuality quality;
   final VoidCallback onTap;
 
@@ -1020,30 +1027,49 @@ class _ServerQualityRow extends StatelessWidget {
           children: <Widget>[
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.fade,
+              softWrap: false,
+              textDirection: TextDirection.ltr,
               style: theme.textTheme.labelMedium?.copyWith(
                 color: selected ? scheme.onPrimary : scheme.onSurface,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
-            const SizedBox(width: AppSpacing.xxs),
-            SizedBox(
-              width: 36,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Icon(AppIcons.circle, size: 10, color: color),
-                  const SizedBox(width: 2),
-                  Flexible(
-                    child: Text(
-                      text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(color: color),
-                    ),
-                  ),
-                ],
+            if (loading) ...<Widget>[
+              const SizedBox(width: AppSpacing.xxs),
+              SizedBox(
+                width: 10,
+                height: 10,
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.6,
+                  color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+                ),
               ),
-            ),
+            ],
+            if (showIndicator) ...<Widget>[
+              const SizedBox(width: AppSpacing.xxs),
+              SizedBox(
+                width: 36,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(AppIcons.circle, size: 10, color: color),
+                    const SizedBox(width: 2),
+                    Flexible(
+                      child: Text(
+                        text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: color,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),

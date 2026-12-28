@@ -4,10 +4,17 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
+import 'package:anilord/core/sources/anime_repository.dart';
+import 'package:anilord/core/sources/anime_source.dart';
+import 'package:anilord/core/sources/models/anime_details.dart';
+import 'package:anilord/core/sources/models/anime_filters.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/sources/models/enums.dart';
 import 'package:anilord/core/sources/models/episode.dart';
+import 'package:anilord/core/sources/models/latest_episode.dart';
+import 'package:anilord/core/sources/models/paged_result.dart';
+import 'package:anilord/core/sources/models/video_stream.dart';
 import 'package:anilord/core/sources/stream_resolver.dart';
 import 'package:anilord/features/downloads/data/download_notifications.dart';
 import 'package:anilord/features/downloads/data/download_service.dart';
@@ -265,6 +272,77 @@ Future<void> _serveGated(
     await request.response.close();
   } on Object {
     // The client already paused and closed the socket.
+  }
+}
+
+class _DeclaredSource implements AnimeSource, DeclaredStreamSource {
+  _DeclaredSource({
+    required this.entries,
+    required this.onExpand,
+  });
+
+  final List<VideoStream> entries;
+  final Future<List<VideoStream>> Function(EpisodeRef, VideoStream) onExpand;
+  final List<String> expanded = <String>[];
+
+  @override
+  String get id => 'catalogue';
+
+  @override
+  int get adapterVersion => 1;
+
+  @override
+  FilterCapabilities get filterCapabilities => const FilterCapabilities();
+
+  @override
+  bool isRealCover(String? url) => false;
+
+  @override
+  Future<PagedResult<LatestEpisode>> getLatestEpisodes(int page) =>
+      throw UnimplementedError();
+
+  @override
+  Future<PagedResult<AnimeSummary>> getFeatured(int page) =>
+      throw UnimplementedError();
+
+  @override
+  Future<PagedResult<AnimeSummary>> search(
+    String query,
+    AnimeFilters filters,
+    int page,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<AnimeDetails> getDetails(AnimeRef ref) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<Episode>> getEpisodes(AnimeRef ref) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<VideoServer>> getServers(EpisodeRef ref) async =>
+      <VideoServer>[
+        for (final VideoStream entry in entries)
+          VideoServer(
+            streams: <VideoStream>[
+              VideoStream(
+                url: entry.url,
+                quality: entry.quality,
+                format: entry.format,
+                unresolved: true,
+              ),
+            ],
+          ),
+      ];
+
+  @override
+  Future<List<VideoStream>> expandDeclared(
+    EpisodeRef ref,
+    VideoStream stream,
+  ) {
+    expanded.add(stream.url);
+    return onExpand(ref, stream);
   }
 }
 
@@ -1014,6 +1092,283 @@ void main() {
           done.ranges.fold<int>(0, (int sum, DownloadRange r) => sum + r.length),
           newBody.length,
         );
+      },
+      timeout: const Timeout(Duration(seconds: 40)),
+    );
+  });
+
+  group('manual server/quality selection for downloads', () {
+    test(
+      'declared source uses fallback only at selection and downloads that entry',
+      () async {
+        final Uint8List high = makeMp4(1024 * 1024, salt: 41);
+        final Uint8List low = makeMp4(1024 * 1024, salt: 43);
+        final _TestServer http = await server((HttpRequest request) async {
+          if (request.method == 'HEAD') {
+            final List<int> body = request.uri.path == '/one.mp4' ? high : low;
+            request.response.statusCode = 200;
+            request.response.headers
+                .set(HttpHeaders.contentTypeHeader, 'video/mp4');
+            request.response.headers
+                .set(HttpHeaders.acceptRangesHeader, 'bytes');
+            request.response.headers
+                .set(HttpHeaders.contentLengthHeader, body.length.toString());
+            await request.response.close();
+            return;
+          }
+          await _serveRange(
+            request,
+            request.uri.path == '/one.mp4' ? high : low,
+          );
+        });
+        final _DeclaredSource source = _DeclaredSource(
+          entries: <VideoStream>[
+            VideoStream(
+              url: '${http.base}/one.mp4',
+              quality: '1080p',
+              format: VideoFormat.mp4,
+            ),
+            VideoStream(
+              url: '${http.base}/two.mp4',
+              quality: '480p',
+              format: VideoFormat.mp4,
+            ),
+          ],
+          onExpand: (EpisodeRef ref, VideoStream stream) async => <VideoStream>[
+            VideoStream(
+              url: stream.url,
+              quality: stream.quality,
+              format: VideoFormat.mp4,
+            ),
+          ],
+        );
+        final AnimeRepository repository = AnimeRepository(
+          sources: <AnimeSource>[source],
+        );
+        final HttpDownloadService service = HttpDownloadService(
+          store: store,
+          repository: () => repository,
+          preferences: _prefs,
+          localize: () => _ar,
+          mediaLibrary: const _FakeMediaLibrary(),
+        );
+        addTearDown(service.dispose);
+        const Episode ep = Episode(
+          ref: EpisodeRef(sourceId: 'catalogue', animeKey: 'a', key: 'declared-fallback'),
+          number: 1,
+        );
+        const AnimeSummary declaredAnime = AnimeSummary(
+          ref: AnimeRef(sourceId: 'catalogue', key: 'a'),
+          title: 'Anime',
+          coverUrl: '',
+        );
+        final String id = downloadIdFor(ep.ref);
+        await service.start(anime: declaredAnime, episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.completed,
+          timeout: const Duration(seconds: 30),
+          reason: 'declared fallback completion',
+        );
+        final DownloadItem done = find(service, id)!;
+        expect(done.quality, '480p');
+        expect(done.height, 480);
+        final Uint8List out = await File(done.localPath!).readAsBytes();
+        expect(checksum(out), checksum(low));
+        // Only the chosen entry was expanded and fetched.
+        expect(source.expanded, <String>['${http.base}/two.mp4']);
+        expect(http.paths.toSet(), contains('/two.mp4'));
+        expect(http.paths, isNot(contains('/one.mp4')));
+      },
+      timeout: const Timeout(Duration(seconds: 40)),
+    );
+
+    test(
+      'declared link refresh keeps the same entry and never switches quality',
+      () async {
+        final Uint8List body = makeMp4(1024 * 1024, salt: 47);
+        const int expiry = 128 * 1024;
+        final _TestServer expired = await server((HttpRequest request) async {
+          if (request.method == 'HEAD') {
+            request.response.statusCode = 200;
+            request.response.headers
+                .set(HttpHeaders.contentTypeHeader, 'video/mp4');
+            request.response.headers
+                .set(HttpHeaders.acceptRangesHeader, 'bytes');
+            request.response.headers
+                .set(HttpHeaders.contentLengthHeader, body.length.toString());
+            await request.response.close();
+            return;
+          }
+          final String? range = request.headers.value(HttpHeaders.rangeHeader);
+          if (range == null || !range.startsWith('bytes=')) {
+            await _serveRange(
+              request,
+              body,
+              maxBytes: expiry,
+              chunk: 32 * 1024,
+            );
+            return;
+          }
+          final int start = int.parse(
+            RegExp(r'bytes=(\d+)-').firstMatch(range)!.group(1)!,
+          );
+          final int end = int.parse(
+            RegExp(r'bytes=\d+-(\d+)').firstMatch(range)!.group(1)!,
+          );
+          if (start > 0) {
+            request.response.statusCode = 403;
+            await request.response.close();
+            return;
+          }
+          await _serveRange(
+            request,
+            body,
+            maxBytes: min(expiry, end - start + 1),
+            chunk: 32 * 1024,
+          );
+        });
+        final _TestServer fresh = await server((HttpRequest request) async {
+          if (request.method == 'HEAD') {
+            request.response.statusCode = 200;
+            request.response.headers
+                .set(HttpHeaders.contentTypeHeader, 'video/mp4');
+            request.response.headers
+                .set(HttpHeaders.acceptRangesHeader, 'bytes');
+            request.response.headers
+                .set(HttpHeaders.contentLengthHeader, body.length.toString());
+            await request.response.close();
+            return;
+          }
+          await _serveRange(request, body);
+        });
+        int expands = 0;
+        final _DeclaredSource source = _DeclaredSource(
+          entries: <VideoStream>[
+            VideoStream(
+              url: '${expired.base}/entry.mp4',
+              quality: '720p',
+              format: VideoFormat.mp4,
+            ),
+            VideoStream(
+              url: '${fresh.base}/other.mp4',
+              quality: '480p',
+              format: VideoFormat.mp4,
+            ),
+          ],
+          onExpand: (EpisodeRef ref, VideoStream stream) async {
+            expands++;
+            return <VideoStream>[
+              VideoStream(
+                url: expands == 1
+                    ? '${expired.base}/entry.mp4'
+                    : '${fresh.base}/entry.mp4',
+                quality: stream.quality,
+                format: VideoFormat.mp4,
+              ),
+            ];
+          },
+        );
+        final AnimeRepository repository = AnimeRepository(
+          sources: <AnimeSource>[source],
+        );
+        final HttpDownloadService service = HttpDownloadService(
+          store: store,
+          repository: () => repository,
+          preferences: _prefs,
+          localize: () => _ar,
+          mediaLibrary: const _FakeMediaLibrary(),
+        );
+        addTearDown(service.dispose);
+        const Episode ep = Episode(
+          ref: EpisodeRef(sourceId: 'catalogue', animeKey: 'a', key: 'declared-refresh'),
+          number: 1,
+        );
+        const AnimeSummary declaredAnime = AnimeSummary(
+          ref: AnimeRef(sourceId: 'catalogue', key: 'a'),
+          title: 'Anime',
+          coverUrl: '',
+        );
+        final String id = downloadIdFor(ep.ref);
+        await service.start(anime: declaredAnime, episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.completed,
+          timeout: const Duration(seconds: 35),
+          reason: 'declared refresh completion',
+        );
+        final DownloadItem done = find(service, id)!;
+        expect(done.quality, '720p');
+        expect(done.height, 720);
+        expect(expands, greaterThanOrEqualTo(2));
+        expect(fresh.paths, contains('/entry.mp4'));
+        expect(fresh.paths, isNot(contains('/other.mp4')));
+        expect(expired.paths, isNot(contains('/other.mp4')));
+        final Uint8List out = await File(done.localPath!).readAsBytes();
+        expect(checksum(out), checksum(body));
+      },
+      timeout: const Timeout(Duration(seconds: 45)),
+    );
+
+    test(
+      'refreshing a plain server never substitutes another server or quality',
+      () async {
+        final Uint8List body = makeMp4(1024 * 1024, salt: 51);
+        final Uint8List otherBody = makeMp4(1024 * 1024, salt: 53);
+        final _TestServer expired = await server((HttpRequest request) async {
+          final String? range = request.headers.value(HttpHeaders.rangeHeader);
+          final int start = range == null
+              ? 0
+              : int.parse(RegExp(r'bytes=(\d+)-').firstMatch(range)!.group(1)!);
+          if (request.method != 'HEAD' && start > 0) {
+            request.response.statusCode = 403;
+            await request.response.close();
+            return;
+          }
+          await _serveRange(
+            request,
+            body,
+            maxBytes: request.method == 'HEAD' ? null : 64 * 1024,
+            chunk: 16 * 1024,
+          );
+        });
+        final _TestServer wrong = await server((HttpRequest request) async {
+          await _serveRange(request, otherBody);
+        });
+        final HttpDownloadService service = buildService(
+          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+              <ResolvedServer>[
+                if (!refresh)
+                  ResolvedServer(
+                    streams: <ResolvedStream>[
+                      stream('${expired.base}/v.mp4', length: body.length),
+                    ],
+                  )
+                else
+                  ResolvedServer(
+                    streams: <ResolvedStream>[
+                      ResolvedStream(
+                        url: '${wrong.base}/other.mp4',
+                        quality: '480p',
+                        format: VideoFormat.mp4,
+                        headers: const <String, String>{},
+                        length: otherBody.length,
+                      ),
+                    ],
+                  ),
+              ],
+        );
+        addTearDown(service.dispose);
+        final Episode ep = episode('no-switch-refresh');
+        final String id = downloadIdFor(ep.ref);
+        await service.start(anime: anime(), episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.failed,
+          timeout: const Duration(seconds: 30),
+          reason: 'fails instead of switching',
+        );
+        final DownloadItem failed = find(service, id)!;
+        expect(failed.failureReason, DownloadFailureReason.linkExpired);
+        expect(failed.quality, '720p');
+        expect(wrong.paths, isEmpty);
       },
       timeout: const Timeout(Duration(seconds: 40)),
     );
