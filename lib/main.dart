@@ -25,6 +25,7 @@ import 'package:anilord/features/notifications/data/notification_service.dart';
 import 'package:anilord/features/notifications/data/notification_store.dart';
 import 'package:anilord/features/notifications/data/notification_worker.dart';
 import 'package:anilord/features/notifications/domain/notification_preferences.dart';
+import 'package:anilord/features/splash/presentation/splash_screen.dart';
 import 'package:anilord/features/watch_stats/data/hive_watch_stats_repository.dart';
 import 'package:anilord/features/watch_stats/data/watch_stats_providers.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -67,6 +68,9 @@ Future<void> main() async {
   }
 
   WidgetsFlutterBinding.ensureInitialized();
+  // Decode the splash mark in parallel with the rest of startup, so the very
+  // first Flutter frame paints it instead of an empty background.
+  final Future<void> markReady = _precacheSplashMark();
   final StartupGuard startup = StartupGuard();
   final AppBootstrap bootstrap = AppBootstrap(
     guard: startup,
@@ -79,6 +83,7 @@ Future<void> main() async {
   );
   final StartupResult result = await bootstrap.prepareFirstFrame();
   final SharedPreferences? preferences = result.preferences;
+  await markReady;
   if (preferences == null) {
     // No preference store at all: paint the fallback rather than crashing.
     runApp(const AppErrorFallback());
@@ -204,12 +209,6 @@ Future<void> _afterFirstFrame(
   // Firestore read, so it is not started here in parallel.
   await runDeferredSteps(startup, <DeferredStep>[
     const DeferredStep(
-      name: 'splashMark',
-      delay: Duration.zero,
-      run: _warmBottomLayer,
-      timeout: Duration(seconds: 2),
-    ),
-    const DeferredStep(
       name: 'mediaKit',
       delay: Duration(milliseconds: 120),
       run: _initMediaKit,
@@ -260,16 +259,13 @@ Future<void> _afterFirstFrame(
 
 Future<void> _initMediaKit() async => MediaKit.ensureInitialized();
 
-/// Decodes the splash mark after the first frame, so the hand-off from the
-/// native splash never shows an empty frame while the splash is still up.
-Future<void> _warmBottomLayer() async {
-  // The source is 1024 px for a 158 px mark: decode only what is drawn.
-  const ImageProvider<Object> mark = ResizeImage(
-    AssetImage('assets/branding/splash_mark.png'),
-    width: 480,
-    allowUpscaling: false,
+/// Decodes the splash mark before `runApp`, using the exact provider the
+/// splash screen draws, so the first Flutter frame shows the mark immediately.
+/// Bounded: a slow decode never holds the launch.
+Future<void> _precacheSplashMark() async {
+  final ImageStream stream = SplashScreen.markImage.resolve(
+    ImageConfiguration.empty,
   );
-  final ImageStream stream = mark.resolve(ImageConfiguration.empty);
   final Completer<void> ready = Completer<void>();
   late final ImageStreamListener listener;
   listener = ImageStreamListener(
@@ -283,7 +279,10 @@ Future<void> _warmBottomLayer() async {
     },
   );
   stream.addListener(listener);
-  await ready.future.timeout(const Duration(seconds: 2), onTimeout: () {});
+  await ready.future.timeout(
+    const Duration(milliseconds: 800),
+    onTimeout: () {},
+  );
 }
 
 /// Prepares the channels in the app language, keeps the periodic check in

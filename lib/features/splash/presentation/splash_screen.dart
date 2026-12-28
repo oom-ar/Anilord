@@ -22,6 +22,14 @@ class SplashScreen extends ConsumerStatefulWidget {
   /// mark at this exact size inside its 288dp window, so the two never jump.
   static const double markSize = 158;
 
+  /// The one decoded provider for the splash mark. Startup warms this exact
+  /// provider before the first frame, so the hand-off from the native splash
+  /// never paints an empty frame.
+  static final ImageProvider<Object> markImage = ResizeImage(
+    const AssetImage('assets/branding/splash_mark.png'),
+    width: (markSize * 3).round(),
+  );
+
   @override
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
@@ -111,12 +119,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         child: Center(
           child: Hero(
             tag: 'app-mark',
-            child: Image.asset(
-              'assets/branding/splash_mark.png',
+            child: Image(
+              image: SplashScreen.markImage,
               width: SplashScreen.markSize,
               height: SplashScreen.markSize,
               // Decoded at the drawn size instead of the 1024 px source.
-              cacheWidth: (SplashScreen.markSize * 3).round(),
               filterQuality: FilterQuality.high,
             ),
           ),
