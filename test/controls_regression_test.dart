@@ -18,9 +18,9 @@ void main() {
     testWidgets('mirror only in right-to-left reading order', (
       WidgetTester tester,
     ) async {
-      for (final Locale locale in <Locale>[
-        const Locale('ar'),
-        const Locale('en'),
+      for (final Locale locale in const <Locale>[
+        Locale('ar'),
+        Locale('en'),
       ]) {
         await pumpScreen(
           tester,
@@ -46,7 +46,7 @@ void main() {
     ) async {
       await pumpScreen(
         tester,
-        Scaffold(appBar: AppBar(leading: const AppBackButton())),
+        const Scaffold(appBar: AppBar(leading: AppBackButton())),
         config: const RenderConfig(locale: Locale('ar')),
       );
       final Finder dirIcon = find.descendant(
@@ -64,9 +64,9 @@ void main() {
     testWidgets('a settings chevron points with the reading direction', (
       WidgetTester tester,
     ) async {
-      for (final Locale locale in <Locale>[
-        const Locale('ar'),
-        const Locale('en'),
+      for (final Locale locale in const <Locale>[
+        Locale('ar'),
+        Locale('en'),
       ]) {
         await pumpScreen(
           tester,

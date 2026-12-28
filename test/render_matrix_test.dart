@@ -151,17 +151,17 @@ void _noop() {}
 void _noopBool(bool _) {}
 
 void main() {
-  final List<RenderDevice> columnDevices = <RenderDevice>[
+  const List<RenderDevice> columnDevices = <RenderDevice>[
     RenderDevice.smallPhone,
     RenderDevice.tabletLandscape,
   ];
 
   for (final RenderDevice device in columnDevices) {
-    for (final double scale in <double>[1.0, 1.3, 2.0]) {
+    for (final double scale in const <double>[1.0, 1.3, 2.0]) {
       for (final RenderTheme theme in RenderTheme.values) {
-        for (final Locale locale in <Locale>[
-          const Locale('ar'),
-          const Locale('en'),
+        for (final Locale locale in const <Locale>[
+          Locale('ar'),
+          Locale('en'),
         ]) {
           final RenderConfig config = RenderConfig(
             device: device,
@@ -221,9 +221,9 @@ void main() {
   testWidgets('route error page renders in Arabic and English', (
     WidgetTester tester,
   ) async {
-    for (final Locale locale in <Locale>[
-      const Locale('ar'),
-      const Locale('en'),
+    for (final Locale locale in const <Locale>[
+      Locale('ar'),
+      Locale('en'),
     ]) {
       await pumpScreen(
         tester,

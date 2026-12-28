@@ -91,7 +91,7 @@ Future<void> pumpScreen(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  SharedPreferences.setMockInitialValues(<String, Object>{});
+  SharedPreferences.setMockInitialValues(const <String, Object>{});
   final SharedPreferences prefs = await SharedPreferences.getInstance();
 
   await tester.pumpWidget(

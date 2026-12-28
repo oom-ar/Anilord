@@ -17,8 +17,8 @@ import 'package:anilord/features/library/domain/library_section.dart';
 import 'package:anilord/features/watch_stats/data/watch_stats_providers.dart';
 import 'package:anilord/features/watch_stats/domain/watch_stats_models.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum _Period { week, month, all }

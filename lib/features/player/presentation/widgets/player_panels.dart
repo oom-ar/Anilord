@@ -61,6 +61,9 @@ class PlayerSidePanel extends StatelessWidget {
                         ),
                         IconButton(
                           onPressed: onClose,
+                          tooltip: MaterialLocalizations.of(
+                            context,
+                          ).closeButtonLabel,
                           icon: const Icon(AppIcons.x, color: Colors.white),
                         ),
                       ],
