@@ -12,10 +12,10 @@ import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/core/widgets/app_offline_strip.dart';
 import 'package:anilord/core/widgets/app_text_field.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toastification/toastification.dart';
 
 double _contrast(Color a, Color b) {
   final double la = a.computeLuminance();
@@ -215,22 +215,37 @@ void main() {
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
-        ToastificationWrapper(
-          child: _wrap(
-            Scaffold(
-              body: Builder(
-                builder: (BuildContext context) => Column(
-                  children: <Widget>[
-                    TextButton(
-                      onPressed: () => AppToast.show(context, 'الأول'),
-                      child: const Text('one'),
+        MaterialApp(
+          theme: AppTheme.light,
+          locale: const Locale('ar'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          builder: (BuildContext context, Widget? child) => Stack(
+            children: <Widget>[
+              child ?? const SizedBox.shrink(),
+              const AppToastHost(),
+            ],
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (BuildContext context) => Column(
+                children: <Widget>[
+                  TextButton(
+                    onPressed: () =>
+                        AppToast.info(context, const ToastMessage(ToastKey.titleCopied)),
+                    child: const Text('one'),
+                  ),
+                  TextButton(
+                    onPressed: () => AppToast.info(
+                      context,
+                      const ToastMessage(ToastKey.reportCopied),
                     ),
-                    TextButton(
-                      onPressed: () => AppToast.show(context, 'الثاني'),
-                      child: const Text('two'),
-                    ),
-                  ],
-                ),
+                    child: const Text('two'),
+                  ),
+                ],
               ),
             ),
           ),
@@ -238,21 +253,19 @@ void main() {
       );
       await tester.tap(find.text('one'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('الأول'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('نُسخ الاسم'), findsOneWidget);
 
       await tester.tap(find.text('two'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('الأول'), findsNothing);
-      expect(find.text('الثاني'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('نُسخ الاسم'), findsNothing);
+      expect(find.text('نُسخ التقرير'), findsOneWidget);
 
       await tester.tap(find.text('two'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('الثاني'), findsOneWidget);
+      expect(find.text('نُسخ التقرير'), findsOneWidget);
 
       // Let the auto-close timer finish so no timers stay pending.
       await tester.pump(const Duration(seconds: 4));

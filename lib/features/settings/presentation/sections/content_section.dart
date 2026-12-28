@@ -6,6 +6,7 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/content_kind_chooser.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/settings/presentation/widgets/settings_group.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -119,7 +120,8 @@ class ContentSection extends ConsumerWidget {
                 ),
           onTap: unlocked
               ? () => _toggleAdult(context, ref, !enabled)
-              : () => AppToast.info(context, l10n.adultLockedToast),
+              : () =>
+                    AppToast.info(context, const ToastMessage(ToastKey.adultLocked)),
         ),
       ],
     );

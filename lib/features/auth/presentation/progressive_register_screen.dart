@@ -10,6 +10,7 @@ import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_avatar.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/auth/domain/account_state.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
@@ -165,7 +166,7 @@ class _ProgressiveRegisterScreenState
     super.dispose();
   }
 
-  void _showError(String message) {
+  void _showError(ToastMessage message) {
     if (!mounted) return;
     showAuthMessage(context, message);
   }
@@ -234,7 +235,7 @@ class _ProgressiveRegisterScreenState
       case _emailStep:
         final String? error = validateEmail(l10n, _emailCtrl.text);
         if (error != null) {
-          _showError(error);
+          _showError(const ToastMessage(ToastKey.fieldInvalidEmail));
           return;
         }
         _email = normalizeEmailAddress(_emailCtrl.text);
@@ -243,7 +244,7 @@ class _ProgressiveRegisterScreenState
       case _passwordStep:
         final String? error = validateStrongPassword(l10n, _passwordCtrl.text);
         if (error != null) {
-          _showError(error);
+          _showError(const ToastMessage(ToastKey.authWeakPassword));
           return;
         }
         _goTo(_confirmStep);
@@ -251,11 +252,11 @@ class _ProgressiveRegisterScreenState
         final String password = _passwordCtrl.text;
         final String? error = validateStrongPassword(l10n, password);
         if (error != null) {
-          _showError(error);
+          _showError(const ToastMessage(ToastKey.authWeakPassword));
           return;
         }
         if (_confirmCtrl.text != password) {
-          _showError(l10n.authPasswordMismatch);
+          _showError(const ToastMessage(ToastKey.fieldPasswordMismatch));
           return;
         }
         _password = password;
@@ -267,14 +268,14 @@ class _ProgressiveRegisterScreenState
       case _nameStep:
         final String? error = validateDisplayName(l10n, _nameCtrl.text);
         if (error != null) {
-          _showError(error);
+          _showError(const ToastMessage(ToastKey.fieldDisplayName));
           return;
         }
         _displayName = _nameCtrl.text.trim();
         _goTo(_usernameStep);
       case _usernameStep:
         if (_username.trim().isEmpty || !isValidUsername(_username)) {
-          _showError(l10n.authUsernameInvalid);
+          _showError(const ToastMessage(ToastKey.fieldUsername));
           return;
         }
         _goTo(_photoStep);
@@ -282,17 +283,17 @@ class _ProgressiveRegisterScreenState
         _goTo(_birthStep);
       case _birthStep:
         if (_birthYear == null) {
-          _showError(l10n.birthDateChoose);
+          _showError(const ToastMessage(ToastKey.fieldBirthDate));
           return;
         }
         if (!isOldEnough(_computeAge())) {
-          _showError(l10n.authErrorAgeRestricted);
+          _showError(const ToastMessage(ToastKey.authAgeRestricted));
           return;
         }
         _goTo(_countryStep);
       case _countryStep:
         if (_countryCode == null) {
-          _showError(l10n.labelCountry);
+          _showError(const ToastMessage(ToastKey.fieldCountry));
           return;
         }
         await _commitProfile(l10n);
@@ -327,11 +328,9 @@ class _ProgressiveRegisterScreenState
         _goTo(_emailStep);
         return;
       }
-      _showError(
-        authFailureMessage(l10n, failure, numbers: appNumbersOf(context)),
-      );
+      _showError(authFailureToast(failure, numbers: appNumbersOf(context)));
     } catch (_) {
-      _showError(l10n.authErrorUnknown);
+      _showError(const ToastMessage(ToastKey.errorUnknown));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -362,9 +361,7 @@ class _ProgressiveRegisterScreenState
       }
     } on AuthFailure catch (failure) {
       if (!mounted) return;
-      _showError(
-        authFailureMessage(l10n, failure, numbers: appNumbersOf(context)),
-      );
+      _showError(authFailureToast(failure, numbers: appNumbersOf(context)));
       if (failure is AuthUsernameTakenFailure) {
         // Keep the other data; return to the handle step with «مأخوذ».
         _username = '';
@@ -377,7 +374,7 @@ class _ProgressiveRegisterScreenState
       }
       // A transient failure stays on this step; the button is the retry.
     } catch (_) {
-      _showError(l10n.authErrorUnknown);
+      _showError(const ToastMessage(ToastKey.errorUnknown));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -406,9 +403,9 @@ class _ProgressiveRegisterScreenState
         _remoteAvatarUrl = null;
       });
     } on PhotoTooLargeException {
-      _showError(l10n.photoTooLarge);
+      _showError(const ToastMessage(ToastKey.photoTooLarge));
     } on Object {
-      if (mounted) _showError(l10n.avatarPickFailed);
+      if (mounted) _showError(const ToastMessage(ToastKey.avatarPickFailed));
     }
   }
 

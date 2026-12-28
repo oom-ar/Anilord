@@ -1,3 +1,4 @@
+import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -49,6 +50,7 @@ class AppRouteObserver extends NavigatorObserver {
       AppPopups.track(route);
       return;
     }
+    AppToast.onPageChanged();
     // A page is opening above whatever is on screen. Any popup still open
     // belongs to the screen that is being left, so it closes instead of
     // floating over the new page. The removal waits for the end of the frame:
@@ -58,14 +60,18 @@ class AppRouteObserver extends NavigatorObserver {
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    final bool popup = isPopupRoute(route);
     AppPopups.untrack(route);
     AppFocusPolicy.dismissKeyboard();
+    if (!popup) AppToast.onPageChanged();
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    final bool popup = isPopupRoute(route);
     AppPopups.untrack(route);
     AppFocusPolicy.dismissKeyboard();
+    if (!popup) AppToast.onPageChanged();
   }
 
   @override
@@ -75,6 +81,7 @@ class AppRouteObserver extends NavigatorObserver {
       AppPopups.track(newRoute);
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) => AppPopups.closeAll());
+      AppToast.onPageChanged();
     }
     AppFocusPolicy.dismissKeyboard();
   }
@@ -93,6 +100,10 @@ bool isPopupRoute(Route<dynamic> route) =>
 abstract final class AppPopups {
   static final List<Route<dynamic>> _open = <Route<dynamic>>[];
 
+  /// Bumped whenever a popup opens or closes, so the toast host can move
+  /// clear of it without listening to every route.
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
   @visibleForTesting
   static List<Route<dynamic>> get open =>
       List<Route<dynamic>>.unmodifiable(_open);
@@ -101,11 +112,14 @@ abstract final class AppPopups {
       _open.any((Route<dynamic> route) => route.isActive);
 
   static void track(Route<dynamic> route) {
-    if (!_open.contains(route)) _open.add(route);
+    if (!_open.contains(route)) {
+      _open.add(route);
+      revision.value++;
+    }
   }
 
   static void untrack(Route<dynamic> route) {
-    _open.remove(route);
+    if (_open.remove(route)) revision.value++;
   }
 
   /// Removes every open popup without touching the page below it.
@@ -115,10 +129,14 @@ abstract final class AppPopups {
       if (route.isActive) route.navigator?.removeRoute(route);
     }
     _open.clear();
+    revision.value++;
   }
 
   @visibleForTesting
-  static void reset() => _open.clear();
+  static void reset() {
+    _open.clear();
+    revision.value++;
+  }
 }
 
 /// One tab's focus domain: its own scope, removed from the focus tree while the

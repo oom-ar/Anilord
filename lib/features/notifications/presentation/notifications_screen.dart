@@ -12,6 +12,7 @@ import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/notifications/data/notification_center_providers.dart';
 import 'package:anilord/features/notifications/data/notification_store.dart';
 import 'package:anilord/features/notifications/domain/app_notification.dart';
@@ -49,11 +50,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     if (store == null) return;
     await store.remove(item.id);
     if (!mounted) return;
-    AppToast.show(
+    AppToast.undo(
       context,
-      AppLocalizations.of(context).notificationDeleted,
-      actionLabel: AppLocalizations.of(context).undo,
-      onAction: () => store.add(item),
+      const ToastMessage(ToastKey.notificationRemoved),
+      onUndo: () => store.add(item),
     );
   }
 

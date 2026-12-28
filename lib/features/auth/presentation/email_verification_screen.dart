@@ -7,6 +7,8 @@ import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
+import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
 import 'package:anilord/features/auth/domain/auth_repository.dart';
@@ -87,22 +89,26 @@ class _EmailVerificationScreenState
 
   Future<void> _resend() async {
     if (_busy || _secondsLeft > 0) return;
-    final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() => _busy = true);
     try {
       await ref.read(authControllerProvider.notifier).sendEmailVerification();
       if (!mounted) return;
       setState(() => _sent = true);
-      showAuthMessage(context, l10n.emailVerificationSent);
+      AppToast.success(
+        context,
+        const ToastMessage(ToastKey.emailVerificationSent),
+      );
       _startCountdown();
     } on AuthFailure catch (failure) {
       if (!mounted) return;
       showAuthMessage(
         context,
-        authFailureMessage(l10n, failure, numbers: appNumbersOf(context)),
+        authFailureToast(failure, numbers: appNumbersOf(context)),
       );
     } on Object {
-      if (mounted) showAuthMessage(context, l10n.authErrorUnknown);
+      if (mounted) {
+        showAuthMessage(context, const ToastMessage(ToastKey.errorUnknown));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -110,7 +116,6 @@ class _EmailVerificationScreenState
 
   Future<void> _check({bool quiet = false}) async {
     if (_checking || _retrySeconds > 0) return;
-    final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() => _checking = true);
     final EmailVerificationCheck result = await ref
         .read(authControllerProvider.notifier)
@@ -119,7 +124,7 @@ class _EmailVerificationScreenState
     if (result == EmailVerificationCheck.verified) {
       _autoCheck?.cancel();
       _retry?.cancel();
-      showAuthMessage(context, l10n.emailVerificationDone);
+      AppToast.success(context, const ToastMessage(ToastKey.emailVerified));
       context.go(AppRoutes.latest);
       return;
     }
@@ -135,17 +140,18 @@ class _EmailVerificationScreenState
   }
 
   Future<void> _openMail() async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
     try {
       final bool opened = await launchUrl(
         Uri(scheme: 'mailto'),
         mode: LaunchMode.externalApplication,
       );
       if (!opened && mounted) {
-        showAuthMessage(context, l10n.authErrorUnknown);
+        showAuthMessage(context, const ToastMessage(ToastKey.errorUnknown));
       }
     } catch (_) {
-      if (mounted) showAuthMessage(context, l10n.authErrorUnknown);
+      if (mounted) {
+        showAuthMessage(context, const ToastMessage(ToastKey.errorUnknown));
+      }
     }
   }
 
@@ -162,15 +168,20 @@ class _EmailVerificationScreenState
           .read(authControllerProvider.notifier)
           .verifyBeforeUpdateEmail(email);
       if (!mounted) return;
-      showAuthMessage(context, l10n.emailVerificationChangeSent);
+      AppToast.success(
+        context,
+        const ToastMessage(ToastKey.emailVerificationSent),
+      );
     } on AuthFailure catch (failure) {
       if (!mounted) return;
       showAuthMessage(
         context,
-        authFailureMessage(l10n, failure, numbers: appNumbersOf(context)),
+        authFailureToast(failure, numbers: appNumbersOf(context)),
       );
     } on Object {
-      if (mounted) showAuthMessage(context, l10n.authErrorUnknown);
+      if (mounted) {
+        showAuthMessage(context, const ToastMessage(ToastKey.errorUnknown));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

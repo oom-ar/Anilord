@@ -10,6 +10,7 @@ import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/card_actions_sheet.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:anilord/core/widgets/section_header.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/core/widgets/unavailable_badge.dart';
 import 'package:anilord/features/library/data/continue_watching.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -120,11 +121,10 @@ class _Card extends ConsumerWidget {
             // the shelf empties itself out from under this widget one frame
             // later.
             if (context.mounted) {
-              AppToast.show(
+              AppToast.undo(
                 context,
-                l10n.continueRemoved,
-                actionLabel: l10n.undo,
-                onAction: () => unawaited(controller.restore(entry.animeRef)),
+                const ToastMessage(ToastKey.continueRemoved),
+                onUndo: () => unawaited(controller.restore(entry.animeRef)),
               );
             }
             unawaited(
@@ -147,7 +147,7 @@ class _Card extends ConsumerWidget {
       await action();
     } on Object {
       if (context.mounted) {
-        AppToast.show(context, l10n.actionFailed, kind: AppToastKind.error);
+        AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
       }
     }
   }

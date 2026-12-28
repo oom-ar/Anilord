@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/settings/domain/problem_report.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -70,7 +72,6 @@ class _ProblemReportSheetState extends ConsumerState<ProblemReportSheet> {
   Future<void> _submit() async {
     if (_busy) return;
     final String text = _controller.text.trim();
-    final AppLocalizations l10n = AppLocalizations.of(context);
 
     // Client-side daily limit: 5 reports per day.
     final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -79,9 +80,7 @@ class _ProblemReportSheetState extends ConsumerState<ProblemReportSheet> {
     final int count = prefs.getInt(key) ?? 0;
     if (count >= 5) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.reportProblemLimitReached)));
+        AppToast.warning(context, const ToastMessage(ToastKey.reportLimit));
       }
       return;
     }
@@ -89,9 +88,7 @@ class _ProblemReportSheetState extends ConsumerState<ProblemReportSheet> {
     final String? uid = ref.read(authControllerProvider).asData?.value?.id;
     if (uid == null || uid == 'guest' || uid.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.reportProblemSignInRequired)),
-        );
+        AppToast.warning(context, const ToastMessage(ToastKey.reportSignIn));
       }
       return;
     }
@@ -126,14 +123,13 @@ class _ProblemReportSheetState extends ConsumerState<ProblemReportSheet> {
       await prefs.setInt(key, count + 1);
       if (!mounted) return;
       Navigator.of(context).pop(true);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.reportProblemSuccess)));
+      AppToast.afterDismiss(
+        const ToastMessage(ToastKey.reportSent),
+        kind: AppToastKind.success,
+      );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.reportProblemFailed)));
+      AppToast.error(context, const ToastMessage(ToastKey.reportFailed));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

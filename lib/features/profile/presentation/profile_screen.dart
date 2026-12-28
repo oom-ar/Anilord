@@ -14,6 +14,7 @@ import 'package:anilord/core/widgets/app_avatar.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/dock_inset.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
 import 'package:anilord/features/auth/domain/change_limits.dart';
@@ -148,8 +149,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (register == true) unawaited(router.push(AppRoutes.register));
   }
 
-  void _message(String text) {
-    AppToast.show(context, text);
+  void _message(
+    ToastMessage message, {
+    AppToastKind kind = AppToastKind.success,
+    ToastAction? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    AppToast.show(
+      context,
+      message,
+      kind: kind,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
   }
 
   void _back() {
@@ -162,18 +174,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _guard(Future<void> Function() action) async {
     if (_busy) return;
-    final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() => _busy = true);
     try {
       await action();
     } on AuthFailure catch (failure) {
       if (mounted) {
         _message(
-          authFailureMessage(l10n, failure, numbers: appNumbersOf(context)),
+          authFailureToast(failure, numbers: appNumbersOf(context)),
+          kind: AppToastKind.error,
         );
       }
     } on Object {
-      if (mounted) _message(l10n.authErrorUnknown);
+      if (mounted) {
+        _message(
+          const ToastMessage(ToastKey.errorUnknown),
+          kind: AppToastKind.error,
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -198,7 +215,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               username: _user.username ?? '',
               clearAvatar: true,
             );
-        if (mounted) _message(l10n.photoRemoved);
+        if (mounted) {
+          _message(const ToastMessage(ToastKey.photoRemoved));
+        }
       });
       return;
     }
@@ -213,10 +232,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (picked == null || !mounted) return;
       dataUrl = picked;
     } on PhotoTooLargeException {
-      if (mounted) _message(l10n.photoTooLarge);
+      if (mounted) {
+        _message(
+          const ToastMessage(ToastKey.photoTooLarge),
+          kind: AppToastKind.error,
+        );
+      }
       return;
     } on Object {
-      if (mounted) _message(l10n.avatarPickFailed);
+      if (mounted) {
+        _message(
+          const ToastMessage(ToastKey.avatarPickFailed),
+          kind: AppToastKind.error,
+        );
+      }
       return;
     }
     await _guard(() async {
@@ -227,7 +256,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             username: _user.username ?? '',
             avatarUrl: dataUrl,
           );
-      if (mounted) _message(l10n.profileSaved);
+      if (mounted) _message(const ToastMessage(ToastKey.profileUpdated));
     });
   }
 
@@ -317,12 +346,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       await ref
           .read(authControllerProvider.notifier)
           .updateDetails(age: age, birthDate: birthDateFromAge(age));
-      if (mounted) _message(l10n.profileSaved);
+      if (mounted) _message(const ToastMessage(ToastKey.profileUpdated));
     });
   }
 
   Future<void> _editCountry() async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppCountry? country = await pickCountry(
       context,
       current: _user.countryCode,
@@ -333,7 +361,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       await ref
           .read(authControllerProvider.notifier)
           .updateDetails(countryCode: country.code);
-      if (mounted) _message(l10n.profileSaved);
+      if (mounted) _message(const ToastMessage(ToastKey.profileUpdated));
     });
   }
 
@@ -351,7 +379,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             currentPassword: result.current,
             newPassword: result.next,
           );
-      if (mounted) _message(l10n.passwordUpdated);
+      if (mounted) _message(const ToastMessage(ToastKey.passwordUpdated));
     });
   }
 
@@ -367,13 +395,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         await ref
             .read(authControllerProvider.notifier)
             .linkEmailPassword(password: password);
-        if (mounted) _message(l10n.providerLinked);
+        if (mounted) {
+          _message(const ToastMessage(ToastKey.providerLinked));
+        }
       });
       return;
     }
     await _guard(() async {
       await ref.read(authControllerProvider.notifier).linkProvider(provider);
-      if (mounted) _message(l10n.providerLinked);
+      if (mounted) _message(const ToastMessage(ToastKey.providerLinked));
     });
   }
 
@@ -407,7 +437,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             .read(authControllerProvider.notifier)
             .unlinkProvider(provider);
       }
-      if (mounted) _message(l10n.providerUnlinked);
+      if (mounted) _message(const ToastMessage(ToastKey.providerUnlinked));
     });
   }
 
@@ -449,7 +479,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       builder: (BuildContext context) => _EmailChangeSheet(l10n: l10n),
     );
     if (sent != true || !mounted) return;
-    _message(l10n.emailVerificationChangeSent);
+    _message(const ToastMessage(ToastKey.emailVerificationSent));
   }
 
   SyncMode get _syncMode {
@@ -502,23 +532,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       await SyncScheduler.apply(selected);
       if (mounted) {
         setState(() {});
-        _message(l10n.syncModeChanged);
+        _message(const ToastMessage(ToastKey.syncModeUpdated));
       }
     });
   }
 
   Future<void> _syncNow() async {
     if (_syncingNow || _busy) return;
-    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppUser user = _user;
     if (user.isGuest) return;
     setState(() => _syncingNow = true);
     try {
       final bool ok = await ref.read(syncServiceProvider).syncNow(uid: user.id);
       if (!mounted) return;
-      _message(ok ? l10n.syncNowSuccess : l10n.syncNowFailed);
+      if (!ok) {
+        _message(
+          const ToastMessage(ToastKey.syncFailed),
+          kind: AppToastKind.error,
+          actionLabel: ToastAction.retry,
+          onAction: () => unawaited(_syncNow()),
+        );
+      }
     } catch (_) {
-      if (mounted) _message(l10n.syncNowFailed);
+      if (mounted) {
+        _message(
+          const ToastMessage(ToastKey.syncFailed),
+          kind: AppToastKind.error,
+          actionLabel: ToastAction.retry,
+          onAction: () => unawaited(_syncNow()),
+        );
+      }
     } finally {
       if (mounted) setState(() => _syncingNow = false);
     }
@@ -639,12 +682,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       } on AuthFailure catch (failure) {
         if (mounted) {
           _message(
-            authFailureMessage(l10n, failure, numbers: appNumbersOf(context)),
+            authFailureToast(failure, numbers: appNumbersOf(context)),
+            kind: AppToastKind.error,
           );
         }
         return;
       } catch (_) {
-        if (mounted) _message(l10n.authErrorUnknown);
+        if (mounted) {
+          _message(
+            const ToastMessage(ToastKey.errorUnknown),
+            kind: AppToastKind.error,
+          );
+        }
         return;
       }
     } else if (user.hasProvider('google')) {
@@ -655,12 +704,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       } on AuthFailure catch (failure) {
         if (mounted) {
           _message(
-            authFailureMessage(l10n, failure, numbers: appNumbersOf(context)),
+            authFailureToast(failure, numbers: appNumbersOf(context)),
+            kind: AppToastKind.error,
           );
         }
         return;
       } catch (_) {
-        if (mounted) _message(l10n.authErrorUnknown);
+        if (mounted) {
+          _message(
+            const ToastMessage(ToastKey.errorUnknown),
+            kind: AppToastKind.error,
+          );
+        }
         return;
       }
     }
@@ -674,8 +729,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       builder: (BuildContext dialogContext) => _DeleteProgressDialog(
         l10n: l10n,
         action: () => ref.read(authControllerProvider.notifier).deleteAccount(),
-        onDeleted: () => _message(l10n.accountDeleted),
-        onFailed: (String message) => _message(message),
+        onDeleted: () => _message(const ToastMessage(ToastKey.accountDeleted)),
+        onFailed: (ToastMessage message) =>
+            _message(message, kind: AppToastKind.error),
       ),
     );
   }
@@ -784,7 +840,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ? null
                         : user.age == null
                         ? _editAge
-                        : () => _message(l10n.birthDateLockedToast),
+                        : () => _message(
+                              const ToastMessage(ToastKey.birthDateLocked),
+                              kind: AppToastKind.info,
+                            ),
                   ),
                   SettingsRow(
                     icon: AppIcons.globe,
@@ -799,7 +858,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ? null
                         : user.countryCode == null
                         ? _editCountry
-                        : () => _message(l10n.countryLockedToast),
+                        : () => _message(
+                              const ToastMessage(ToastKey.countryLocked),
+                              kind: AppToastKind.info,
+                            ),
                   ),
                   SettingsRow(
                     icon: AppIcons.translate,
@@ -1432,7 +1494,7 @@ class _DisplayNameEditorState extends ConsumerState<_DisplayNameEditor> {
         _saving = false;
         _saved = true;
       });
-      AppToast.success(context, l10n.displayNameUpdated);
+      AppToast.success(context, const ToastMessage(ToastKey.nameUpdated));
       await Future<void>.delayed(const Duration(milliseconds: 220));
       if (mounted && Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
@@ -1448,14 +1510,17 @@ class _DisplayNameEditorState extends ConsumerState<_DisplayNameEditor> {
         _saving = false;
         _error = message;
       });
-      AppToast.error(context, message);
+      AppToast.error(
+        context,
+        authFailureToast(failure, numbers: appNumbersOf(context)),
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _saving = false;
         _error = l10n.authErrorUnknown;
       });
-      AppToast.error(context, l10n.authErrorUnknown);
+      AppToast.error(context, const ToastMessage(ToastKey.errorUnknown));
     }
   }
 
@@ -1593,7 +1658,7 @@ class _UsernameEditorState extends ConsumerState<_UsernameEditor> {
         _saving = false;
         _saved = true;
       });
-      AppToast.success(context, l10n.usernameUpdated);
+      AppToast.success(context, const ToastMessage(ToastKey.usernameUpdated));
       await Future<void>.delayed(const Duration(milliseconds: 220));
       if (mounted && Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
@@ -1612,7 +1677,10 @@ class _UsernameEditorState extends ConsumerState<_UsernameEditor> {
         _verified = '';
         _error = message;
       });
-      AppToast.error(context, message);
+      AppToast.error(
+        context,
+        authFailureToast(failure, numbers: appNumbersOf(context)),
+      );
     } on AuthFailure catch (failure) {
       if (!mounted) return;
       final String message = authFailureMessage(
@@ -1624,14 +1692,17 @@ class _UsernameEditorState extends ConsumerState<_UsernameEditor> {
         _saving = false;
         _error = message;
       });
-      AppToast.error(context, message);
+      AppToast.error(
+        context,
+        authFailureToast(failure, numbers: appNumbersOf(context)),
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _saving = false;
         _error = l10n.authErrorUnknown;
       });
-      AppToast.error(context, l10n.authErrorUnknown);
+      AppToast.error(context, const ToastMessage(ToastKey.errorUnknown));
     }
   }
 
@@ -2394,7 +2465,7 @@ class _DeleteProgressDialog extends StatefulWidget {
   final AppLocalizations l10n;
   final Future<void> Function() action;
   final VoidCallback onDeleted;
-  final ValueChanged<String> onFailed;
+  final ValueChanged<ToastMessage> onFailed;
 
   @override
   State<_DeleteProgressDialog> createState() => _DeleteProgressDialogState();
@@ -2417,16 +2488,12 @@ class _DeleteProgressDialogState extends State<_DeleteProgressDialog> {
       if (!mounted) return;
       Navigator.of(context).pop();
       widget.onFailed(
-        authFailureMessage(
-          widget.l10n,
-          failure,
-          numbers: appNumbersOf(context),
-        ),
+        authFailureToast(failure, numbers: appNumbersOf(context)),
       );
     } on Object {
       if (!mounted) return;
       Navigator.of(context).pop();
-      widget.onFailed(widget.l10n.authErrorUnknown);
+      widget.onFailed(const ToastMessage(ToastKey.errorUnknown));
     }
   }
 

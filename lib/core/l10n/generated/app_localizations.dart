@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_ar.dart';
@@ -78,7 +78,8 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -86,7 +87,9 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -4822,6 +4825,474 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'بدأ حذف حسابك ولم يكتمل. أعد تسجيل الدخول لإكماله.'**
   String get deletionResumeBody;
+
+  /// No description provided for @toastLibraryAddedTo.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُضيف إلى {section}'**
+  String toastLibraryAddedTo(String section);
+
+  /// No description provided for @toastLibraryRemoved.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُزيل من المكتبة'**
+  String get toastLibraryRemoved;
+
+  /// No description provided for @toastLibraryMoved.
+  ///
+  /// In ar, this message translates to:
+  /// **'نُقل إلى {section}'**
+  String toastLibraryMoved(String section);
+
+  /// No description provided for @toastLibrarySaveFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر الحفظ في المكتبة'**
+  String get toastLibrarySaveFailed;
+
+  /// No description provided for @toastContinueRemoved.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُزيل من متابعة المشاهدة'**
+  String get toastContinueRemoved;
+
+  /// No description provided for @toastTitleCopied.
+  ///
+  /// In ar, this message translates to:
+  /// **'نُسخ الاسم'**
+  String get toastTitleCopied;
+
+  /// No description provided for @toastReportCopied.
+  ///
+  /// In ar, this message translates to:
+  /// **'نُسخ التقرير'**
+  String get toastReportCopied;
+
+  /// No description provided for @toastActionFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر الإتمام'**
+  String get toastActionFailed;
+
+  /// No description provided for @toastReportSent.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُرسل البلاغ'**
+  String get toastReportSent;
+
+  /// No description provided for @toastReportFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر إرسال البلاغ'**
+  String get toastReportFailed;
+
+  /// No description provided for @toastReportLimit.
+  ///
+  /// In ar, this message translates to:
+  /// **'تجاوزت الحد اليومي'**
+  String get toastReportLimit;
+
+  /// No description provided for @toastReportSignIn.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل الدخول أولاً'**
+  String get toastReportSignIn;
+
+  /// No description provided for @toastDownloadStarted.
+  ///
+  /// In ar, this message translates to:
+  /// **'بدأ التنزيل'**
+  String get toastDownloadStarted;
+
+  /// No description provided for @toastDownloadDeleted.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُذف التنزيل'**
+  String get toastDownloadDeleted;
+
+  /// No description provided for @toastDownloadStartFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر بدء التنزيل'**
+  String get toastDownloadStartFailed;
+
+  /// No description provided for @toastDownloadsPaused.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُوقفت التنزيلات مؤقتاً'**
+  String get toastDownloadsPaused;
+
+  /// No description provided for @toastSettingsReset.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُعيد ضبط الإعدادات'**
+  String get toastSettingsReset;
+
+  /// No description provided for @toastCacheCleared.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُرّر {size}'**
+  String toastCacheCleared(String size);
+
+  /// No description provided for @toastUpdateCheckFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر التحقق من التحديث'**
+  String get toastUpdateCheckFailed;
+
+  /// No description provided for @toastNotificationsBlocked.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإشعارات محظورة'**
+  String get toastNotificationsBlocked;
+
+  /// No description provided for @toastAdultLocked.
+  ///
+  /// In ar, this message translates to:
+  /// **'غير متاح لأقل من 18 سنة'**
+  String get toastAdultLocked;
+
+  /// No description provided for @toastDiagnosticsCleared.
+  ///
+  /// In ar, this message translates to:
+  /// **'مُسح السجل'**
+  String get toastDiagnosticsCleared;
+
+  /// No description provided for @toastDiagnosticsEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا يوجد سجل بعد'**
+  String get toastDiagnosticsEmpty;
+
+  /// No description provided for @toastDiagnosticsExportFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر تصدير السجل'**
+  String get toastDiagnosticsExportFailed;
+
+  /// No description provided for @toastSourceHealthEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'شغّل الفحص أولاً'**
+  String get toastSourceHealthEmpty;
+
+  /// No description provided for @toastNotificationRemoved.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُذف الإشعار'**
+  String get toastNotificationRemoved;
+
+  /// No description provided for @toastProfileUpdated.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُدّث الملف الشخصي'**
+  String get toastProfileUpdated;
+
+  /// No description provided for @toastNameUpdated.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُدّث الاسم الظاهر'**
+  String get toastNameUpdated;
+
+  /// No description provided for @toastUsernameUpdated.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُدّث اسم المستخدم'**
+  String get toastUsernameUpdated;
+
+  /// No description provided for @toastPasswordUpdated.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُدّثت كلمة المرور'**
+  String get toastPasswordUpdated;
+
+  /// No description provided for @toastProviderLinked.
+  ///
+  /// In ar, this message translates to:
+  /// **'رُبط الحساب'**
+  String get toastProviderLinked;
+
+  /// No description provided for @toastProviderUnlinked.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُزيل الربط'**
+  String get toastProviderUnlinked;
+
+  /// No description provided for @toastPhotoRemoved.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُزيلت الصورة'**
+  String get toastPhotoRemoved;
+
+  /// No description provided for @toastPhotoTooLarge.
+  ///
+  /// In ar, this message translates to:
+  /// **'الصورة كبيرة جداً'**
+  String get toastPhotoTooLarge;
+
+  /// No description provided for @toastAvatarPickFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر اختيار الصورة'**
+  String get toastAvatarPickFailed;
+
+  /// No description provided for @toastAccountDeleted.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُذف الحساب'**
+  String get toastAccountDeleted;
+
+  /// No description provided for @toastBirthDateLocked.
+  ///
+  /// In ar, this message translates to:
+  /// **'تاريخ الميلاد محفوظ'**
+  String get toastBirthDateLocked;
+
+  /// No description provided for @toastCountryLocked.
+  ///
+  /// In ar, this message translates to:
+  /// **'الدولة محفوظة'**
+  String get toastCountryLocked;
+
+  /// No description provided for @toastSyncModeUpdated.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُدّث وضع المزامنة'**
+  String get toastSyncModeUpdated;
+
+  /// No description provided for @toastSyncFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّرت المزامنة'**
+  String get toastSyncFailed;
+
+  /// No description provided for @toastSignedIn.
+  ///
+  /// In ar, this message translates to:
+  /// **'سُجّل الدخول'**
+  String get toastSignedIn;
+
+  /// No description provided for @toastSignInCancelled.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُلغي تسجيل الدخول'**
+  String get toastSignInCancelled;
+
+  /// No description provided for @toastSessionEnded.
+  ///
+  /// In ar, this message translates to:
+  /// **'انتهت الجلسة'**
+  String get toastSessionEnded;
+
+  /// No description provided for @toastEmailVerificationSent.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُرسل رابط التحقق'**
+  String get toastEmailVerificationSent;
+
+  /// No description provided for @toastEmailVerified.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم التحقق من البريد'**
+  String get toastEmailVerified;
+
+  /// No description provided for @toastAuthWrongCredentials.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيانات الدخول غير صحيحة'**
+  String get toastAuthWrongCredentials;
+
+  /// No description provided for @toastAuthEmailInUse.
+  ///
+  /// In ar, this message translates to:
+  /// **'البريد مسجّل مسبقاً'**
+  String get toastAuthEmailInUse;
+
+  /// No description provided for @toastAuthUsernameTaken.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسم المستخدم محجوز'**
+  String get toastAuthUsernameTaken;
+
+  /// No description provided for @toastAuthWeakPassword.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمة المرور ضعيفة'**
+  String get toastAuthWeakPassword;
+
+  /// No description provided for @toastAuthUserNotFound.
+  ///
+  /// In ar, this message translates to:
+  /// **'الحساب غير موجود'**
+  String get toastAuthUserNotFound;
+
+  /// No description provided for @toastAuthAgeRestricted.
+  ///
+  /// In ar, this message translates to:
+  /// **'العمر أقل من المسموح'**
+  String get toastAuthAgeRestricted;
+
+  /// No description provided for @toastAuthSignInFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر تسجيل الدخول'**
+  String get toastAuthSignInFailed;
+
+  /// No description provided for @toastAuthEmailNotVerified.
+  ///
+  /// In ar, this message translates to:
+  /// **'تحقّق من بريدك أولاً'**
+  String get toastAuthEmailNotVerified;
+
+  /// No description provided for @toastAuthMethodUnavailable.
+  ///
+  /// In ar, this message translates to:
+  /// **'الطريقة غير متاحة'**
+  String get toastAuthMethodUnavailable;
+
+  /// No description provided for @toastAuthAccountDisabled.
+  ///
+  /// In ar, this message translates to:
+  /// **'الحساب موقوف'**
+  String get toastAuthAccountDisabled;
+
+  /// No description provided for @toastAuthSignInAgain.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل الدخول مجدداً'**
+  String get toastAuthSignInAgain;
+
+  /// No description provided for @toastAuthEmailFirst.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل بالبريد أولاً'**
+  String get toastAuthEmailFirst;
+
+  /// No description provided for @toastAuthCooldown.
+  ///
+  /// In ar, this message translates to:
+  /// **'متاح بدءاً من {date}'**
+  String toastAuthCooldown(String date);
+
+  /// No description provided for @toastAuthPlayServices.
+  ///
+  /// In ar, this message translates to:
+  /// **'حدّث خدمات جوجل بلاي'**
+  String get toastAuthPlayServices;
+
+  /// No description provided for @toastFieldInvalidEmail.
+  ///
+  /// In ar, this message translates to:
+  /// **'بريد غير صالح'**
+  String get toastFieldInvalidEmail;
+
+  /// No description provided for @toastFieldPasswordMismatch.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمتا المرور مختلفتان'**
+  String get toastFieldPasswordMismatch;
+
+  /// No description provided for @toastFieldDisplayName.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل الاسم الظاهر'**
+  String get toastFieldDisplayName;
+
+  /// No description provided for @toastFieldUsername.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسم المستخدم غير صالح'**
+  String get toastFieldUsername;
+
+  /// No description provided for @toastFieldBirthDate.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختر تاريخ الميلاد'**
+  String get toastFieldBirthDate;
+
+  /// No description provided for @toastFieldCountry.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختر الدولة'**
+  String get toastFieldCountry;
+
+  /// No description provided for @toastScreenshotSaved.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُفظت الصورة'**
+  String get toastScreenshotSaved;
+
+  /// No description provided for @toastScreenshotFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر حفظ الصورة'**
+  String get toastScreenshotFailed;
+
+  /// No description provided for @toastNoResults.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد نتائج'**
+  String get toastNoResults;
+
+  /// No description provided for @toastErrorOffline.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا يوجد اتصال'**
+  String get toastErrorOffline;
+
+  /// No description provided for @toastErrorTimeout.
+  ///
+  /// In ar, this message translates to:
+  /// **'انتهت المهلة'**
+  String get toastErrorTimeout;
+
+  /// No description provided for @toastErrorSourceDown.
+  ///
+  /// In ar, this message translates to:
+  /// **'المحتوى غير متاح'**
+  String get toastErrorSourceDown;
+
+  /// No description provided for @toastErrorPermission.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد صلاحية'**
+  String get toastErrorPermission;
+
+  /// No description provided for @toastErrorQuota.
+  ///
+  /// In ar, this message translates to:
+  /// **'تجاوزت الحد اليومي'**
+  String get toastErrorQuota;
+
+  /// No description provided for @toastErrorNotFound.
+  ///
+  /// In ar, this message translates to:
+  /// **'غير موجود'**
+  String get toastErrorNotFound;
+
+  /// No description provided for @toastErrorBusy.
+  ///
+  /// In ar, this message translates to:
+  /// **'الخدمة مشغولة'**
+  String get toastErrorBusy;
+
+  /// No description provided for @toastErrorUnknown.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر الإتمام'**
+  String get toastErrorUnknown;
+
+  /// No description provided for @toastUpToDate.
+  ///
+  /// In ar, this message translates to:
+  /// **'أنت على أحدث إصدار'**
+  String get toastUpToDate;
+
+  /// No description provided for @toastChangelogEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد ملاحظات'**
+  String get toastChangelogEmpty;
 }
 
 class _AppLocalizationsDelegate

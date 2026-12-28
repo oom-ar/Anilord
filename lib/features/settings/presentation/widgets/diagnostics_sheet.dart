@@ -7,6 +7,7 @@ import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/notifications/presentation/notifications_diagnostics_screen.dart';
 import 'package:anilord/features/settings/presentation/widgets/source_health_screen.dart';
 import 'package:anilord/features/settings/presentation/widgets/sync_diagnostics_screen.dart';
@@ -32,13 +33,18 @@ class _DiagnosticsActions extends StatelessWidget {
     final String? path = await DiagnosticsLog.instance.filePath();
     if (path == null) {
       if (context.mounted) {
-        AppToast.error(context, l10n.diagnosticsExportFailed);
+        AppToast.error(
+          context,
+          const ToastMessage(ToastKey.diagnosticsExportFailed),
+        );
       }
       return;
     }
     final File file = File(path);
     if (!await file.exists() || await file.length() == 0) {
-      if (context.mounted) AppToast.show(context, l10n.diagnosticsEmpty);
+      if (context.mounted) {
+        AppToast.info(context, const ToastMessage(ToastKey.diagnosticsEmpty));
+      }
       return;
     }
     await DiagnosticsLog.instance.flush();
@@ -52,16 +58,18 @@ class _DiagnosticsActions extends StatelessWidget {
       );
     } on Object {
       if (context.mounted) {
-        AppToast.error(context, l10n.diagnosticsExportFailed);
+        AppToast.error(
+          context,
+          const ToastMessage(ToastKey.diagnosticsExportFailed),
+        );
       }
     }
   }
 
   Future<void> _clear(BuildContext context) async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
     await DiagnosticsLog.instance.clear();
     if (!context.mounted) return;
-    AppToast.success(context, l10n.diagnosticsCleared);
+    AppToast.success(context, const ToastMessage(ToastKey.diagnosticsCleared));
     Navigator.of(context, rootNavigator: true).pop();
   }
 

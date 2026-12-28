@@ -10,6 +10,7 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/downloads/data/download_probe.dart';
 import 'package:anilord/features/downloads/data/download_providers.dart';
 import 'package:anilord/features/downloads/data/download_service.dart';
@@ -346,9 +347,8 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     }
     await widget.onStart(qualities, names);
     if (!mounted) return;
-    final AppLocalizations l10n = AppLocalizations.of(context);
     final NavigatorState navigator = Navigator.of(context);
-    AppToast.success(context, l10n.downloadStarted);
+    AppToast.success(context, const ToastMessage(ToastKey.downloadStarted));
     navigator.pop();
   }
 

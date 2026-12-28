@@ -9,6 +9,7 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/auth/presentation/auth_failure_text.dart';
@@ -49,7 +50,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       final prefs = ref.read(sharedPreferencesProvider);
       if (prefs.getBool('auth.sessionEnded') != true) return;
       unawaited(prefs.setBool('auth.sessionEnded', false));
-      showAuthMessage(context, AppLocalizations.of(context).authSessionEnded);
+      showAuthMessage(context, const ToastMessage(ToastKey.sessionEnded));
     });
   }
 
@@ -86,7 +87,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     try {
       await ref.read(authControllerProvider.notifier).signInWithGoogle();
       if (mounted) {
-        AppToast.success(context, AppLocalizations.of(context).googleSignedIn);
+        AppToast.success(context, const ToastMessage(ToastKey.signedIn));
       }
     } on AuthFailure catch (failure) {
       _show(failure);
@@ -112,7 +113,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     if (!mounted) return;
     // A cancelled Google flow is not an error: a short, neutral toast only.
     if (failure is AuthGoogleCancelledFailure) {
-      AppToast.show(context, AppLocalizations.of(context).googleCancelledToast);
+      AppToast.info(context, const ToastMessage(ToastKey.signInCancelled));
       return;
     }
     if (failure is AuthAccountExistsWithDifferentCredentialFailure) {
@@ -120,10 +121,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       unawaited(_linkGoogle(email));
       return;
     }
-    final AppLocalizations l10n = AppLocalizations.of(context);
     showAuthMessage(
       context,
-      authFailureMessage(l10n, failure, numbers: appNumbersOf(context)),
+      authFailureToast(failure, numbers: appNumbersOf(context)),
     );
   }
 

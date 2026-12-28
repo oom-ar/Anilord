@@ -3,6 +3,7 @@ import 'package:anilord/core/sources/health/source_health.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,13 +40,14 @@ class _SourceHealthScreenState extends ConsumerState<SourceHealthScreen> {
 
   Future<void> _copy() async {
     final SourceHealthReport? report = _report;
-    final AppLocalizations l10n = AppLocalizations.of(context);
     if (report == null) {
-      AppToast.show(context, l10n.sourceHealthEmpty);
+      AppToast.info(context, const ToastMessage(ToastKey.sourceHealthEmpty));
       return;
     }
     await Clipboard.setData(ClipboardData(text: report.toText()));
-    if (mounted) AppToast.success(context, l10n.sourceHealthCopied);
+    if (mounted) {
+      AppToast.success(context, const ToastMessage(ToastKey.reportCopied));
+    }
   }
 
   @override

@@ -8,6 +8,7 @@ import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/notifications/data/notification_ids.dart';
 import 'package:anilord/features/notifications/data/notification_run_store.dart';
 import 'package:anilord/features/notifications/data/notification_service.dart';
@@ -184,7 +185,7 @@ class _NotificationsDiagnosticsScreenState
     } on Object {
       await Clipboard.setData(ClipboardData(text: text));
       if (!mounted) return;
-      AppToast.show(context, 'نُسخ التقرير إلى الحافظة.');
+      AppToast.info(context, const ToastMessage(ToastKey.reportCopied));
     }
   }
 

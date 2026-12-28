@@ -27,6 +27,7 @@ import 'package:anilord/core/widgets/card_actions.dart';
 import 'package:anilord/core/widgets/cards_skeleton.dart';
 import 'package:anilord/core/widgets/dock_inset.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/explore/data/recent_searches.dart';
 import 'package:anilord/features/explore/domain/explore_request.dart';
 import 'package:anilord/features/explore/domain/search_state.dart';
@@ -151,7 +152,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
     if (!mounted) return;
     setState(() => _shuffling = false);
     if (picked == null) {
-      AppToast.show(context, AppLocalizations.of(context).emptySearch);
+      AppToast.info(context, const ToastMessage(ToastKey.noResults));
       return;
     }
     await prefs.setStringList(StorageKeys.randomHistory, <String>[

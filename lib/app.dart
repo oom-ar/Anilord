@@ -22,6 +22,7 @@ import 'package:anilord/core/updates/app_update.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_offline_strip.dart';
 import 'package:anilord/core/widgets/app_scroll_behavior.dart';
+import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/system_ui_frame.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
@@ -43,7 +44,6 @@ import 'package:anilord/features/watch_stats/data/watch_stats_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:toastification/toastification.dart';
 
 class AnilordApp extends ConsumerStatefulWidget {
   const AnilordApp({super.key});
@@ -292,56 +292,51 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       updateLibraryAlertIndex(ref.read(sharedPreferencesProvider), entries);
     });
 
-    return ToastificationWrapper(
-      config: const ToastificationConfig(
-        alignment: AlignmentDirectional.bottomCenter,
-        animationDuration: AppDurations.toast,
-        maxToastLimit: 1,
-        applyMediaQueryViewInsets: true,
-      ),
-      child: MaterialApp.router(
-        debugShowCheckedModeBanner: false,
-        onGenerateTitle: (BuildContext context) =>
-            AppLocalizations.of(context).appName,
-        theme: AppTheme.light,
-        darkTheme: amoled ? AppTheme.black : AppTheme.dark,
-        themeMode: themeMode.themeMode,
-        themeAnimationDuration: AppDurations.standard,
-        themeAnimationCurve: AppCurves.standard,
-        locale: locale,
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-          AppLocalizations.delegate,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        routerConfig: router,
-        scrollBehavior: const AppScrollBehavior(),
-        builder: (BuildContext context, Widget? child) => AppFocusLifecycle(
-          child: SystemUiFrame(
-            child: Column(
-              children: <Widget>[
-                if (offline) const AppOfflineStrip(),
-                Expanded(
-                  child: MediaQuery.removePadding(
-                    context: context,
-                    removeTop: offline,
-                    child: MediaQuery(
-                      data: MediaQuery.of(context).copyWith(
-                        textScaler: TextScaler.linear(
-                          settings.textScale.factor,
+    return MaterialApp.router(
+      debugShowCheckedModeBanner: false,
+      onGenerateTitle: (BuildContext context) =>
+          AppLocalizations.of(context).appName,
+      theme: AppTheme.light,
+      darkTheme: amoled ? AppTheme.black : AppTheme.dark,
+      themeMode: themeMode.themeMode,
+      themeAnimationDuration: AppDurations.standard,
+      themeAnimationCurve: AppCurves.standard,
+      locale: locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      routerConfig: router,
+      scrollBehavior: const AppScrollBehavior(),
+      builder: (BuildContext context, Widget? child) => AppFocusLifecycle(
+        child: SystemUiFrame(
+          child: Column(
+            children: <Widget>[
+              if (offline) const AppOfflineStrip(),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: offline,
+                  child: MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      textScaler: TextScaler.linear(settings.textScale.factor),
+                    ),
+                    child: Stack(
+                      children: <Widget>[
+                        OrientationGuard(
+                          router: router,
+                          child: AppUpdateGate(
+                            child: child ?? const SizedBox.shrink(),
+                          ),
                         ),
-                      ),
-                      child: OrientationGuard(
-                        router: router,
-                        child: AppUpdateGate(
-                          child: child ?? const SizedBox.shrink(),
-                        ),
-                      ),
+                        AppToastHost(ignoreTopInset: offline),
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

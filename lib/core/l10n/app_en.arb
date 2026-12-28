@@ -1208,5 +1208,111 @@
   "profileUnknownTitle": "Checking your account…",
   "profileUnknownBody": "Could not read your profile now. We will retry automatically.",
   "deletionResumeTitle": "Finish deleting your account",
-  "deletionResumeBody": "Your account deletion started but did not finish. Sign in again to complete it."
+  "deletionResumeBody": "Your account deletion started but did not finish. Sign in again to complete it.",
+  "toastLibraryAddedTo": "Added to {section}",
+  "@toastLibraryAddedTo": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "toastLibraryRemoved": "Removed from library",
+  "toastLibraryMoved": "Moved to {section}",
+  "@toastLibraryMoved": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "toastLibrarySaveFailed": "Couldn't save to library",
+  "toastContinueRemoved": "Removed from continue watching",
+  "toastTitleCopied": "Name copied",
+  "toastReportCopied": "Report copied",
+  "toastActionFailed": "Couldn't complete",
+  "toastReportSent": "Report sent",
+  "toastReportFailed": "Couldn't send report",
+  "toastReportLimit": "Daily limit reached",
+  "toastReportSignIn": "Sign in first",
+  "toastDownloadStarted": "Download started",
+  "toastDownloadDeleted": "Download deleted",
+  "toastDownloadStartFailed": "Couldn't start download",
+  "toastDownloadsPaused": "Downloads paused",
+  "toastSettingsReset": "Settings reset",
+  "toastCacheCleared": "Freed {size}",
+  "@toastCacheCleared": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "toastUpdateCheckFailed": "Couldn't check updates",
+  "toastNotificationsBlocked": "Notifications are blocked",
+  "toastAdultLocked": "Not available under 18",
+  "toastDiagnosticsCleared": "Log cleared",
+  "toastDiagnosticsEmpty": "No log yet",
+  "toastDiagnosticsExportFailed": "Couldn't export log",
+  "toastSourceHealthEmpty": "Run the check first",
+  "toastNotificationRemoved": "Notification removed",
+  "toastProfileUpdated": "Profile updated",
+  "toastNameUpdated": "Name updated",
+  "toastUsernameUpdated": "Username updated",
+  "toastPasswordUpdated": "Password updated",
+  "toastProviderLinked": "Account linked",
+  "toastProviderUnlinked": "Account unlinked",
+  "toastPhotoRemoved": "Photo removed",
+  "toastPhotoTooLarge": "Image too large",
+  "toastAvatarPickFailed": "Couldn't pick image",
+  "toastAccountDeleted": "Account deleted",
+  "toastBirthDateLocked": "Birth date is locked",
+  "toastCountryLocked": "Country is locked",
+  "toastSyncModeUpdated": "Sync mode updated",
+  "toastSyncFailed": "Sync failed",
+  "toastSignedIn": "Signed in",
+  "toastSignInCancelled": "Sign-in cancelled",
+  "toastSessionEnded": "Session expired",
+  "toastEmailVerificationSent": "Verification link sent",
+  "toastEmailVerified": "Email verified",
+  "toastAuthWrongCredentials": "Wrong email or password",
+  "toastAuthEmailInUse": "Email already registered",
+  "toastAuthUsernameTaken": "Username taken",
+  "toastAuthWeakPassword": "Password too weak",
+  "toastAuthUserNotFound": "Account not found",
+  "toastAuthAgeRestricted": "Age not eligible",
+  "toastAuthSignInFailed": "Sign-in failed",
+  "toastAuthEmailNotVerified": "Verify your email first",
+  "toastAuthMethodUnavailable": "Method unavailable",
+  "toastAuthAccountDisabled": "Account disabled",
+  "toastAuthSignInAgain": "Sign in again",
+  "toastAuthEmailFirst": "Sign in with email first",
+  "toastAuthCooldown": "Available from {date}",
+  "@toastAuthCooldown": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "toastAuthPlayServices": "Update Google Play services",
+  "toastFieldInvalidEmail": "Invalid email",
+  "toastFieldPasswordMismatch": "Passwords don't match",
+  "toastFieldDisplayName": "Enter a display name",
+  "toastFieldUsername": "Invalid username",
+  "toastFieldBirthDate": "Choose a birth date",
+  "toastFieldCountry": "Choose a country",
+  "toastScreenshotSaved": "Screenshot saved",
+  "toastScreenshotFailed": "Couldn't save screenshot",
+  "toastNoResults": "No results",
+  "toastErrorOffline": "No connection",
+  "toastErrorTimeout": "Timed out",
+  "toastErrorSourceDown": "Content unavailable",
+  "toastErrorPermission": "Permission denied",
+  "toastErrorQuota": "Daily limit reached",
+  "toastErrorNotFound": "Not found",
+  "toastErrorBusy": "Service busy",
+  "toastErrorUnknown": "Something went wrong",
+  "toastUpToDate": "Up to date",
+  "toastChangelogEmpty": "No notes yet"
 }

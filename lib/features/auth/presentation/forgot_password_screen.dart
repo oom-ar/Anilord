@@ -53,10 +53,9 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       setState(() => _sent = true);
     } on AuthFailure catch (failure) {
       if (!mounted) return;
-      final AppLocalizations l10n = AppLocalizations.of(context);
       showAuthMessage(
         context,
-        authFailureMessage(l10n, failure, numbers: appNumbersOf(context)),
+        authFailureToast(failure, numbers: appNumbersOf(context)),
       );
     } finally {
       if (mounted) setState(() => _busy = false);

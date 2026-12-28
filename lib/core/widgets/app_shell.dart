@@ -8,6 +8,7 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_button.dart';
+import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/dock_inset.dart';
 import 'package:anilord/core/widgets/floating_nav_bar.dart';
 import 'package:anilord/core/widgets/permission_sheet.dart';
@@ -39,6 +40,14 @@ class _AppShellState extends ConsumerState<AppShell>
   List<ScrollController> get _scrollControllers =>
       ref.read(tabScrollControllersProvider);
 
+  static const Set<String> _tabPaths = <String>{
+    '/latest',
+    '/explore',
+    '/library',
+    '/settings',
+  };
+  GoRouter? _router;
+
   late final AnimationController _dockController;
   bool _dockHidden = false;
   bool _selecting = false;
@@ -54,6 +63,7 @@ class _AppShellState extends ConsumerState<AppShell>
       duration: AppDurations.normal,
       value: 1,
     );
+    _dockController.addListener(_publishDock);
     ref.listenManual<int>(selectionModeProvider, (int? previous, int next) {
       final bool selecting = next > 0;
       if (selecting == _selecting) return;
@@ -81,10 +91,34 @@ class _AppShellState extends ConsumerState<AppShell>
       _keyboardOpen = keyboard;
       _syncDock();
     }
+    // The toast host follows the dock's animation and knows when a pushed
+    // page hides the shell.
+    final GoRouter? router = GoRouter.maybeOf(context);
+    if (router != _router) {
+      _router?.routerDelegate.removeListener(_publishLocation);
+      _router = router;
+      _router?.routerDelegate.addListener(_publishLocation);
+      _publishLocation();
+    }
+  }
+
+  void _publishDock() {
+    AppToastDock.visibility.value = _dockController.value;
+  }
+
+  void _publishLocation() {
+    final GoRouter? router = _router;
+    if (router == null) return;
+    final Uri uri = router.routerDelegate.currentConfiguration.uri;
+    AppToastDock.tabActive.value = _tabPaths.contains(uri.path);
   }
 
   @override
   void dispose() {
+    _router?.routerDelegate.removeListener(_publishLocation);
+    _dockController.removeListener(_publishDock);
+    AppToastDock.visibility.value = 0;
+    AppToastDock.tabActive.value = false;
     _dockController.dispose();
     super.dispose();
   }
@@ -175,6 +209,7 @@ class _AppShellState extends ConsumerState<AppShell>
     // of the tab that stays mounted cannot keep the text input attached.
     AppFocusPolicy.dismissKeyboard();
     AppPopups.closeAll();
+    AppToast.onTabChanged();
     if (index == shell.currentIndex) {
       // A second tap on the active tab pops its inner stack first, then
       // scrolls it back to the top.

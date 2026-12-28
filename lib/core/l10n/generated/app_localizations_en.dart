@@ -2648,4 +2648,246 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get deletionResumeBody =>
       'Your account deletion started but did not finish. Sign in again to complete it.';
+
+  @override
+  String toastLibraryAddedTo(String section) {
+    return 'Added to $section';
+  }
+
+  @override
+  String get toastLibraryRemoved => 'Removed from library';
+
+  @override
+  String toastLibraryMoved(String section) {
+    return 'Moved to $section';
+  }
+
+  @override
+  String get toastLibrarySaveFailed => 'Couldn\'t save to library';
+
+  @override
+  String get toastContinueRemoved => 'Removed from continue watching';
+
+  @override
+  String get toastTitleCopied => 'Name copied';
+
+  @override
+  String get toastReportCopied => 'Report copied';
+
+  @override
+  String get toastActionFailed => 'Couldn\'t complete';
+
+  @override
+  String get toastReportSent => 'Report sent';
+
+  @override
+  String get toastReportFailed => 'Couldn\'t send report';
+
+  @override
+  String get toastReportLimit => 'Daily limit reached';
+
+  @override
+  String get toastReportSignIn => 'Sign in first';
+
+  @override
+  String get toastDownloadStarted => 'Download started';
+
+  @override
+  String get toastDownloadDeleted => 'Download deleted';
+
+  @override
+  String get toastDownloadStartFailed => 'Couldn\'t start download';
+
+  @override
+  String get toastDownloadsPaused => 'Downloads paused';
+
+  @override
+  String get toastSettingsReset => 'Settings reset';
+
+  @override
+  String toastCacheCleared(String size) {
+    return 'Freed $size';
+  }
+
+  @override
+  String get toastUpdateCheckFailed => 'Couldn\'t check updates';
+
+  @override
+  String get toastNotificationsBlocked => 'Notifications are blocked';
+
+  @override
+  String get toastAdultLocked => 'Not available under 18';
+
+  @override
+  String get toastDiagnosticsCleared => 'Log cleared';
+
+  @override
+  String get toastDiagnosticsEmpty => 'No log yet';
+
+  @override
+  String get toastDiagnosticsExportFailed => 'Couldn\'t export log';
+
+  @override
+  String get toastSourceHealthEmpty => 'Run the check first';
+
+  @override
+  String get toastNotificationRemoved => 'Notification removed';
+
+  @override
+  String get toastProfileUpdated => 'Profile updated';
+
+  @override
+  String get toastNameUpdated => 'Name updated';
+
+  @override
+  String get toastUsernameUpdated => 'Username updated';
+
+  @override
+  String get toastPasswordUpdated => 'Password updated';
+
+  @override
+  String get toastProviderLinked => 'Account linked';
+
+  @override
+  String get toastProviderUnlinked => 'Account unlinked';
+
+  @override
+  String get toastPhotoRemoved => 'Photo removed';
+
+  @override
+  String get toastPhotoTooLarge => 'Image too large';
+
+  @override
+  String get toastAvatarPickFailed => 'Couldn\'t pick image';
+
+  @override
+  String get toastAccountDeleted => 'Account deleted';
+
+  @override
+  String get toastBirthDateLocked => 'Birth date is locked';
+
+  @override
+  String get toastCountryLocked => 'Country is locked';
+
+  @override
+  String get toastSyncModeUpdated => 'Sync mode updated';
+
+  @override
+  String get toastSyncFailed => 'Sync failed';
+
+  @override
+  String get toastSignedIn => 'Signed in';
+
+  @override
+  String get toastSignInCancelled => 'Sign-in cancelled';
+
+  @override
+  String get toastSessionEnded => 'Session expired';
+
+  @override
+  String get toastEmailVerificationSent => 'Verification link sent';
+
+  @override
+  String get toastEmailVerified => 'Email verified';
+
+  @override
+  String get toastAuthWrongCredentials => 'Wrong email or password';
+
+  @override
+  String get toastAuthEmailInUse => 'Email already registered';
+
+  @override
+  String get toastAuthUsernameTaken => 'Username taken';
+
+  @override
+  String get toastAuthWeakPassword => 'Password too weak';
+
+  @override
+  String get toastAuthUserNotFound => 'Account not found';
+
+  @override
+  String get toastAuthAgeRestricted => 'Age not eligible';
+
+  @override
+  String get toastAuthSignInFailed => 'Sign-in failed';
+
+  @override
+  String get toastAuthEmailNotVerified => 'Verify your email first';
+
+  @override
+  String get toastAuthMethodUnavailable => 'Method unavailable';
+
+  @override
+  String get toastAuthAccountDisabled => 'Account disabled';
+
+  @override
+  String get toastAuthSignInAgain => 'Sign in again';
+
+  @override
+  String get toastAuthEmailFirst => 'Sign in with email first';
+
+  @override
+  String toastAuthCooldown(String date) {
+    return 'Available from $date';
+  }
+
+  @override
+  String get toastAuthPlayServices => 'Update Google Play services';
+
+  @override
+  String get toastFieldInvalidEmail => 'Invalid email';
+
+  @override
+  String get toastFieldPasswordMismatch => 'Passwords don\'t match';
+
+  @override
+  String get toastFieldDisplayName => 'Enter a display name';
+
+  @override
+  String get toastFieldUsername => 'Invalid username';
+
+  @override
+  String get toastFieldBirthDate => 'Choose a birth date';
+
+  @override
+  String get toastFieldCountry => 'Choose a country';
+
+  @override
+  String get toastScreenshotSaved => 'Screenshot saved';
+
+  @override
+  String get toastScreenshotFailed => 'Couldn\'t save screenshot';
+
+  @override
+  String get toastNoResults => 'No results';
+
+  @override
+  String get toastErrorOffline => 'No connection';
+
+  @override
+  String get toastErrorTimeout => 'Timed out';
+
+  @override
+  String get toastErrorSourceDown => 'Content unavailable';
+
+  @override
+  String get toastErrorPermission => 'Permission denied';
+
+  @override
+  String get toastErrorQuota => 'Daily limit reached';
+
+  @override
+  String get toastErrorNotFound => 'Not found';
+
+  @override
+  String get toastErrorBusy => 'Service busy';
+
+  @override
+  String get toastErrorUnknown => 'Something went wrong';
+
+  @override
+  String get toastUpToDate => 'Up to date';
+
+  @override
+  String get toastChangelogEmpty => 'No notes yet';
 }

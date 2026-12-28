@@ -86,7 +86,7 @@ abstract final class AppBreakpoints {
   /// The widest a centred dialog, sheet or toast may grow.
   static const double dialogMaxWidth = 400;
   static const double sheetMaxWidth = 420;
-  static const double toastMaxWidth = 520;
+  static const double toastMaxWidth = AppMotion.toastMaxWidth;
 }
 
 /// Sizing rules for every popup: sheets, dialogs and centred surfaces.
@@ -149,6 +149,18 @@ abstract final class AppMotion {
   /// Opacity of that shadow (light) and of the hairline around dark sheets.
   static const double sheetShadowAlpha = 0.26;
   static const double sheetBorderAlpha = 0.34;
+
+  /// The tallest a floating sheet may grow, as a share of the screen.
+  static const double toastMaxWidth = 400;
+  static const double toastMaxWidthFraction = 0.9;
+  static const double toastGap = 12;
+  static const double toastSwipeDistance = 24;
+  static const double toastSwipeVelocity = 400;
+  static const Duration toastEnter = Duration(milliseconds: 200);
+  static const Duration toastExit = Duration(milliseconds: 150);
+  static const Duration toastDedupeWindow = Duration(seconds: 5);
+  static const Duration toastRateWindow = Duration(seconds: 10);
+  static const int toastRateMax = 3;
 
   /// The tallest a floating sheet may grow, as a share of the screen.
   static const double sheetMaxHeightFactor = 0.85;

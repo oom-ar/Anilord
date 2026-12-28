@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/notifications/data/notification_settings_controller.dart';
 import 'package:anilord/features/notifications/data/notification_settings_shortcut.dart';
 import 'package:anilord/features/notifications/domain/notification_preferences.dart';
@@ -19,11 +20,10 @@ class NotificationsSection extends ConsumerWidget {
   ) async {
     final bool applied = await action();
     if (applied || !context.mounted) return;
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    AppToast.show(
+    AppToast.warning(
       context,
-      l10n.notificationsDenied,
-      actionLabel: l10n.openSettingsAction,
+      const ToastMessage(ToastKey.notificationsBlocked),
+      actionLabel: ToastAction.openSettings,
       onAction: () => unawaited(openNotificationSettings()),
     );
   }

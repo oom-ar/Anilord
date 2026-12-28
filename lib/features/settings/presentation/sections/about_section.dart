@@ -10,6 +10,7 @@ import 'package:anilord/core/updates/app_update.dart';
 import 'package:anilord/core/updates/app_update_sheet.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/downloads/domain/download_preferences.dart';
 import 'package:anilord/features/notifications/data/notification_settings_controller.dart';
 import 'package:anilord/features/player/domain/player_preferences.dart';
@@ -35,20 +36,15 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
 
   String get _version => ref.read(appInfoProvider).asData?.value.version ?? '';
 
-  void _message(String text) {
-    AppToast.show(context, text);
-  }
-
   Future<void> _checkUpdates() async {
     if (_checking) return;
-    final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() => _checking = true);
     final AppRelease? release = await AppUpdateService.instance.latestRelease();
     if (!mounted) return;
     setState(() => _checking = false);
 
     if (release == null) {
-      _message(l10n.updateCheckFailed);
+      AppToast.warning(context, const ToastMessage(ToastKey.updateCheckFailed));
       return;
     }
     if (AppUpdateService.isNewer(release.version, _version)) {
@@ -62,7 +58,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
         release: release,
       );
     } else {
-      _message(l10n.upToDate);
+      AppToast.info(context, const ToastMessage(ToastKey.upToDate));
     }
   }
 
@@ -72,7 +68,9 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
         .releaseForVersion(_version);
     if (!mounted) return;
     if (release == null || release.notes.trim().isEmpty) {
-      _message(l10n.changelogEmpty);
+      if (mounted) {
+        AppToast.info(context, const ToastMessage(ToastKey.changelogEmpty));
+      }
       return;
     }
     await _showRelease(l10n, release);
@@ -128,7 +126,9 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
     final current = ref.read(notificationSettingsProvider);
     if (!current.newEpisodes) await notifier.setNewEpisodes(true);
     if (!current.libraryAlerts) await notifier.setLibraryAlerts(true);
-    if (mounted) AppToast.success(context, l10n.settingsResetDone);
+    if (mounted) {
+      AppToast.success(context, const ToastMessage(ToastKey.settingsReset));
+    }
   }
 
   @override

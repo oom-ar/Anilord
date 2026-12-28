@@ -21,6 +21,7 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/downloads/data/download_providers.dart';
 import 'package:anilord/features/downloads/data/download_service.dart';
 import 'package:anilord/features/downloads/data/media_library.dart';
@@ -1763,7 +1764,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       final Episode? episode = _currentEpisode;
       final AnimeSummary? anime = _summary;
       if (episode == null || anime == null) {
-        AppToast.warning(context, l10n.downloadStartFailed);
+        AppToast.error(
+          context,
+          const ToastMessage(ToastKey.downloadStartFailed),
+          placement: AppToastPlacement.top,
+        );
         return;
       }
       await showDownloadOptionsSheet(
@@ -1822,8 +1827,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       case 'cancel':
         await service.cancel(item.id);
       case 'ready':
-        if (mounted) AppToast.success(context, l10n.downloadOfflineReady);
-    }
+        break;    }
   }
 
   // ------------------------------------------------------------ per anime
@@ -2305,12 +2309,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   // ---------------------------------------------------------------- screenshot
 
   Future<void> _takeScreenshot() async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
     if (_playerInstance == null || _errorKind != null) return;
     try {
       final Uint8List? bytes = await _player.screenshot(format: 'image/jpeg');
       if (bytes == null || bytes.isEmpty) {
-        if (mounted) AppToast.error(context, l10n.screenshotFailed);
+        if (mounted) {
+          AppToast.error(
+            context,
+            const ToastMessage(ToastKey.screenshotFailed),
+            placement: AppToastPlacement.top,
+          );
+        }
         return;
       }
       final String title = sanitizeLibraryName(_summary?.title ?? 'Anilord');
@@ -2325,18 +2334,28 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       );
       if (!mounted) return;
       if (path == null) {
-        AppToast.error(context, l10n.screenshotFailed);
+        AppToast.error(
+          context,
+          const ToastMessage(ToastKey.screenshotFailed),
+          placement: AppToastPlacement.top,
+        );
         return;
       }
-      AppToast.show(
+      AppToast.success(
         context,
-        l10n.screenshotSaved,
-        kind: AppToastKind.success,
-        actionLabel: l10n.shareAction,
+        const ToastMessage(ToastKey.screenshotSaved),
+        placement: AppToastPlacement.top,
+        actionLabel: ToastAction.share,
         onAction: () => unawaited(_shareScreenshot(path)),
       );
     } on Object {
-      if (mounted) AppToast.error(context, l10n.screenshotFailed);
+      if (mounted) {
+        AppToast.error(
+          context,
+          const ToastMessage(ToastKey.screenshotFailed),
+          placement: AppToastPlacement.top,
+        );
+      }
     }
   }
 

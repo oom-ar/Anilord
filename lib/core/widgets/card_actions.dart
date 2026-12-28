@@ -12,6 +12,7 @@ import 'package:anilord/core/utils/copy_title.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/card_actions_sheet.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/downloads/domain/download_item.dart';
 import 'package:anilord/features/downloads/presentation/widgets/download_options_sheet.dart';
 import 'package:anilord/features/downloads/presentation/widgets/download_selection_sheet.dart';
@@ -317,11 +318,19 @@ Future<void> _library(
   try {
     await repository.add(anime, section);
     if (context.mounted) {
-      AppToast.success(context, l10n.libraryAddedTo(section.label(l10n)));
+      AppToast.success(
+        context,
+        ToastMessage(ToastKey.libraryAddedTo, arg: section.label(l10n)),
+      );
     }
   } on Object {
     if (context.mounted) {
-      AppToast.error(context, l10n.librarySaveFailed);
+      AppToast.error(
+        context,
+        const ToastMessage(ToastKey.librarySaveFailed),
+        actionLabel: ToastAction.retry,
+        onAction: () => unawaited(_library(context, ref, anime, null)),
+      );
     }
   }
 }
@@ -331,19 +340,19 @@ Future<void> _removeFromLibrary(
   WidgetRef ref,
   LibraryEntry entry,
 ) async {
-  final AppLocalizations l10n = AppLocalizations.of(context);
   final LibraryRepository repository = ref.read(libraryRepositoryProvider);
   try {
     await repository.remove(entry.animeRef);
     if (!context.mounted) return;
-    AppToast.show(
+    AppToast.undo(
       context,
-      l10n.libraryRemoved,
-      actionLabel: l10n.undo,
-      onAction: () => unawaited(repository.add(entry.snapshot, entry.section)),
+      const ToastMessage(ToastKey.libraryRemoved),
+      onUndo: () => unawaited(repository.add(entry.snapshot, entry.section)),
     );
   } on Object {
-    if (context.mounted) AppToast.error(context, l10n.actionFailed);
+    if (context.mounted) {
+      AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
+    }
   }
 }
 
@@ -395,7 +404,6 @@ Future<void> _download(
   AnimeSummary anime, {
   EpisodeRef? only,
 }) async {
-  final AppLocalizations l10n = AppLocalizations.of(context);
   try {
     final List<Episode> episodes = await ref.read(
       animeEpisodesProvider(anime.ref).future,
@@ -410,7 +418,7 @@ Future<void> _download(
         }
       }
       if (match == null) {
-        AppToast.error(context, l10n.actionFailed);
+        AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
         return;
       }
       await showDownloadOptionsSheet(
@@ -421,12 +429,12 @@ Future<void> _download(
       return;
     }
     if (episodes.isEmpty) {
-      AppToast.error(context, l10n.actionFailed);
+      AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
       return;
     }
     await showDownloadSelectionSheet(context, anime, episodes);
   } on Object {
-    if (context.mounted) AppToast.error(context, l10n.actionFailed);
+    if (context.mounted) AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
   }
 }
 

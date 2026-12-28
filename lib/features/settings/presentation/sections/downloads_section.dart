@@ -7,6 +7,7 @@ import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/downloads/data/download_providers.dart';
 import 'package:anilord/features/downloads/data/download_service.dart';
 import 'package:anilord/features/downloads/domain/download_preferences.dart';
@@ -95,7 +96,13 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
     setState(() => _cacheBytes = CacheManager.imageBytes);
     unawaited(_refreshCacheSize());
 
-    AppToast.show(context, l10n.cacheCleared(formatBytes(context, freed)));
+    AppToast.success(
+      context,
+      ToastMessage(
+        ToastKey.cacheCleared,
+        arg: formatBytes(context, freed),
+      ),
+    );
   }
 
   @override

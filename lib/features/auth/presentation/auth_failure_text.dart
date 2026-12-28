@@ -1,6 +1,7 @@
 import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -63,9 +64,78 @@ String _formatDate(AppNumbers numbers, DateTime date) {
   }
 }
 
-/// Shows a small floating message above the form, using the active theme.
-/// An empty message means the failure is silent (a cancelled flow).
-void showAuthMessage(BuildContext context, String message) {
-  if (message.isEmpty) return;
+const String l10nLanguageCode = 'ar';
+
+/// Maps a typed auth failure to one short toast message. Long explanations
+/// stay on the form itself; technical detail goes to the diagnostics log.
+ToastMessage authFailureToast(
+  AuthFailure failure, {
+  AppNumbers? numbers,
+}) =>
+    switch (failure) {
+      AuthInvalidCredentialsFailure() ||
+      AuthWrongPasswordFailure() => const ToastMessage(
+        ToastKey.authWrongCredentials,
+      ),
+      AuthEmailInUseFailure() => const ToastMessage(ToastKey.authEmailInUse),
+      AuthUsernameTakenFailure() => const ToastMessage(
+        ToastKey.authUsernameTaken,
+      ),
+      AuthWeakPasswordFailure() => const ToastMessage(
+        ToastKey.authWeakPassword,
+      ),
+      AuthNetworkFailure() ||
+      AuthGoogleNetworkFailure() => const ToastMessage(ToastKey.errorOffline),
+      AuthUserNotFoundFailure() => const ToastMessage(ToastKey.authUserNotFound),
+      AuthUnknownFailure() => const ToastMessage(ToastKey.errorUnknown),
+      AuthTransientFailure() ||
+      AuthTooManyRequestsFailure() => const ToastMessage(ToastKey.errorBusy),
+      AuthGoogleSignInFailure() ||
+      AuthGoogleConfigurationFailure() ||
+      AuthGoogleMissingTokenFailure() => const ToastMessage(
+        ToastKey.authSignInFailed,
+      ),
+      AuthGoogleCancelledFailure() => const ToastMessage(
+        ToastKey.signInCancelled,
+      ),
+      AuthUsernameCooldownFailure(nextAllowed: final DateTime next) ||
+      AuthDisplayNameCooldownFailure(nextAllowed: final DateTime next) =>
+        ToastMessage(
+          ToastKey.authCooldown,
+          arg: _formatDate(
+            numbers ?? const AppNumbers(languageCode: l10nLanguageCode),
+
+            next,
+          ),
+        ),
+      AuthAgeRestrictedFailure() => const ToastMessage(
+        ToastKey.authAgeRestricted,
+      ),
+      AuthAccountExistsWithDifferentCredentialFailure() => const ToastMessage(
+        ToastKey.authEmailFirst,
+      ),
+      AuthEmailNotVerifiedFailure() => const ToastMessage(
+        ToastKey.authEmailNotVerified,
+      ),
+      AuthPlayServicesFailure() => const ToastMessage(
+        ToastKey.authPlayServices,
+      ),
+      AuthOperationNotAllowedFailure() => const ToastMessage(
+        ToastKey.authMethodUnavailable,
+      ),
+      AuthUserDisabledFailure() => const ToastMessage(
+        ToastKey.authAccountDisabled,
+      ),
+      AuthRequiresRecentLoginFailure() => const ToastMessage(
+        ToastKey.authSignInAgain,
+      ),
+      AuthPermissionDeniedFailure() => const ToastMessage(
+        ToastKey.errorPermission,
+      ),
+      AuthExpiredLinkFailure() => const ToastMessage(ToastKey.errorUnknown),
+    };
+
+/// Shows a small floating error above the form, using the active theme.
+void showAuthMessage(BuildContext context, ToastMessage message) {
   AppToast.error(context, message);
 }

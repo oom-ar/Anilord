@@ -1,0 +1,198 @@
+import 'package:anilord/core/l10n/generated/app_localizations.dart';
+import 'package:flutter/foundation.dart';
+
+/// Every message a toast may show. Call sites never pass a raw string: they
+/// pass one of these keys, resolved here in the active language.
+enum ToastKey {
+  libraryAddedTo,
+  libraryRemoved,
+  libraryMoved,
+  librarySaveFailed,
+  continueRemoved,
+  titleCopied,
+  reportCopied,
+  actionFailed,
+  reportSent,
+  reportFailed,
+  reportLimit,
+  reportSignIn,
+  downloadStarted,
+  downloadDeleted,
+  downloadStartFailed,
+  downloadsPaused,
+  settingsReset,
+  upToDate,
+  changelogEmpty,
+  cacheCleared,
+  updateCheckFailed,
+  notificationsBlocked,
+  adultLocked,
+  diagnosticsCleared,
+  diagnosticsEmpty,
+  diagnosticsExportFailed,
+  sourceHealthEmpty,
+  notificationRemoved,
+  profileUpdated,
+  nameUpdated,
+  usernameUpdated,
+  passwordUpdated,
+  providerLinked,
+  providerUnlinked,
+  photoRemoved,
+  photoTooLarge,
+  avatarPickFailed,
+  accountDeleted,
+  birthDateLocked,
+  countryLocked,
+  syncModeUpdated,
+  syncFailed,
+  signedIn,
+  signInCancelled,
+  sessionEnded,
+  emailVerificationSent,
+  emailVerified,
+  authWrongCredentials,
+  authEmailInUse,
+  authUsernameTaken,
+  authWeakPassword,
+  authUserNotFound,
+  authAgeRestricted,
+  authSignInFailed,
+  authEmailNotVerified,
+  authMethodUnavailable,
+  authAccountDisabled,
+  authSignInAgain,
+  authEmailFirst,
+  authCooldown,
+  authPlayServices,
+  fieldInvalidEmail,
+  fieldPasswordMismatch,
+  fieldDisplayName,
+  fieldUsername,
+  fieldBirthDate,
+  fieldCountry,
+  screenshotSaved,
+  screenshotFailed,
+  noResults,
+  errorOffline,
+  errorTimeout,
+  errorSourceDown,
+  errorPermission,
+  errorQuota,
+  errorNotFound,
+  errorBusy,
+  errorUnknown,
+}
+
+/// A catalog key with its optional single placeholder value.
+@immutable
+class ToastMessage {
+  const ToastMessage(this.key, {this.arg});
+
+  final ToastKey key;
+  final String? arg;
+
+  /// Shorthand constructor: `const ToastMessage(ToastKey.titleCopied)`.
+
+  @override
+  bool operator ==(Object other) =>
+      other is ToastMessage && other.key == key && other.arg == arg;
+
+  @override
+  int get hashCode => Object.hash(key, arg);
+}
+
+/// The action button of a toast: one label per concept, never a raw string.
+enum ToastAction { undo, retry, share, openSettings }
+
+String toastMessageText(AppLocalizations l10n, ToastMessage message) {
+  final String a = message.arg ?? '';
+  return switch (message.key) {
+    ToastKey.libraryAddedTo => l10n.toastLibraryAddedTo(a),
+    ToastKey.libraryRemoved => l10n.toastLibraryRemoved,
+    ToastKey.libraryMoved => l10n.toastLibraryMoved(a),
+    ToastKey.librarySaveFailed => l10n.toastLibrarySaveFailed,
+    ToastKey.continueRemoved => l10n.toastContinueRemoved,
+    ToastKey.titleCopied => l10n.toastTitleCopied,
+    ToastKey.reportCopied => l10n.toastReportCopied,
+    ToastKey.actionFailed => l10n.toastActionFailed,
+    ToastKey.reportSent => l10n.toastReportSent,
+    ToastKey.reportFailed => l10n.toastReportFailed,
+    ToastKey.reportLimit => l10n.toastReportLimit,
+    ToastKey.reportSignIn => l10n.toastReportSignIn,
+    ToastKey.downloadStarted => l10n.toastDownloadStarted,
+    ToastKey.downloadDeleted => l10n.toastDownloadDeleted,
+    ToastKey.downloadStartFailed => l10n.toastDownloadStartFailed,
+    ToastKey.downloadsPaused => l10n.toastDownloadsPaused,
+    ToastKey.settingsReset => l10n.toastSettingsReset,
+    ToastKey.upToDate => l10n.toastUpToDate,
+    ToastKey.changelogEmpty => l10n.toastChangelogEmpty,
+    ToastKey.cacheCleared => l10n.toastCacheCleared(a),
+    ToastKey.updateCheckFailed => l10n.toastUpdateCheckFailed,
+    ToastKey.notificationsBlocked => l10n.toastNotificationsBlocked,
+    ToastKey.adultLocked => l10n.toastAdultLocked,
+    ToastKey.diagnosticsCleared => l10n.toastDiagnosticsCleared,
+    ToastKey.diagnosticsEmpty => l10n.toastDiagnosticsEmpty,
+    ToastKey.diagnosticsExportFailed => l10n.toastDiagnosticsExportFailed,
+    ToastKey.sourceHealthEmpty => l10n.toastSourceHealthEmpty,
+    ToastKey.notificationRemoved => l10n.toastNotificationRemoved,
+    ToastKey.profileUpdated => l10n.toastProfileUpdated,
+    ToastKey.nameUpdated => l10n.toastNameUpdated,
+    ToastKey.usernameUpdated => l10n.toastUsernameUpdated,
+    ToastKey.passwordUpdated => l10n.toastPasswordUpdated,
+    ToastKey.providerLinked => l10n.toastProviderLinked,
+    ToastKey.providerUnlinked => l10n.toastProviderUnlinked,
+    ToastKey.photoRemoved => l10n.toastPhotoRemoved,
+    ToastKey.photoTooLarge => l10n.toastPhotoTooLarge,
+    ToastKey.avatarPickFailed => l10n.toastAvatarPickFailed,
+    ToastKey.accountDeleted => l10n.toastAccountDeleted,
+    ToastKey.birthDateLocked => l10n.toastBirthDateLocked,
+    ToastKey.countryLocked => l10n.toastCountryLocked,
+    ToastKey.syncModeUpdated => l10n.toastSyncModeUpdated,
+    ToastKey.syncFailed => l10n.toastSyncFailed,
+    ToastKey.signedIn => l10n.toastSignedIn,
+    ToastKey.signInCancelled => l10n.toastSignInCancelled,
+    ToastKey.sessionEnded => l10n.toastSessionEnded,
+    ToastKey.emailVerificationSent => l10n.toastEmailVerificationSent,
+    ToastKey.emailVerified => l10n.toastEmailVerified,
+    ToastKey.authWrongCredentials => l10n.toastAuthWrongCredentials,
+    ToastKey.authEmailInUse => l10n.toastAuthEmailInUse,
+    ToastKey.authUsernameTaken => l10n.toastAuthUsernameTaken,
+    ToastKey.authWeakPassword => l10n.toastAuthWeakPassword,
+    ToastKey.authUserNotFound => l10n.toastAuthUserNotFound,
+    ToastKey.authAgeRestricted => l10n.toastAuthAgeRestricted,
+    ToastKey.authSignInFailed => l10n.toastAuthSignInFailed,
+    ToastKey.authEmailNotVerified => l10n.toastAuthEmailNotVerified,
+    ToastKey.authMethodUnavailable => l10n.toastAuthMethodUnavailable,
+    ToastKey.authAccountDisabled => l10n.toastAuthAccountDisabled,
+    ToastKey.authSignInAgain => l10n.toastAuthSignInAgain,
+    ToastKey.authEmailFirst => l10n.toastAuthEmailFirst,
+    ToastKey.authCooldown => l10n.toastAuthCooldown(a),
+    ToastKey.authPlayServices => l10n.toastAuthPlayServices,
+    ToastKey.fieldInvalidEmail => l10n.toastFieldInvalidEmail,
+    ToastKey.fieldPasswordMismatch => l10n.toastFieldPasswordMismatch,
+    ToastKey.fieldDisplayName => l10n.toastFieldDisplayName,
+    ToastKey.fieldUsername => l10n.toastFieldUsername,
+    ToastKey.fieldBirthDate => l10n.toastFieldBirthDate,
+    ToastKey.fieldCountry => l10n.toastFieldCountry,
+    ToastKey.screenshotSaved => l10n.toastScreenshotSaved,
+    ToastKey.screenshotFailed => l10n.toastScreenshotFailed,
+    ToastKey.noResults => l10n.toastNoResults,
+    ToastKey.errorOffline => l10n.toastErrorOffline,
+    ToastKey.errorTimeout => l10n.toastErrorTimeout,
+    ToastKey.errorSourceDown => l10n.toastErrorSourceDown,
+    ToastKey.errorPermission => l10n.toastErrorPermission,
+    ToastKey.errorQuota => l10n.toastErrorQuota,
+    ToastKey.errorNotFound => l10n.toastErrorNotFound,
+    ToastKey.errorBusy => l10n.toastErrorBusy,
+    ToastKey.errorUnknown => l10n.toastErrorUnknown,
+  };
+}
+
+String toastActionText(AppLocalizations l10n, ToastAction action) =>
+    switch (action) {
+      ToastAction.undo => l10n.undo,
+      ToastAction.retry => l10n.retry,
+      ToastAction.share => l10n.shareAction,
+      ToastAction.openSettings => l10n.openSettingsAction,
+    };

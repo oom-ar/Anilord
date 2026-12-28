@@ -18,6 +18,7 @@ import 'package:anilord/core/widgets/cards_skeleton.dart';
 import 'package:anilord/core/widgets/dock_inset.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/core/widgets/selection_mode.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/downloads/presentation/widgets/downloads_entry_button.dart';
 import 'package:anilord/features/library/data/library_providers.dart';
 import 'package:anilord/features/library/domain/library_entry.dart';
@@ -161,21 +162,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       }
       if (!mounted) return;
       _clearSelection();
-      AppToast.success(context, l10n.libraryMoved(target.label(l10n)));
+      AppToast.success(
+        context,
+        ToastMessage(ToastKey.libraryMoved, arg: target.label(l10n)),
+      );
     } on Object {
-      if (mounted) AppToast.error(context, l10n.librarySaveFailed);
+      if (mounted) {
+        AppToast.error(context, const ToastMessage(ToastKey.librarySaveFailed));
+      }
     }
   }
 
   Future<void> _removeSelected() async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
     final LibraryRepository repository = ref.read(libraryRepositoryProvider);
     final Map<String, LibraryEntry> byKey = _entriesByKey();
     final List<LibraryEntry> removed = <LibraryEntry>[
       for (final String key in _selected)
         if (byKey[key] != null) byKey[key]!,
     ];
-    final double bottom = AppToast.bottomMarginFor(context);
     try {
       for (final LibraryEntry entry in removed) {
         await repository.remove(entry.animeRef);
@@ -183,9 +187,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       if (!mounted) return;
       _clearSelection();
       AppToast.afterDismiss(
-        l10n.libraryRemoved,
-        bottom: bottom,
-        actionLabel: l10n.undo,
+        const ToastMessage(ToastKey.libraryRemoved),
+        kind: AppToastKind.info,
+        actionLabel: ToastAction.undo,
         onAction: () {
           for (final LibraryEntry entry in removed) {
             unawaited(repository.add(entry.snapshot, entry.section));
@@ -193,7 +197,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         },
       );
     } on Object {
-      if (mounted) AppToast.error(context, l10n.actionFailed);
+      if (mounted) {
+        AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
+      }
     }
   }
 

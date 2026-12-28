@@ -7,6 +7,7 @@ import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/library/data/library_providers.dart';
 import 'package:anilord/features/library/domain/library_entry.dart';
 import 'package:anilord/features/library/domain/library_repository.dart';
@@ -100,12 +101,12 @@ class _LibrarySheet extends ConsumerWidget {
     final NavigatorState navigator = Navigator.of(context);
     final AppLocalizations l10n = AppLocalizations.of(context);
     final LibraryRepository repository = ref.read(libraryRepositoryProvider);
-    final double bottom = AppToast.bottomMarginFor(context);
     final AnimeSummary saved = anime;
-    final String savedMessage = l10n.libraryAddedTo(section.label(l10n));
-    final String failed = l10n.librarySaveFailed;
     unawaited(HapticFeedback.selectionClick());
-    AppToast.success(context, savedMessage);
+    AppToast.success(
+      context,
+      ToastMessage(ToastKey.libraryAddedTo, arg: section.label(l10n)),
+    );
     navigator.pop();
     try {
       await repository.add(saved, section);
@@ -115,7 +116,11 @@ class _LibrarySheet extends ConsumerWidget {
       } on Object {
         // The shelf already reflects the failed write.
       }
-      AppToast.afterDismiss(failed, bottom: bottom);
+      AppToast.afterDismiss(
+        const ToastMessage(ToastKey.librarySaveFailed),
+        actionLabel: ToastAction.retry,
+        onAction: () => unawaited(repository.add(saved, section)),
+      );
     }
   }
 
@@ -125,18 +130,14 @@ class _LibrarySheet extends ConsumerWidget {
     LibraryEntry entry,
   ) async {
     final NavigatorState navigator = Navigator.of(context);
-    final AppLocalizations l10n = AppLocalizations.of(context);
     final LibraryRepository repository = ref.read(libraryRepositoryProvider);
-    final String removed = l10n.libraryRemoved;
-    final String undo = l10n.undo;
     unawaited(HapticFeedback.selectionClick());
     // The row leaves the shelf at once, and the toast can restore it whole.
     unawaited(repository.remove(entry.animeRef));
-    AppToast.show(
+    AppToast.undo(
       context,
-      removed,
-      actionLabel: undo,
-      onAction: () => unawaited(repository.add(entry.snapshot, entry.section)),
+      const ToastMessage(ToastKey.libraryRemoved),
+      onUndo: () => unawaited(repository.add(entry.snapshot, entry.section)),
     );
     navigator.pop();
   }

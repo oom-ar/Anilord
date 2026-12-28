@@ -4,6 +4,7 @@ import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/preferences.dart';
+import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/features/latest/presentation/widgets/continue_watching_row.dart';
 import 'package:anilord/features/library/data/continue_watching.dart';
 import 'package:anilord/features/library/data/library_providers.dart';
@@ -12,7 +13,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:toastification/toastification.dart';
 
 const AnimeRef _anime = AnimeRef(sourceId: 's', key: 'anime');
 
@@ -143,8 +143,7 @@ void main() {
             ),
             visibleSourceIdsProvider.overrideWithValue(<String>{'s'}),
           ],
-          child: ToastificationWrapper(
-            child: MaterialApp(
+          child: MaterialApp(
               locale: const Locale('en'),
               supportedLocales: AppLocalizations.supportedLocales,
               localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
@@ -153,6 +152,12 @@ void main() {
               ],
               // The row lives in a nested navigator, like the tab shell: the
               // sheet must close on the root one, not pop the page it covers.
+              builder: (BuildContext context, Widget? child) => Stack(
+                children: <Widget>[
+                  child ?? const SizedBox.shrink(),
+                  const AppToastHost(),
+                ],
+              ),
               home: Navigator(
                 onGenerateRoute: (RouteSettings settings) =>
                     MaterialPageRoute<void>(
@@ -171,7 +176,6 @@ void main() {
                     ),
               ),
             ),
-          ),
         ),
       );
       await tester.pumpAndSettle();

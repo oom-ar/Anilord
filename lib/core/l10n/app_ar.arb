@@ -1299,5 +1299,111 @@
   "profileUnknownTitle": "جارٍ التحقق من حسابك…",
   "profileUnknownBody": "تعذّر قراءة ملفك الآن. سنعيد المحاولة تلقائيًا.",
   "deletionResumeTitle": "إكمال حذف الحساب",
-  "deletionResumeBody": "بدأ حذف حسابك ولم يكتمل. أعد تسجيل الدخول لإكماله."
+  "deletionResumeBody": "بدأ حذف حسابك ولم يكتمل. أعد تسجيل الدخول لإكماله.",
+  "toastLibraryAddedTo": "أُضيف إلى {section}",
+  "@toastLibraryAddedTo": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "toastLibraryRemoved": "أُزيل من المكتبة",
+  "toastLibraryMoved": "نُقل إلى {section}",
+  "@toastLibraryMoved": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "toastLibrarySaveFailed": "تعذّر الحفظ في المكتبة",
+  "toastContinueRemoved": "أُزيل من متابعة المشاهدة",
+  "toastTitleCopied": "نُسخ الاسم",
+  "toastReportCopied": "نُسخ التقرير",
+  "toastActionFailed": "تعذّر الإتمام",
+  "toastReportSent": "أُرسل البلاغ",
+  "toastReportFailed": "تعذّر إرسال البلاغ",
+  "toastReportLimit": "تجاوزت الحد اليومي",
+  "toastReportSignIn": "سجّل الدخول أولاً",
+  "toastDownloadStarted": "بدأ التنزيل",
+  "toastDownloadDeleted": "حُذف التنزيل",
+  "toastDownloadStartFailed": "تعذّر بدء التنزيل",
+  "toastDownloadsPaused": "أُوقفت التنزيلات مؤقتاً",
+  "toastSettingsReset": "أُعيد ضبط الإعدادات",
+  "toastCacheCleared": "حُرّر {size}",
+  "@toastCacheCleared": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "toastUpdateCheckFailed": "تعذّر التحقق من التحديث",
+  "toastNotificationsBlocked": "الإشعارات محظورة",
+  "toastAdultLocked": "غير متاح لأقل من 18 سنة",
+  "toastDiagnosticsCleared": "مُسح السجل",
+  "toastDiagnosticsEmpty": "لا يوجد سجل بعد",
+  "toastDiagnosticsExportFailed": "تعذّر تصدير السجل",
+  "toastSourceHealthEmpty": "شغّل الفحص أولاً",
+  "toastNotificationRemoved": "حُذف الإشعار",
+  "toastProfileUpdated": "حُدّث الملف الشخصي",
+  "toastNameUpdated": "حُدّث الاسم الظاهر",
+  "toastUsernameUpdated": "حُدّث اسم المستخدم",
+  "toastPasswordUpdated": "حُدّثت كلمة المرور",
+  "toastProviderLinked": "رُبط الحساب",
+  "toastProviderUnlinked": "أُزيل الربط",
+  "toastPhotoRemoved": "أُزيلت الصورة",
+  "toastPhotoTooLarge": "الصورة كبيرة جداً",
+  "toastAvatarPickFailed": "تعذّر اختيار الصورة",
+  "toastAccountDeleted": "حُذف الحساب",
+  "toastBirthDateLocked": "تاريخ الميلاد محفوظ",
+  "toastCountryLocked": "الدولة محفوظة",
+  "toastSyncModeUpdated": "حُدّث وضع المزامنة",
+  "toastSyncFailed": "تعذّرت المزامنة",
+  "toastSignedIn": "سُجّل الدخول",
+  "toastSignInCancelled": "أُلغي تسجيل الدخول",
+  "toastSessionEnded": "انتهت الجلسة",
+  "toastEmailVerificationSent": "أُرسل رابط التحقق",
+  "toastEmailVerified": "تم التحقق من البريد",
+  "toastAuthWrongCredentials": "بيانات الدخول غير صحيحة",
+  "toastAuthEmailInUse": "البريد مسجّل مسبقاً",
+  "toastAuthUsernameTaken": "اسم المستخدم محجوز",
+  "toastAuthWeakPassword": "كلمة المرور ضعيفة",
+  "toastAuthUserNotFound": "الحساب غير موجود",
+  "toastAuthAgeRestricted": "العمر أقل من المسموح",
+  "toastAuthSignInFailed": "تعذّر تسجيل الدخول",
+  "toastAuthEmailNotVerified": "تحقّق من بريدك أولاً",
+  "toastAuthMethodUnavailable": "الطريقة غير متاحة",
+  "toastAuthAccountDisabled": "الحساب موقوف",
+  "toastAuthSignInAgain": "سجّل الدخول مجدداً",
+  "toastAuthEmailFirst": "سجّل بالبريد أولاً",
+  "toastAuthCooldown": "متاح بدءاً من {date}",
+  "@toastAuthCooldown": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "toastAuthPlayServices": "حدّث خدمات جوجل بلاي",
+  "toastFieldInvalidEmail": "بريد غير صالح",
+  "toastFieldPasswordMismatch": "كلمتا المرور مختلفتان",
+  "toastFieldDisplayName": "أدخل الاسم الظاهر",
+  "toastFieldUsername": "اسم المستخدم غير صالح",
+  "toastFieldBirthDate": "اختر تاريخ الميلاد",
+  "toastFieldCountry": "اختر الدولة",
+  "toastScreenshotSaved": "حُفظت الصورة",
+  "toastScreenshotFailed": "تعذّر حفظ الصورة",
+  "toastNoResults": "لا توجد نتائج",
+  "toastErrorOffline": "لا يوجد اتصال",
+  "toastErrorTimeout": "انتهت المهلة",
+  "toastErrorSourceDown": "المحتوى غير متاح",
+  "toastErrorPermission": "لا توجد صلاحية",
+  "toastErrorQuota": "تجاوزت الحد اليومي",
+  "toastErrorNotFound": "غير موجود",
+  "toastErrorBusy": "الخدمة مشغولة",
+  "toastErrorUnknown": "تعذّر الإتمام",
+  "toastUpToDate": "أنت على أحدث إصدار",
+  "toastChangelogEmpty": "لا توجد ملاحظات"
 }

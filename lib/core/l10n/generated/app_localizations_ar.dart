@@ -2662,4 +2662,246 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get deletionResumeBody =>
       'بدأ حذف حسابك ولم يكتمل. أعد تسجيل الدخول لإكماله.';
+
+  @override
+  String toastLibraryAddedTo(String section) {
+    return 'أُضيف إلى $section';
+  }
+
+  @override
+  String get toastLibraryRemoved => 'أُزيل من المكتبة';
+
+  @override
+  String toastLibraryMoved(String section) {
+    return 'نُقل إلى $section';
+  }
+
+  @override
+  String get toastLibrarySaveFailed => 'تعذّر الحفظ في المكتبة';
+
+  @override
+  String get toastContinueRemoved => 'أُزيل من متابعة المشاهدة';
+
+  @override
+  String get toastTitleCopied => 'نُسخ الاسم';
+
+  @override
+  String get toastReportCopied => 'نُسخ التقرير';
+
+  @override
+  String get toastActionFailed => 'تعذّر الإتمام';
+
+  @override
+  String get toastReportSent => 'أُرسل البلاغ';
+
+  @override
+  String get toastReportFailed => 'تعذّر إرسال البلاغ';
+
+  @override
+  String get toastReportLimit => 'تجاوزت الحد اليومي';
+
+  @override
+  String get toastReportSignIn => 'سجّل الدخول أولاً';
+
+  @override
+  String get toastDownloadStarted => 'بدأ التنزيل';
+
+  @override
+  String get toastDownloadDeleted => 'حُذف التنزيل';
+
+  @override
+  String get toastDownloadStartFailed => 'تعذّر بدء التنزيل';
+
+  @override
+  String get toastDownloadsPaused => 'أُوقفت التنزيلات مؤقتاً';
+
+  @override
+  String get toastSettingsReset => 'أُعيد ضبط الإعدادات';
+
+  @override
+  String toastCacheCleared(String size) {
+    return 'حُرّر $size';
+  }
+
+  @override
+  String get toastUpdateCheckFailed => 'تعذّر التحقق من التحديث';
+
+  @override
+  String get toastNotificationsBlocked => 'الإشعارات محظورة';
+
+  @override
+  String get toastAdultLocked => 'غير متاح لأقل من 18 سنة';
+
+  @override
+  String get toastDiagnosticsCleared => 'مُسح السجل';
+
+  @override
+  String get toastDiagnosticsEmpty => 'لا يوجد سجل بعد';
+
+  @override
+  String get toastDiagnosticsExportFailed => 'تعذّر تصدير السجل';
+
+  @override
+  String get toastSourceHealthEmpty => 'شغّل الفحص أولاً';
+
+  @override
+  String get toastNotificationRemoved => 'حُذف الإشعار';
+
+  @override
+  String get toastProfileUpdated => 'حُدّث الملف الشخصي';
+
+  @override
+  String get toastNameUpdated => 'حُدّث الاسم الظاهر';
+
+  @override
+  String get toastUsernameUpdated => 'حُدّث اسم المستخدم';
+
+  @override
+  String get toastPasswordUpdated => 'حُدّثت كلمة المرور';
+
+  @override
+  String get toastProviderLinked => 'رُبط الحساب';
+
+  @override
+  String get toastProviderUnlinked => 'أُزيل الربط';
+
+  @override
+  String get toastPhotoRemoved => 'أُزيلت الصورة';
+
+  @override
+  String get toastPhotoTooLarge => 'الصورة كبيرة جداً';
+
+  @override
+  String get toastAvatarPickFailed => 'تعذّر اختيار الصورة';
+
+  @override
+  String get toastAccountDeleted => 'حُذف الحساب';
+
+  @override
+  String get toastBirthDateLocked => 'تاريخ الميلاد محفوظ';
+
+  @override
+  String get toastCountryLocked => 'الدولة محفوظة';
+
+  @override
+  String get toastSyncModeUpdated => 'حُدّث وضع المزامنة';
+
+  @override
+  String get toastSyncFailed => 'تعذّرت المزامنة';
+
+  @override
+  String get toastSignedIn => 'سُجّل الدخول';
+
+  @override
+  String get toastSignInCancelled => 'أُلغي تسجيل الدخول';
+
+  @override
+  String get toastSessionEnded => 'انتهت الجلسة';
+
+  @override
+  String get toastEmailVerificationSent => 'أُرسل رابط التحقق';
+
+  @override
+  String get toastEmailVerified => 'تم التحقق من البريد';
+
+  @override
+  String get toastAuthWrongCredentials => 'بيانات الدخول غير صحيحة';
+
+  @override
+  String get toastAuthEmailInUse => 'البريد مسجّل مسبقاً';
+
+  @override
+  String get toastAuthUsernameTaken => 'اسم المستخدم محجوز';
+
+  @override
+  String get toastAuthWeakPassword => 'كلمة المرور ضعيفة';
+
+  @override
+  String get toastAuthUserNotFound => 'الحساب غير موجود';
+
+  @override
+  String get toastAuthAgeRestricted => 'العمر أقل من المسموح';
+
+  @override
+  String get toastAuthSignInFailed => 'تعذّر تسجيل الدخول';
+
+  @override
+  String get toastAuthEmailNotVerified => 'تحقّق من بريدك أولاً';
+
+  @override
+  String get toastAuthMethodUnavailable => 'الطريقة غير متاحة';
+
+  @override
+  String get toastAuthAccountDisabled => 'الحساب موقوف';
+
+  @override
+  String get toastAuthSignInAgain => 'سجّل الدخول مجدداً';
+
+  @override
+  String get toastAuthEmailFirst => 'سجّل بالبريد أولاً';
+
+  @override
+  String toastAuthCooldown(String date) {
+    return 'متاح بدءاً من $date';
+  }
+
+  @override
+  String get toastAuthPlayServices => 'حدّث خدمات جوجل بلاي';
+
+  @override
+  String get toastFieldInvalidEmail => 'بريد غير صالح';
+
+  @override
+  String get toastFieldPasswordMismatch => 'كلمتا المرور مختلفتان';
+
+  @override
+  String get toastFieldDisplayName => 'أدخل الاسم الظاهر';
+
+  @override
+  String get toastFieldUsername => 'اسم المستخدم غير صالح';
+
+  @override
+  String get toastFieldBirthDate => 'اختر تاريخ الميلاد';
+
+  @override
+  String get toastFieldCountry => 'اختر الدولة';
+
+  @override
+  String get toastScreenshotSaved => 'حُفظت الصورة';
+
+  @override
+  String get toastScreenshotFailed => 'تعذّر حفظ الصورة';
+
+  @override
+  String get toastNoResults => 'لا توجد نتائج';
+
+  @override
+  String get toastErrorOffline => 'لا يوجد اتصال';
+
+  @override
+  String get toastErrorTimeout => 'انتهت المهلة';
+
+  @override
+  String get toastErrorSourceDown => 'المحتوى غير متاح';
+
+  @override
+  String get toastErrorPermission => 'لا توجد صلاحية';
+
+  @override
+  String get toastErrorQuota => 'تجاوزت الحد اليومي';
+
+  @override
+  String get toastErrorNotFound => 'غير موجود';
+
+  @override
+  String get toastErrorBusy => 'الخدمة مشغولة';
+
+  @override
+  String get toastErrorUnknown => 'تعذّر الإتمام';
+
+  @override
+  String get toastUpToDate => 'أنت على أحدث إصدار';
+
+  @override
+  String get toastChangelogEmpty => 'لا توجد ملاحظات';
 }

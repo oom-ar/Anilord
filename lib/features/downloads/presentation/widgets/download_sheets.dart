@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/sources/models/episode.dart';
@@ -8,6 +7,7 @@ import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/downloads/data/download_providers.dart';
 import 'package:anilord/features/downloads/data/download_service.dart';
 import 'package:anilord/features/downloads/domain/download_item.dart';
@@ -74,16 +74,6 @@ Widget _option(
 
 Future<DownloadService> _serviceOf(WidgetRef ref) =>
     ref.read(downloadServiceProvider.future);
-
-void showDownloadProgressHint(BuildContext context, DownloadItem item) {
-  final AppLocalizations l10n = AppLocalizations.of(context);
-  final AppNumbers numbers = appNumbersOf(context);
-  AppToast.show(
-    context,
-    '${numbers.text(l10n.downloadEpisodeLine(item.episodeNumber, item.quality))}'
-    ' • ${numbers.percent(item.progress.clamp(0, 1))}',
-  );
-}
 
 /// Shown while an item downloads: pause or cancel it.
 Future<void> showActiveDownloadSheet(
@@ -313,18 +303,16 @@ Future<bool> _deleteWithUndo(
   WidgetRef ref,
   DownloadItem item,
 ) async {
-  final AppLocalizations l10n = AppLocalizations.of(context);
   final DownloadService service = await ref.read(
     downloadServiceProvider.future,
   );
   await service.delete(item.id);
   if (!context.mounted) return false;
 
-  AppToast.show(
+  AppToast.undo(
     context,
-    l10n.downloadDeleted,
-    actionLabel: l10n.downloadUndo,
-    onAction: () => unawaited(
+    const ToastMessage(ToastKey.downloadDeleted),
+    onUndo: () => unawaited(
       service.start(
         anime: item.anime,
         episode: Episode(

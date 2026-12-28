@@ -16,6 +16,7 @@ import 'package:anilord/core/widgets/card_actions.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/core/widgets/selection_mode.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/core/widgets/unavailable_badge.dart';
 import 'package:anilord/features/downloads/data/download_providers.dart';
 import 'package:anilord/features/downloads/data/download_service.dart';
@@ -59,12 +60,10 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     );
     await service.delete(item.id);
     if (!mounted) return;
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    AppToast.show(
+    AppToast.undo(
       context,
-      l10n.downloadDeleted,
-      actionLabel: l10n.downloadUndo,
-      onAction: () => service.start(
+      const ToastMessage(ToastKey.downloadDeleted),
+      onUndo: () => service.start(
         anime: item.anime,
         episode: Episode(
           ref: item.episodeRef,
@@ -118,7 +117,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     }
     if (!mounted) return;
     _clearSelection();
-    AppToast.show(context, l10n.downloadDeleted);
+    AppToast.success(context, const ToastMessage(ToastKey.downloadDeleted));
   }
 
   Widget _selectionHeader(
@@ -237,7 +236,10 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                                 );
                                 await service.pauseAll();
                                 if (!context.mounted) return;
-                                _message(l10n.downloadPausedAll);
+                                AppToast.success(
+                                  context,
+                                  const ToastMessage(ToastKey.downloadsPaused),
+                                );
                               },
                               tooltip: l10n.downloadsPauseAll,
                               icon: const Icon(AppIcons.pauseCircle),
@@ -302,7 +304,6 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     );
   }
 
-  void _message(String text) => AppToast.show(context, text);
 }
 
 class _StorageSummary extends ConsumerWidget {
