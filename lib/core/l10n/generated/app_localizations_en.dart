@@ -2888,4 +2888,50 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toastChangelogEmpty => 'No notes yet';
+
+  @override
+  String get downloadNoLinks => 'No playable link for this episode';
+
+  @override
+  String get downloadOffline => 'No internet connection';
+
+  @override
+  String get downloadPermissionNeeded =>
+      'Download could not start; check notification and battery permissions';
+
+  @override
+  String get downloadSourceUnavailable => 'Source is unavailable now';
+
+  @override
+  String get downloadExists => 'This episode is already downloading';
+
+  @override
+  String get downloadEpisodeNotFound => 'Episode not found in this title';
+
+  @override
+  String get downloadQualityUnavailable => 'Chosen quality is unavailable';
+
+  @override
+  String get downloadWifiOnly => 'Downloads use Wi-Fi only';
+
+  @override
+  String get downloadSourceDisabled => 'This source is disabled or removed';
+
+  @override
+  String get downloadAdultHidden =>
+      'This content is hidden by content settings';
+
+  @override
+  String get downloadUnknown => 'Download failed';
+
+  @override
+  String toastDownloadActionFailed(String message) {
+    return '$message';
+  }
+
+  @override
+  String get continueOnMobileAction => 'Continue on mobile data';
+
+  @override
+  String get toastDownloadPreparing => 'Preparing';
 }

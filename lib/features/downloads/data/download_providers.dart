@@ -5,9 +5,12 @@ import 'package:anilord/core/l10n/locale_controller.dart';
 import 'package:anilord/core/session/session_providers.dart';
 import 'package:anilord/core/settings/adult_content.dart';
 import 'package:anilord/core/sources/anime_repository.dart';
+import 'package:anilord/core/sources/config/source_config_provider.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
+import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/sources/providers.dart';
 import 'package:anilord/features/downloads/data/download_background.dart';
+import 'package:anilord/features/downloads/data/download_coordinator.dart';
 import 'package:anilord/features/downloads/data/download_probe.dart';
 import 'package:anilord/features/downloads/data/download_service.dart';
 import 'package:anilord/features/downloads/data/download_store.dart';
@@ -102,6 +105,24 @@ final downloadServiceProvider = FutureProvider<DownloadService>((ref) async {
   });
   ref.onDispose(service.dispose);
   return service;
+});
+
+/// The one coordinator every download action routes through. It resolves
+/// feed references lazily, matches episodes tolerantly and carries stable
+/// failure codes (D1–D11).
+final downloadCoordinatorProvider = Provider<DownloadCoordinator>((ref) {
+  final AnimeRepository repository = ref.watch(animeRepositoryProvider);
+  return DownloadCoordinator(
+    loadEpisodes: (AnimeRef anime) => repository.episodes(anime),
+    checkServers: (EpisodeRef episodeRef) =>
+        repository.resolvedServers(episodeRef),
+    service: () async => ref.read(downloadServiceProvider.future),
+    preferences: () => ref.read(downloadPreferencesProvider),
+    sourceEnabled: (String sourceId) =>
+        ref.read(sourceConfigProvider).isEnabled(sourceId),
+    adultHidden: (AnimeSummary anime) =>
+        ref.read(contentGateProvider).hidesSummary(anime),
+  );
 });
 
 /// Reads what an episode will cost before it is queued.

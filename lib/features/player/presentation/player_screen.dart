@@ -32,6 +32,7 @@ import 'package:anilord/features/library/data/library_providers.dart';
 import 'package:anilord/features/library/domain/watch_progress.dart';
 import 'package:anilord/features/player/data/screenshot_service.dart';
 import 'package:anilord/features/player/domain/playback_rules.dart';
+import 'package:anilord/features/player/domain/playback_ui_state.dart';
 import 'package:anilord/features/player/domain/player_anime_options.dart';
 import 'package:anilord/features/player/domain/player_buffer_profile.dart';
 import 'package:anilord/features/player/domain/player_chrome.dart';
@@ -122,15 +123,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
   Duration _buffer = Duration.zero;
-  bool _playing = false;
-  bool _buffering = false;
-  bool _ready = false;
-  bool _hasStartedPlayback = false;
+  final PlaybackUiStateMachine _ui = PlaybackUiStateMachine();
+  PlaybackUiState get _uiState => _ui.state;
+  bool get _playing => _uiState.enginePlaying;
+  bool get _buffering => _uiState.engineBuffering;
+  bool get _ready => _uiState.firstFrame;
+  bool get _hasStartedPlayback => _uiState.started;
+  PlaybackErrorKind? get _errorKind => _uiState.error;
   bool _qualityAsServer = false;
   int? _loadingServerIndex;
   final Map<int, VideoStream> _declaredEntries = <int, VideoStream>{};
-
-  PlaybackErrorKind? _errorKind;
+  bool _acceptEngineEvents = true;
+  Timer? _uiDebounce;
 
   bool _overlay = true;
   bool _locked = false;
@@ -145,8 +149,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   int _candidate = 0;
   int _serverIndex = 0;
   int _streamIndex = 0;
-  bool _loading = true;
-  bool _switching = false;
+  bool get _switching => _uiState.status == PlaybackUiStatus.switching;
   bool _offline = false;
   bool _completed = false;
   Stopwatch? _openStopwatch;
@@ -432,7 +435,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       unawaited(_readBattery());
     } on Object {
       _fatal = true;
-      _loading = false;
+      _ui.onError(PlaybackErrorKind.decode);
       _restoreSystemUi();
     }
     if (mounted) setState(() {});
@@ -542,6 +545,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _statsFlushTimer?.cancel();
     _clockTimer?.cancel();
     _watchdog?.cancel();
+    _uiDebounce?.cancel();
   }
 
   Future<void> _deleteAfterWatch() async {
@@ -564,16 +568,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   void _listen() {
     _subscriptions.addAll(<StreamSubscription<Object?>>[
-      _player.stream.position.listen(_onPosition),
-      _player.stream.duration.listen(_onDuration),
-      _player.stream.playing.listen(_onPlaying),
-      _player.stream.buffering.listen(_onBuffering),
+      _player.stream.position.listen((Duration value) {
+        if (_acceptEngineEvents) _onPosition(value);
+      }),
+      _player.stream.duration.listen((Duration value) {
+        if (_acceptEngineEvents) _onDuration(value);
+      }),
+      _player.stream.playing.listen((bool value) {
+        if (_acceptEngineEvents) _onPlaying(value);
+      }),
+      _player.stream.buffering.listen((bool value) {
+        if (_acceptEngineEvents) _onBuffering(value);
+      }),
       _player.stream.buffer.listen((Duration value) {
         if (mounted) _set(() => _buffer = value);
       }),
-      _player.stream.error.listen((String value) => _onError(value)),
+      _player.stream.error.listen((String value) {
+        if (_acceptEngineEvents) _onError(value);
+      }),
       _player.stream.completed.listen((bool value) {
-        if (value) _onCompleted();
+        if (value && _acceptEngineEvents) _onCompleted();
       }),
       _player.stream.tracks.listen((Tracks tracks) {
         if (!mounted) return;
@@ -683,6 +697,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _watchdog = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       final DateTime now = DateTime.now();
+      final PlaybackUiState before = _ui.state;
+      _ui.tick(now: now);
+      if (_ui.state != before) {
+        setState(() {});
+        _syncStatsClock();
+      }
+      if (_uiState.failed) return;
       if (_openAttempted &&
           !_ready &&
           _errorKind == null &&
@@ -725,14 +746,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Future<void> _loadServers({Duration? keep}) async {
     if (!mounted) return;
     _offline = false;
-    _errorKind = null;
     _loadingServerIndex = null;
     _declaredEntries.clear();
+    _acceptEngineEvents = false;
     _set(() {
-      _loading = true;
-      _switching = false;
-      _ready = false;
-      _hasStartedPlayback = false;
+      _ui.beginResolving();
       _openAttempted = false;
       _openAt = null;
     });
@@ -760,13 +778,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           _openAttempted = true;
           _openAt = DateTime.now();
           _openStopwatch = Stopwatch()..start();
+          _ui.markOfflineLocal();
+          _ui.beginOpening(offlineLocal: true);
+          _acceptEngineEvents = false;
           await _player.open(Media(path), play: true);
+          _acceptEngineEvents = true;
           await _player.setRate(_speed);
           _applyAudioFilters();
           _restoreSubtitleFromOptions(const <VideoSubtitle>[]);
+          if (mounted) setState(() {});
           return;
         } on Object catch (_) {
           _offline = false;
+          _ui.beginResolving();
         }
       }
     } on Object {
@@ -826,10 +850,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         _candidates = _buildCandidates(0, index);
       }
       _serversReady = true;
-      _set(() {
-        _loading = false;
-        _switching = false;
-      });
+      _set(() {});
       final bool opened = await _openCandidate(
         keep: keep,
         autoplay: true,
@@ -1110,7 +1131,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _serverIndex = candidate.server;
       _streamIndex = index;
       _completed = false;
-      _buffering = false;
+      _ui.beginOpening();
+      _acceptEngineEvents = false;
       _buffer = Duration.zero;
       if (fresh) {
         _position = Duration.zero;
@@ -1127,11 +1149,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       } else {
         await _player.open(media, play: false);
       }
+      _acceptEngineEvents = true;
       await _player.setRate(_speed);
       _applyAudioFilters();
       if (keep != null && keep > const Duration(seconds: 1)) {
         await _waitForDuration();
+        _ui.onSeekStarted();
         await _player.seek(keep);
+        _ui.onSeekFinished();
         if (shouldPlay) await _player.play();
       }
       _restoreSubtitleFromOptions(stream.subtitles);
@@ -1140,6 +1165,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _refreshSheet();
       return true;
     } on Object catch (_) {
+      _acceptEngineEvents = true;
       _loadingServerIndex = null;
       _refreshSheet();
       return false;
@@ -1193,12 +1219,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _statsCounting = false;
     _statsTick = null;
     _loadingServerIndex = null;
+    _uiDebounce?.cancel();
     _set(() {
-      _errorKind = kind;
-      _switching = false;
-      _loading = false;
-      _playing = false;
-      _buffering = false;
+      _ui.onError(kind);
       _openAttempted = false;
       _overlay = true;
     });
@@ -1268,31 +1291,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void _onPosition(Duration value) {
     if (!mounted) return;
     final Duration previous = _position;
+    final DateTime now = DateTime.now();
     _set(() {
       _position = value;
+      _ui.onPosition(value, generation: _ui.generation, now: now);
     });
     if ((value - _lastAdvancePosition).abs() >
         const Duration(milliseconds: 300)) {
       _lastAdvancePosition = value;
-      _lastAdvanceAt = DateTime.now();
+      _lastAdvanceAt = now;
     }
-    if (!_ready &&
-        (value > const Duration(milliseconds: 200) || _playing) &&
-        _errorKind == null) {
-      // A playing stream with a real position is the first frame.
-      if (value > Duration.zero) _markReady();
-    }
+    if (_ready) _markReady();
     if (_ready && previous < value) {
       _prefetchNextIfNeeded();
     }
   }
 
+  int _readyGeneration = -1;
+
+  /// Side effects of the first frame. Visibility itself is derived by
+  /// [_ui]; this runs at most once per generation.
   void _markReady() {
-    if (_ready) return;
-    _ready = true;
-    _loading = false;
-    _hasStartedPlayback = true;
-    _switching = false;
+    if (!_ready || _readyGeneration == _ui.generation) return;
+    _readyGeneration = _ui.generation;
     _openAttempted = false;
     final int elapsed = _openStopwatch?.elapsedMilliseconds ?? 0;
     _lastStartMs = elapsed;
@@ -1358,7 +1379,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       enabled: _prefs.resume,
     );
     if (target == null) return;
-    unawaited(_player.seek(target));
+    unawaited(_seekPlayer(target));
     _set(() {
       _resumePill = true;
       _resumeTarget = target;
@@ -1371,15 +1392,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   void _onPlaying(bool value) {
     if (!mounted) return;
-    _set(() => _playing = value);
+    _set(() {
+      _ui.onPlaying(value, generation: _ui.generation, now: DateTime.now());
+    });
     if (value) {
-      _stallTimer?.cancel();
-      _stallTimer = Timer(const Duration(milliseconds: 200), () {
-        if (mounted && _playing && !_buffering && _errorKind == null) {
-          _ready = _ready || _position > Duration.zero;
-          _hasStartedPlayback = true;
-        }
-      });
+      if (_ready) _markReady();
       _syncWakelock();
       _markLibrary();
       _startOverlayTimer();
@@ -1398,8 +1415,33 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   void _onBuffering(bool value) {
     if (!mounted) return;
-    _set(() => _buffering = value);
-    _syncStatsClock();
+    final PlaybackUiState before = _ui.state;
+    _set(() {
+      _ui.onBuffering(value, generation: _ui.generation, now: DateTime.now());
+    });
+    _uiDebounce?.cancel();
+    if (_ui.state.engineBuffering && _errorKind == null) {
+      _uiDebounce = Timer(_ui.bufferingDebounce, () {
+        if (!mounted) return;
+        final PlaybackUiState previous = _ui.state;
+        _ui.tick();
+        if (_ui.state != previous) setState(() {});
+      });
+    }
+    if (_ui.state != before) _syncStatsClock();
+  }
+
+  Future<void> _seekPlayer(Duration target) async {
+    if (_errorKind != null) return;
+    _ui.onSeekStarted();
+    try {
+      await _player.seek(target);
+    } on Object {
+      // A failed seek must not leave the seeking state behind.
+    } finally {
+      _ui.onSeekFinished();
+      if (mounted) setState(() {});
+    }
   }
 
   void _syncWakelock() {
@@ -1459,6 +1501,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void _onCompleted() {
     if (!mounted) return;
     _completed = true;
+    _set(() => _ui.onEnded());
     unawaited(_saveProgress(force: true));
     _syncStatsClock();
     if (_sleepAtEnd) {
@@ -1516,9 +1559,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _position = Duration.zero;
       _duration = Duration.zero;
       _buffer = Duration.zero;
-      _ready = false;
+      _ui.beginResolving();
       _showTitleCard = false;
-      _errorKind = null;
       _overlay = true;
       _completed = false;
     });
@@ -1605,9 +1647,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (state == AppLifecycleState.resumed) {
       _appActive = true;
       _inPip = false;
+      _set(() {
+        _ui.onResume();
+        _overlay = true;
+      });
       _enterPlayerChrome();
       _syncWakelock();
       _syncStatsClock();
+      _startOverlayTimer();
     }
   }
 
@@ -1626,15 +1673,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   // --------------------------------------------------------------- overlay
 
-  bool get _controlsVisible => shouldShowControls(
-    overlay: _overlay,
-    playing: _playing,
-    ready: _ready,
-    loading: _loading,
-    buffering: _buffering,
-    error: _errorKind != null,
-    locked: _locked,
-  );
+  bool get _controlsVisible =>
+      _uiState.controlsVisible(overlay: _overlay, locked: _locked);
 
   void _startOverlayTimer() {
     _hideTimer?.cancel();
@@ -1711,7 +1751,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     Duration target = _position + Duration(seconds: seconds);
     if (target < Duration.zero) target = Duration.zero;
     if (target > _duration) target = _duration;
-    unawaited(_player.seek(target));
+    unawaited(_seekPlayer(target));
     setState(() => _resumePill = false);
   }
 
@@ -1720,7 +1760,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final Duration clamped = target < Duration.zero
         ? Duration.zero
         : (target > _duration ? _duration : target);
-    unawaited(_player.seek(clamped));
+    unawaited(_seekPlayer(clamped));
     _set(() {
       _position = clamped;
       _resumePill = false;
@@ -1891,11 +1931,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _Candidate(_serverIndex, index.clamp(0, ordered.length - 1)),
     ];
     _candidate = 0;
-    _switching = true;
-    _errorKind = null;
+    _acceptEngineEvents = false;
     _set(() {
-      _errorKind = null;
-      _ready = false;
+      _ui.beginSwitching();
+      _overlay = true;
     });
     _refreshSheet();
     final bool opened = await _openCandidate(
@@ -1920,12 +1959,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         : _pickInitialStream(ordered).clamp(0, ordered.length - 1);
     _candidates = <_Candidate>[_Candidate(index, preferred)];
     _candidate = 0;
-    _switching = true;
-    _errorKind = null;
-    _overlay = true;
+    _acceptEngineEvents = false;
     _set(() {
-      _errorKind = null;
-      _ready = false;
+      _ui.beginSwitching();
+      _overlay = true;
     });
     _refreshSheet();
     final bool opened = await _openCandidate(
@@ -2540,7 +2577,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         ? _duration - _position
         : Duration.zero;
     final String? poster = _summary?.coverUrl;
-    final bool preparing = (_loading || !_ready) && _errorKind == null;
+    final bool preparing = _uiState.preparing;
 
     final Widget videoChild = Video(
       controller: video,
@@ -2595,7 +2632,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             ),
             _gestureLayer(),
             if (preparing) _preparingView(),
-            if (_showTitleCard && _ready && _errorKind == null)
+            if (_showTitleCard && _ready && !_uiState.failed)
               _titleCard(l10n, animeTitle, episodeTitle, number),
             if (_errorKind != null) _errorView(l10n, _errorKind!),
             if (_locked && _lockHint)
@@ -2991,13 +3028,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Future<void> _retry() async {
     if (!mounted) return;
     if (_servers.isEmpty || _serverIndex >= _servers.length) {
-      _errorKind = null;
       await _loadServers();
       return;
     }
     final Duration keep = _position;
-    _errorKind = null;
-    _switching = true;
+    _acceptEngineEvents = false;
+    _set(() => _ui.beginSwitching());
     if (_qualityAsServer) {
       final VideoStream? declared = _declaredEntries[_serverIndex];
       if (declared != null) {
@@ -3019,11 +3055,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
     _candidates = <_Candidate>[_Candidate(_serverIndex, _streamIndex)];
     _candidate = 0;
-    _set(() {
-      _errorKind = null;
-      _ready = false;
-      _loading = true;
-    });
     _refreshSheet();
     final bool opened = await _openCandidate(
       keep: keep > const Duration(seconds: 1) ? keep : null,
@@ -3072,8 +3103,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     required int? creditsStartSeconds,
   }) {
     final ThemeData theme = Theme.of(context);
-    final bool show = _overlay || !_playing || !_ready || _buffering;
-    final bool visible = show || _errorKind != null;
+    final bool show = _uiState.controlsVisible(
+      overlay: _overlay,
+      locked: _locked,
+    );
+    final bool visible = show || _uiState.failed;
     return IgnorePointer(
       ignoring: !visible,
       child: AnimatedOpacity(
@@ -3107,11 +3141,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                             onPressed: () => _seekBy(-prefs.seekSeconds),
                           ),
                           const SizedBox(width: AppSpacing.md),
-                          _playButton(
-                            l10n,
-                            loading:
-                                _loading || !_ready || _buffering || _switching,
-                          ),
+                          _playButton(l10n),
                           const SizedBox(width: AppSpacing.md),
                           _centerButton(
                             icon: AppIcons.arrowClockwise,
@@ -3258,11 +3288,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
   }
 
-  Widget _playButton(AppLocalizations l10n, {required bool loading}) {
+  Widget _playButton(AppLocalizations l10n) {
+    // One derived state decides spinner, failure and play/pause. Spinner and
+    // failure are mutually exclusive by construction.
+    final PlayerCenterState state = _uiState.centerFailure
+        ? PlayerCenterState.failure
+        : (_uiState.centerLoading
+              ? PlayerCenterState.loading
+              : (_uiState.centerPaused
+                    ? PlayerCenterState.play
+                    : PlayerCenterState.pause));
     return PlayerCenterControl(
-      state: loading
-          ? PlayerCenterState.loading
-          : (_playing ? PlayerCenterState.pause : PlayerCenterState.play),
+      state: state,
       onTap: _togglePlay,
       tooltip: _playing ? l10n.pause : l10n.play,
     );

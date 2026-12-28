@@ -2,19 +2,21 @@ import 'dart:async';
 
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/navigation/navigation_guard.dart';
+import 'package:anilord/core/router/app_navigator.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/sources/models/episode.dart';
 import 'package:anilord/core/sources/models/latest_episode.dart';
-import 'package:anilord/core/sources/providers.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/utils/copy_title.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/card_actions_sheet.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
+import 'package:anilord/features/downloads/data/download_coordinator.dart';
+import 'package:anilord/features/downloads/data/download_providers.dart';
 import 'package:anilord/features/downloads/domain/download_item.dart';
-import 'package:anilord/features/downloads/presentation/widgets/download_options_sheet.dart';
+import 'package:anilord/features/downloads/presentation/download_actions.dart';
 import 'package:anilord/features/downloads/presentation/widgets/download_selection_sheet.dart';
 import 'package:anilord/features/library/data/library_providers.dart';
 import 'package:anilord/features/library/domain/library_entry.dart';
@@ -29,7 +31,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
-
 /// The medium tap that opens every card sheet, shared so it feels identical on
 /// every surface.
 Future<void> cardLongPressHaptic() => HapticFeedback.mediumImpact();
@@ -69,8 +70,15 @@ Future<void> showLatestEpisodeActions(
       CardAction(
         icon: AppIcons.downloadSimple,
         label: l10n.downloadAction,
-        onSelected: () =>
-            _download(context, ref, item.anime, only: item.episodeRef),
+        onSelected: () => downloadEpisodeOptions(
+          context: context,
+          ref: ref,
+          anime: item.anime,
+          episodeRef: item.episodeRef,
+          episodeNumber: item.episodeNumber,
+          animeTitle: item.animeTitle,
+          isMovie: item.isMovie,
+        ),
       ),
       CardAction(
         icon: watched ? AppIcons.eyeSlash : AppIcons.eye,
@@ -397,44 +405,49 @@ Future<void> _markWatched(
 }
 
 /// Reads the episode list only when the download is actually asked for, so a
-/// long press never spends a request.
+/// long press never spends a request. Every failure carries a specific code.
 Future<void> _download(
   BuildContext context,
   WidgetRef ref,
-  AnimeSummary anime, {
-  EpisodeRef? only,
-}) async {
+  AnimeSummary anime,
+) async {
+  final ProviderContainer container = ProviderScope.containerOf(
+    context,
+    listen: false,
+  );
+  final AppLocalizations l10n = AppLocalizations.of(context);
+  BuildContext liveContext() {
+    if (context.mounted) return context;
+    return appNavigatorKey.currentContext ?? context;
+  }
+
   try {
-    final List<Episode> episodes = await ref.read(
-      animeEpisodesProvider(anime.ref).future,
+    final List<Episode> episodes = await container
+        .read(downloadCoordinatorProvider)
+        .resolveEpisodes(anime.ref, anime: anime);
+    final BuildContext live = liveContext();
+    if (!live.mounted) return;
+    await showDownloadSelectionSheet(live, anime, episodes);
+  } on DownloadActionException catch (error) {
+    final BuildContext live = liveContext();
+    if (!live.mounted) return;
+    AppToast.error(
+      live,
+      ToastMessage(
+        ToastKey.downloadActionFailed,
+        arg: error.failure.message(l10n),
+      ),
     );
-    if (!context.mounted) return;
-    if (only != null) {
-      Episode? match;
-      for (final Episode episode in episodes) {
-        if (episode.ref.opaque == only.opaque) {
-          match = episode;
-          break;
-        }
-      }
-      if (match == null) {
-        AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
-        return;
-      }
-      await showDownloadOptionsSheet(
-        context,
-        anime: anime,
-        episodes: <Episode>[match],
-      );
-      return;
-    }
-    if (episodes.isEmpty) {
-      AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
-      return;
-    }
-    await showDownloadSelectionSheet(context, anime, episodes);
   } on Object {
-    if (context.mounted) AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
+    final BuildContext live = liveContext();
+    if (!live.mounted) return;
+    AppToast.error(
+      live,
+      ToastMessage(
+        ToastKey.downloadActionFailed,
+        arg: DownloadActionFailure.unknown.message(l10n),
+      ),
+    );
   }
 }
 

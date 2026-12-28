@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/navigation/navigation_guard.dart';
@@ -11,6 +13,7 @@ import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:anilord/core/widgets/rating_star.dart';
+import 'package:anilord/features/downloads/presentation/download_actions.dart';
 import 'package:anilord/features/player/domain/player_launch.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -205,9 +208,94 @@ class _EpisodeActions extends ConsumerWidget {
                   ),
                 ),
               ),
+              const SizedBox(width: AppSpacing.sm),
+              _EpisodeDownloadButton(item: item),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The download action of the Latest popup. Tap starts the default download
+/// and shows a spinner on the button while the reference resolves; long press
+/// opens the options popup after closing this one. The work itself lives in
+/// the coordinator, so it finishes even when the popup closes.
+class _EpisodeDownloadButton extends ConsumerStatefulWidget {
+  const _EpisodeDownloadButton({required this.item});
+
+  final LatestEpisode item;
+
+  @override
+  ConsumerState<_EpisodeDownloadButton> createState() =>
+      _EpisodeDownloadButtonState();
+}
+
+class _EpisodeDownloadButtonState
+    extends ConsumerState<_EpisodeDownloadButton> {
+  bool _busy = false;
+
+  Future<void> _tap() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final DownloadEpisodeActions actions = buildEpisodeActions(
+      context: context,
+      ref: ref,
+      anime: widget.item.anime,
+      episodeRef: widget.item.episodeRef,
+      episodeNumber: widget.item.episodeNumber,
+      animeTitle: widget.item.animeTitle,
+      isMovie: widget.item.isMovie,
+    );
+    await actions.tap();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  void _longPress() {
+    if (_busy) return;
+    final DownloadEpisodeActions actions = buildEpisodeActions(
+      context: context,
+      ref: ref,
+      anime: widget.item.anime,
+      episodeRef: widget.item.episodeRef,
+      episodeNumber: widget.item.episodeNumber,
+      animeTitle: widget.item.animeTitle,
+      isMovie: widget.item.isMovie,
+    );
+    Navigator.of(context, rootNavigator: true).pop();
+    unawaited(actions.longPress());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Tooltip(
+      message: l10n.downloadAction,
+      child: GestureDetector(
+        onLongPress: _busy ? null : _longPress,
+        child: FilledButton.tonal(
+          onPressed: _busy ? null : _tap,
+          style: FilledButton.styleFrom(
+            backgroundColor: scheme.surfaceContainerHighest,
+            foregroundColor: scheme.onSurface,
+            minimumSize: const Size(52, 52),
+            padding: EdgeInsets.zero,
+            shape: const StadiumBorder(),
+          ),
+          child: _busy
+              ? SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.4,
+                    color: scheme.onSurface,
+                  ),
+                )
+              : const Icon(AppIcons.downloadSimple, size: 20),
+        ),
       ),
     );
   }

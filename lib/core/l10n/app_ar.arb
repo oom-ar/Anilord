@@ -1404,5 +1404,26 @@
   "toastErrorBusy": "الخدمة مشغولة",
   "toastErrorUnknown": "تعذّر الإتمام",
   "toastUpToDate": "أنت على أحدث إصدار",
-  "toastChangelogEmpty": "لا توجد ملاحظات"
+  "toastChangelogEmpty": "لا توجد ملاحظات",
+  "downloadNoLinks": "لا توجد روابط متاحة لهذه الحلقة",
+  "downloadOffline": "لا يوجد اتصال بالإنترنت",
+  "downloadPermissionNeeded": "تعذّر بدء التنزيل؛ تحقّق من أذونات الإشعارات والبطارية",
+  "downloadSourceUnavailable": "المصدر غير متاح الآن",
+  "downloadExists": "هذه الحلقة قيد التنزيل بالفعل",
+  "downloadEpisodeNotFound": "لم يُعثر على هذه الحلقة في العمل",
+  "downloadQualityUnavailable": "الجودة المختارة غير متاحة",
+  "downloadWifiOnly": "التنزيل عبر Wi-Fi فقط",
+  "downloadSourceDisabled": "هذا المصدر معطّل أو أُزيل",
+  "downloadAdultHidden": "هذا المحتوى مخفي بإعدادات المحتوى",
+  "downloadUnknown": "تعذّر التنزيل",
+  "toastDownloadActionFailed": "{message}",
+  "@toastDownloadActionFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "continueOnMobileAction": "متابعة عبر بيانات الجوال",
+  "toastDownloadPreparing": "جارٍ التحضير"
 }

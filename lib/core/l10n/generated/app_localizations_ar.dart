@@ -2902,4 +2902,49 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get toastChangelogEmpty => 'لا توجد ملاحظات';
+
+  @override
+  String get downloadNoLinks => 'لا توجد روابط متاحة لهذه الحلقة';
+
+  @override
+  String get downloadOffline => 'لا يوجد اتصال بالإنترنت';
+
+  @override
+  String get downloadPermissionNeeded =>
+      'تعذّر بدء التنزيل؛ تحقّق من أذونات الإشعارات والبطارية';
+
+  @override
+  String get downloadSourceUnavailable => 'المصدر غير متاح الآن';
+
+  @override
+  String get downloadExists => 'هذه الحلقة قيد التنزيل بالفعل';
+
+  @override
+  String get downloadEpisodeNotFound => 'لم يُعثر على هذه الحلقة في العمل';
+
+  @override
+  String get downloadQualityUnavailable => 'الجودة المختارة غير متاحة';
+
+  @override
+  String get downloadWifiOnly => 'التنزيل عبر Wi-Fi فقط';
+
+  @override
+  String get downloadSourceDisabled => 'هذا المصدر معطّل أو أُزيل';
+
+  @override
+  String get downloadAdultHidden => 'هذا المحتوى مخفي بإعدادات المحتوى';
+
+  @override
+  String get downloadUnknown => 'تعذّر التنزيل';
+
+  @override
+  String toastDownloadActionFailed(String message) {
+    return '$message';
+  }
+
+  @override
+  String get continueOnMobileAction => 'متابعة عبر بيانات الجوال';
+
+  @override
+  String get toastDownloadPreparing => 'جارٍ التحضير';
 }

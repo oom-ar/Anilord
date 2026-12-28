@@ -11,9 +11,9 @@ import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
+import 'package:anilord/features/downloads/data/download_coordinator.dart';
 import 'package:anilord/features/downloads/data/download_probe.dart';
 import 'package:anilord/features/downloads/data/download_providers.dart';
-import 'package:anilord/features/downloads/data/download_service.dart';
 import 'package:anilord/features/downloads/domain/download_format.dart';
 import 'package:anilord/features/downloads/domain/download_preferences.dart';
 import 'package:flutter/services.dart';
@@ -86,48 +86,94 @@ Future<void> showDownloadOptionsSheet(
       loadEstimate: (Episode episode) =>
           container.read(downloadProbeProvider).estimate(episode),
       loadFreeBytes: () => container.read(downloadsFreeSpaceProvider.future),
-      onStart:
-          (
-            Map<String, DownloadQuality> qualityByRef,
-            Map<String, String> namesByRef,
-          ) async {
-            final DownloadService service = await container.read(
-              downloadServiceProvider.future,
-            );
-            for (final Episode episode in episodes) {
-              final String key = episode.ref.opaque;
-              await service.start(
-                anime: anime,
-                episode: episode,
-                quality: qualityByRef[key],
-                fileName: namesByRef[key],
-              );
-            }
-          },
-      onStartDetailed: (Map<String, DownloadChoice> choices) async {
-        final DownloadService service = await container.read(
-          downloadServiceProvider.future,
-        );
-        for (final Episode episode in episodes) {
-          final String key = episode.ref.opaque;
-          final DownloadChoice? choice = choices[key];
-          if (choice == null) continue;
-          await service.start(
-            anime: anime,
-            episode: episode,
-            quality: DownloadQuality.values.firstWhere(
-              (DownloadQuality value) => value.height == choice.height,
-              orElse: () => prefs.quality,
-            ),
-            fileName: choice.fileName,
-            qualityLabel: choice.label,
-            chosenHeight: choice.height,
-            entryTag: choice.entryTag,
-          );
-        }
-      },
+      onStart: (qualityByRef, namesByRef) => _startMany(
+        container,
+        anime,
+        episodes,
+        qualityByRef,
+        namesByRef,
+        allowMobileOnce: false,
+      ),
+      onStartDetailed: (choices) => _startManyDetailed(
+        container,
+        anime,
+        episodes,
+        choices,
+        prefs,
+        allowMobileOnce: false,
+      ),
+      onStartMobile: (qualityByRef, namesByRef) => _startMany(
+        container,
+        anime,
+        episodes,
+        qualityByRef,
+        namesByRef,
+        allowMobileOnce: true,
+      ),
+      onStartDetailedMobile: (choices) => _startManyDetailed(
+        container,
+        anime,
+        episodes,
+        choices,
+        prefs,
+        allowMobileOnce: true,
+      ),
     ),
   );
+}
+
+Future<void> _startMany(
+  ProviderContainer container,
+  AnimeSummary anime,
+  List<Episode> episodes,
+  Map<String, DownloadQuality> qualityByRef,
+  Map<String, String> namesByRef, {
+  required bool allowMobileOnce,
+}) async {
+  final DownloadCoordinator coordinator = container.read(
+    downloadCoordinatorProvider,
+  );
+  for (final Episode episode in episodes) {
+    final String key = episode.ref.opaque;
+    await coordinator.startChosen(
+      anime: anime,
+      episode: episode,
+      quality: qualityByRef[key] ?? coordinator.preferences.quality,
+      fileName: namesByRef[key],
+      allowMobileOnce: allowMobileOnce,
+    );
+  }
+}
+
+Future<void> _startManyDetailed(
+  ProviderContainer container,
+  AnimeSummary anime,
+  List<Episode> episodes,
+  Map<String, DownloadChoice> choices,
+  DownloadPreferences prefs, {
+  required bool allowMobileOnce,
+}) async {
+  final DownloadCoordinator coordinator = container.read(
+    downloadCoordinatorProvider,
+  );
+  for (final Episode episode in episodes) {
+    final String key = episode.ref.opaque;
+    final DownloadChoice? choice = choices[key];
+    if (choice == null) continue;
+    await coordinator.startChosen(
+      anime: anime,
+      episode: episode,
+      quality: DownloadQuality.values.firstWhere(
+        (DownloadQuality value) => value.height == choice.height,
+        orElse: () => prefs.quality,
+      ),
+      fileName: choice.fileName,
+      qualityLabel: choice.label,
+      chosenHeight: choice.height,
+      entryTag: choice.entryTag,
+      allowMobileOnce: allowMobileOnce,
+    );
+  }
 }
 
 /// The name an episode takes before the user edits it.
@@ -147,6 +193,8 @@ class DownloadOptionsSheet extends StatefulWidget {
     required this.onStart,
     this.loadDeclared,
     this.onStartDetailed,
+    this.onStartMobile,
+    this.onStartDetailedMobile,
     this.probeConcurrency = 3,
     this.storageReserveBytes = 120 * 1024 * 1024,
     super.key,
@@ -161,6 +209,8 @@ class DownloadOptionsSheet extends StatefulWidget {
   final FreeSpaceLoader loadFreeBytes;
   final DownloadStarter onStart;
   final DetailedDownloadStarter? onStartDetailed;
+  final DownloadStarter? onStartMobile;
+  final DetailedDownloadStarter? onStartDetailedMobile;
   final int probeConcurrency;
   final int storageReserveBytes;
 
@@ -468,9 +518,10 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     });
   }
 
-  Future<void> _start() async {
+  Future<void> _start({bool allowMobileOnce = false}) async {
     if (_busy) return;
     setState(() => _busy = true);
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final Map<String, DownloadQuality> qualities = <String, DownloadQuality>{};
     final Map<String, String> names = <String, String>{};
     final Map<String, DownloadChoice> choices = <String, DownloadChoice>{};
@@ -488,16 +539,50 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
         fileName: names[key],
       );
     }
-    final DetailedDownloadStarter? detailed = widget.onStartDetailed;
-    if (detailed != null) {
-      await detailed(choices);
-    } else {
-      await widget.onStart(qualities, names);
+    final DetailedDownloadStarter? detailed = allowMobileOnce
+        ? (widget.onStartDetailedMobile ?? widget.onStartDetailed)
+        : widget.onStartDetailed;
+    try {
+      if (detailed != null) {
+        await detailed(choices);
+      } else if (allowMobileOnce && widget.onStartMobile != null) {
+        await widget.onStartMobile!(qualities, names);
+      } else {
+        await widget.onStart(qualities, names);
+      }
+      if (!mounted) return;
+      final NavigatorState navigator = Navigator.of(context);
+      AppToast.success(context, const ToastMessage(ToastKey.downloadStarted));
+      navigator.pop();
+    } on DownloadActionException catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      final ToastMessage message = ToastMessage(
+        ToastKey.downloadActionFailed,
+        arg: error.failure.message(l10n),
+      );
+      if (error.failure == DownloadActionFailure.wifiOnly &&
+          !allowMobileOnce) {
+        AppToast.error(
+          context,
+          message,
+          actionLabel: ToastAction.continueOnMobile,
+          onAction: () => unawaited(_start(allowMobileOnce: true)),
+        );
+      } else {
+        AppToast.error(context, message);
+      }
+    } on Object {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      AppToast.error(
+        context,
+        ToastMessage(
+          ToastKey.downloadActionFailed,
+          arg: DownloadActionFailure.unknown.message(l10n),
+        ),
+      );
     }
-    if (!mounted) return;
-    final NavigatorState navigator = Navigator.of(context);
-    AppToast.success(context, const ToastMessage(ToastKey.downloadStarted));
-    navigator.pop();
   }
 
   @override

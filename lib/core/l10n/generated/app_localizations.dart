@@ -5287,6 +5287,90 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'لا توجد ملاحظات'**
   String get toastChangelogEmpty;
+
+  /// No description provided for @downloadNoLinks.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد روابط متاحة لهذه الحلقة'**
+  String get downloadNoLinks;
+
+  /// No description provided for @downloadOffline.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا يوجد اتصال بالإنترنت'**
+  String get downloadOffline;
+
+  /// No description provided for @downloadPermissionNeeded.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر بدء التنزيل؛ تحقّق من أذونات الإشعارات والبطارية'**
+  String get downloadPermissionNeeded;
+
+  /// No description provided for @downloadSourceUnavailable.
+  ///
+  /// In ar, this message translates to:
+  /// **'المصدر غير متاح الآن'**
+  String get downloadSourceUnavailable;
+
+  /// No description provided for @downloadExists.
+  ///
+  /// In ar, this message translates to:
+  /// **'هذه الحلقة قيد التنزيل بالفعل'**
+  String get downloadExists;
+
+  /// No description provided for @downloadEpisodeNotFound.
+  ///
+  /// In ar, this message translates to:
+  /// **'لم يُعثر على هذه الحلقة في العمل'**
+  String get downloadEpisodeNotFound;
+
+  /// No description provided for @downloadQualityUnavailable.
+  ///
+  /// In ar, this message translates to:
+  /// **'الجودة المختارة غير متاحة'**
+  String get downloadQualityUnavailable;
+
+  /// No description provided for @downloadWifiOnly.
+  ///
+  /// In ar, this message translates to:
+  /// **'التنزيل عبر Wi-Fi فقط'**
+  String get downloadWifiOnly;
+
+  /// No description provided for @downloadSourceDisabled.
+  ///
+  /// In ar, this message translates to:
+  /// **'هذا المصدر معطّل أو أُزيل'**
+  String get downloadSourceDisabled;
+
+  /// No description provided for @downloadAdultHidden.
+  ///
+  /// In ar, this message translates to:
+  /// **'هذا المحتوى مخفي بإعدادات المحتوى'**
+  String get downloadAdultHidden;
+
+  /// No description provided for @downloadUnknown.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر التنزيل'**
+  String get downloadUnknown;
+
+  /// No description provided for @toastDownloadActionFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'{message}'**
+  String toastDownloadActionFailed(String message);
+
+  /// No description provided for @continueOnMobileAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'متابعة عبر بيانات الجوال'**
+  String get continueOnMobileAction;
+
+  /// No description provided for @toastDownloadPreparing.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ التحضير'**
+  String get toastDownloadPreparing;
 }
 
 class _AppLocalizationsDelegate

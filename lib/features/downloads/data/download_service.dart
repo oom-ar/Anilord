@@ -52,6 +52,7 @@ abstract class DownloadService {
     String? qualityLabel,
     int? chosenHeight,
     String? entryTag,
+    bool allowMobileData = false,
   });
 
   Future<void> startMany({
@@ -237,6 +238,7 @@ class HttpDownloadService implements DownloadService {
   bool _online = true;
   bool _disposed = false;
   bool _pumping = false;
+  final Set<String> _mobileAllowedOnce = <String>{};
 
   @override
   List<DownloadItem> get items => _store.items;
@@ -435,6 +437,7 @@ class HttpDownloadService implements DownloadService {
     String? qualityLabel,
     int? chosenHeight,
     String? entryTag,
+    bool allowMobileData = false,
   }) async {
     final String id = downloadIdFor(episode.ref);
     final DownloadItem? existing = _find(id);
@@ -447,6 +450,7 @@ class HttpDownloadService implements DownloadService {
     if (existing == null && !await _hasStorage()) {
       return DownloadStart.insufficientSpace;
     }
+    if (allowMobileData) _mobileAllowedOnce.add(id);
 
     final DownloadQuality chosen = quality ?? _prefs.quality;
     final String? providedLabel = (qualityLabel ?? '').trim().isEmpty
@@ -860,7 +864,13 @@ class HttpDownloadService implements DownloadService {
     try {
       while (!_disposed) {
         final DownloadPreferences prefs = _prefs;
-        final bool allowed = _online && (!prefs.wifiOnly || _wifi);
+        final bool mobileOnce = items.any(
+          (DownloadItem item) =>
+              item.status == DownloadStatus.queued &&
+              _mobileAllowedOnce.contains(item.id),
+        );
+        final bool allowed =
+            _online && (!prefs.wifiOnly || _wifi || mobileOnce);
         if (!allowed) {
           for (final DownloadItem item in <DownloadItem>[...items]) {
             if (item.status == DownloadStatus.queued) {
@@ -884,6 +894,7 @@ class HttpDownloadService implements DownloadService {
         if (startable.isEmpty) return;
         final DownloadItem? next = _find(startable.first);
         if (next == null) return;
+        _mobileAllowedOnce.remove(next.id);
         if (!_transition(next.id, DownloadStatus.downloading)) return;
         await _store.put(_find(next.id) ?? next);
         unawaited(_run(next.id));

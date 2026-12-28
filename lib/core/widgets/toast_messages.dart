@@ -19,6 +19,8 @@ enum ToastKey {
   downloadStarted,
   downloadDeleted,
   downloadStartFailed,
+  downloadActionFailed,
+  downloadPreparing,
   downloadsPaused,
   settingsReset,
   upToDate,
@@ -103,7 +105,7 @@ class ToastMessage {
 }
 
 /// The action button of a toast: one label per concept, never a raw string.
-enum ToastAction { undo, retry, share, openSettings }
+enum ToastAction { undo, retry, share, openSettings, continueOnMobile }
 
 String toastMessageText(AppLocalizations l10n, ToastMessage message) {
   final String a = message.arg ?? '';
@@ -123,6 +125,8 @@ String toastMessageText(AppLocalizations l10n, ToastMessage message) {
     ToastKey.downloadStarted => l10n.toastDownloadStarted,
     ToastKey.downloadDeleted => l10n.toastDownloadDeleted,
     ToastKey.downloadStartFailed => l10n.toastDownloadStartFailed,
+    ToastKey.downloadActionFailed => l10n.toastDownloadActionFailed(a),
+    ToastKey.downloadPreparing => l10n.toastDownloadPreparing,
     ToastKey.downloadsPaused => l10n.toastDownloadsPaused,
     ToastKey.settingsReset => l10n.toastSettingsReset,
     ToastKey.upToDate => l10n.toastUpToDate,
@@ -195,4 +199,5 @@ String toastActionText(AppLocalizations l10n, ToastAction action) =>
       ToastAction.retry => l10n.retry,
       ToastAction.share => l10n.shareAction,
       ToastAction.openSettings => l10n.openSettingsAction,
+      ToastAction.continueOnMobile => l10n.continueOnMobileAction,
     };

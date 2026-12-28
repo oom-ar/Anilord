@@ -1313,5 +1313,19 @@
   "toastErrorBusy": "Service busy",
   "toastErrorUnknown": "Something went wrong",
   "toastUpToDate": "Up to date",
-  "toastChangelogEmpty": "No notes yet"
+  "toastChangelogEmpty": "No notes yet",
+  "downloadNoLinks": "No playable link for this episode",
+  "downloadOffline": "No internet connection",
+  "downloadPermissionNeeded": "Download could not start; check notification and battery permissions",
+  "downloadSourceUnavailable": "Source is unavailable now",
+  "downloadExists": "This episode is already downloading",
+  "downloadEpisodeNotFound": "Episode not found in this title",
+  "downloadQualityUnavailable": "Chosen quality is unavailable",
+  "downloadWifiOnly": "Downloads use Wi-Fi only",
+  "downloadSourceDisabled": "This source is disabled or removed",
+  "downloadAdultHidden": "This content is hidden by content settings",
+  "downloadUnknown": "Download failed",
+  "toastDownloadActionFailed": "{message}",
+  "continueOnMobileAction": "Continue on mobile data",
+  "toastDownloadPreparing": "Preparing"
 }
