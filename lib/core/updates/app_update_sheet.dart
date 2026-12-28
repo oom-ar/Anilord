@@ -47,12 +47,13 @@ class AppUpdateSheet extends StatefulWidget {
   }) async {
     final BuildContext? host = appNavigatorKey.currentState?.overlay?.context;
     if (host == null) return AppUpdateOutcome.dismissed;
-    final AppUpdateOutcome? outcome = await AppSheets.centered<AppUpdateOutcome>(
-      host,
-      dismissible: !update.mandatory,
-      builder: (BuildContext context) =>
-          AppUpdateSheet(update: update, release: release),
-    );
+    final AppUpdateOutcome? outcome =
+        await AppSheets.centered<AppUpdateOutcome>(
+          host,
+          dismissible: !update.mandatory,
+          builder: (BuildContext context) =>
+              AppUpdateSheet(update: update, release: release),
+        );
     return outcome ?? AppUpdateOutcome.dismissed;
   }
 
@@ -164,7 +165,12 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final String size = _sizeText(context, widget.release?.apkAsset()?.size ?? 0);
+    final AppNumbers numbers = appNumbersOf(context);
+    final bool rtl = Directionality.of(context) == TextDirection.rtl;
+    final String size = _sizeText(
+      context,
+      widget.release?.apkAsset()?.size ?? 0,
+    );
     final List<String> highlights =
         widget.release?.highlights ?? const <String>[];
 
@@ -229,7 +235,7 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
                       horizontal: AppSpacing.xs,
                     ),
                     child: Icon(
-                      AppIcons.arrowRight,
+                      rtl ? AppIcons.arrowLeft : AppIcons.arrowRight,
                       size: 16,
                       color: scheme.onSurfaceVariant,
                     ),
@@ -319,7 +325,9 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
                   children: <Widget>[
                     Expanded(
                       child: Text(
-                        _ready ? l10n.updateReadyToInstall : l10n.updateDownloadingLabel,
+                        _ready
+                            ? l10n.updateReadyToInstall
+                            : l10n.updateDownloadingLabel,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -327,7 +335,7 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
                     ),
                     if (_percent != null)
                       Text(
-                        l10n.updateDownloadPercent(_percent!),
+                        numbers.text(l10n.updateDownloadPercent(_percent!)),
                         textDirection: TextDirection.ltr,
                         style: theme.textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w700,
@@ -376,9 +384,9 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
                 TextButton(
                   onPressed: _downloading
                       ? null
-                      : () => Navigator.of(
-                          context,
-                        ).pop<AppUpdateOutcome>(AppUpdateOutcome.later),
+                      : () =>
+                            Navigator.of(context)
+                                .pop<AppUpdateOutcome>(AppUpdateOutcome.later),
                   child: Text(l10n.updateLaterAction),
                 ),
               ],

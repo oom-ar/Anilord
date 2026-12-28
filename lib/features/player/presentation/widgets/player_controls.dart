@@ -1,4 +1,5 @@
 import 'package:anilord/core/theme/app_icons.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What the big center control shows right now.
@@ -25,10 +26,7 @@ class PlayerCenterControl extends StatelessWidget {
       PlayerCenterState.loading => const SizedBox(
         width: 30,
         height: 30,
-        child: CircularProgressIndicator(
-          strokeWidth: 3,
-          color: Colors.white,
-        ),
+        child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white),
       ),
       PlayerCenterState.failure => const Icon(
         AppIcons.warningCircle,
@@ -59,10 +57,14 @@ class PlayerCenterControl extends StatelessWidget {
             child: state == PlayerCenterState.loading
                 ? child
                 : AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    transitionBuilder:
-                        (Widget child, Animation<double> animation) =>
-                            ScaleTransition(scale: animation, child: child),
+                    duration: motionDuration(
+                      context,
+                      const Duration(milliseconds: 180),
+                    ),
+                    transitionBuilder: (
+                      Widget child,
+                      Animation<double> animation,
+                    ) => ScaleTransition(scale: animation, child: child),
                     child: KeyedSubtree(
                       key: ValueKey<PlayerCenterState>(state),
                       child: child,

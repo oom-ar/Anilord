@@ -350,10 +350,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
         for (final ProbedQuality option in options)
           if (option.height > 0) option.height,
       ];
-      final int? nearDefault = _nearest(
-        heights,
-        widget.defaultQuality.height,
-      );
+      final int? nearDefault = _nearest(heights, widget.defaultQuality.height);
       if (nearDefault != null) chosen = exact(nearDefault);
       if (chosen == null) {
         final int? nearFallback = _nearest(
@@ -383,9 +380,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
           ProbedQuality(height: quality.height, label: quality.resolution),
       ];
     }
-    final List<int> order = <int>[
-      for (int i = 0; i < options.length; i++) i,
-    ];
+    final List<int> order = <int>[for (int i = 0; i < options.length; i++) i];
     order.sort((int a, int b) {
       final int byHeight = options[b].height.compareTo(options[a].height);
       return byHeight != 0 ? byHeight : a.compareTo(b);
@@ -529,7 +524,8 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
       final String key = episode.ref.opaque;
       final ProbedQuality? selected = _qualityFor(episode);
       final int height = selected?.height ?? _heightFor(episode);
-      final String label = selected?.label ?? _labelFor(episode) ?? '${height}p';
+      final String label =
+          selected?.label ?? _labelFor(episode) ?? '${height}p';
       qualities[key] = _qualityOf(height);
       names[key] = _nameFor(episode);
       choices[key] = DownloadChoice(
@@ -561,8 +557,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
         ToastKey.downloadActionFailed,
         arg: error.failure.message(l10n),
       );
-      if (error.failure == DownloadActionFailure.wifiOnly &&
-          !allowMobileOnce) {
+      if (error.failure == DownloadActionFailure.wifiOnly && !allowMobileOnce) {
         AppToast.error(
           context,
           message,
@@ -821,7 +816,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
           SizedBox(
             width: 46,
             child: Text(
-              '${episode.number}',
+              appNumbersOf(context).integer(episode.number),
               textDirection: TextDirection.ltr,
               style: theme.textTheme.labelLarge?.copyWith(
                 color: scheme.onSurfaceVariant,

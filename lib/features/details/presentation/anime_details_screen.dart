@@ -1229,7 +1229,8 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                 color: AppColors.mediaScrim.withValues(alpha: 0.45),
                 alignment: Alignment.center,
                 child: Text(
-                  '${episode.number}',
+                  appNumbersOf(context).integer(episode.number),
+                  textDirection: TextDirection.ltr,
                   style: theme.textTheme.titleLarge?.copyWith(
                     color: AppColors.mediaWhite,
                     fontWeight: FontWeight.w700,

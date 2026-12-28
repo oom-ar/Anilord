@@ -1,3 +1,4 @@
+import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/features/player/domain/player_preferences.dart';
@@ -27,6 +28,7 @@ class PlayerSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final AppNumbers numbers = appNumbersOf(context);
     final PlayerPreferences prefs = ref.watch(playerPreferencesProvider);
     final PlayerPreferencesController controller = ref.read(
       playerPreferencesProvider.notifier,
@@ -101,16 +103,14 @@ class PlayerSection extends ConsumerWidget {
             );
             if (choice == null) return;
             await controller.update(
-              prefs.withFallbackQuality(
-                choice == _autoQuality ? null : choice,
-              ),
+              prefs.withFallbackQuality(choice == _autoQuality ? null : choice),
             );
           },
         ),
         SettingsRow(
           icon: AppIcons.gauge,
           title: l10n.settingsDefaultSpeed,
-          value: _speedLabel(prefs.speed),
+          value: numbers.text(_speedLabel(prefs.speed)),
           onTap: () async {
             final double? speed = await showSettingsChoiceSheet<double>(
               context,
@@ -118,7 +118,10 @@ class PlayerSection extends ConsumerWidget {
               selected: prefs.speed,
               options: <ChoiceOption<double>>[
                 for (final double value in _speeds)
-                  ChoiceOption<double>(value: value, label: _speedLabel(value)),
+                  ChoiceOption<double>(
+                    value: value,
+                    label: numbers.text(_speedLabel(value)),
+                  ),
               ],
             );
             if (speed == null) return;
@@ -128,7 +131,7 @@ class PlayerSection extends ConsumerWidget {
         SettingsRow(
           icon: AppIcons.clock,
           title: l10n.settingsSeekDuration,
-          value: l10n.secondsShort(prefs.seekSeconds),
+          value: numbers.text(l10n.secondsShort(prefs.seekSeconds)),
           onTap: () async {
             final int? seconds = await showSettingsChoiceSheet<int>(
               context,
@@ -138,7 +141,7 @@ class PlayerSection extends ConsumerWidget {
                 for (final int value in _seek)
                   ChoiceOption<int>(
                     value: value,
-                    label: l10n.secondsShort(value),
+                    label: numbers.text(l10n.secondsShort(value)),
                   ),
               ],
             );

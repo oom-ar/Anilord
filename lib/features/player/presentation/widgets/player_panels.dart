@@ -34,7 +34,8 @@ class PlayerSidePanel extends StatelessWidget {
             width: width,
             color: Colors.black.withValues(alpha: 0.45),
             child: SafeArea(
-              left: false,
+              top: false,
+              bottom: false,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

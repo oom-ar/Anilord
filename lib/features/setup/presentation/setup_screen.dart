@@ -7,6 +7,7 @@ import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/theme/theme_controller.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/content_kind_chooser.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
@@ -46,7 +47,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     if (!_canContinue) return;
     if (_index < _last) {
       await _pages.nextPage(
-        duration: const Duration(milliseconds: 320),
+        duration: motionDuration(context, const Duration(milliseconds: 320)),
         curve: AppCurves.standard,
       );
       return;
@@ -57,7 +58,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   Future<void> _back() async {
     if (_index == 0) return;
     await _pages.previousPage(
-      duration: const Duration(milliseconds: 320),
+      duration: motionDuration(context, const Duration(milliseconds: 320)),
       curve: AppCurves.standard,
     );
   }
@@ -131,11 +132,20 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               ),
               child: Row(
                 children: <Widget>[
-                  if (_index > 0)
-                    TextButton(
-                      onPressed: _finishing ? null : _back,
-                      child: Text(l10n.setupBack),
-                    ),
+                  AnimatedSwitcher(
+                    duration: motionDuration(context, AppDurations.fast),
+                    switchInCurve: AppCurves.standard,
+                    switchOutCurve: AppCurves.standard,
+                    child: _index > 0
+                        ? TextButton(
+                            key: const ValueKey<String>('setup-back'),
+                            onPressed: _finishing ? null : _back,
+                            child: Text(l10n.setupBack),
+                          )
+                        : const SizedBox.shrink(
+                            key: ValueKey<String>('setup-back-none'),
+                          ),
+                  ),
                   const Spacer(),
                   FilledButton(
                     onPressed: _finishing || !_canContinue ? null : _next,
@@ -212,68 +222,80 @@ class _ChoiceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
+    final Duration duration = motionDuration(
+      context,
+      const Duration(milliseconds: 180),
+    );
 
     return Padding(
       padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),
-      child: Material(
-        color: selected
-            ? scheme.primary.withValues(alpha: 0.08)
-            : scheme.surfaceContainerLow,
-        borderRadius: AppRadii.largeShape,
-        child: InkWell(
-          onTap: onTap,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: Material(
+          color: selected
+              ? scheme.primary.withValues(alpha: 0.08)
+              : scheme.surfaceContainerLow,
           borderRadius: AppRadii.largeShape,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.md,
-            ),
-            decoration: BoxDecoration(
-              borderRadius: AppRadii.largeShape,
-              border: Border.all(
-                color: selected
-                    ? scheme.primary
-                    : scheme.outlineVariant.withValues(alpha: 0.5),
-                width: selected ? 1.6 : 1,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: AppRadii.largeShape,
+            child: AnimatedContainer(
+              duration: duration,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.md,
               ),
-            ),
-            child: Row(
-              children: <Widget>[
-                if (icon != null) ...<Widget>[
-                  Icon(
-                    icon,
-                    size: 20,
-                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              decoration: BoxDecoration(
+                borderRadius: AppRadii.largeShape,
+                border: Border.all(
+                  color: selected
+                      ? scheme.primary
+                      : scheme.outlineVariant.withValues(alpha: 0.5),
+                  width: selected ? 1.6 : 1,
+                ),
+              ),
+              child: Row(
+                children: <Widget>[
+                  if (icon != null) ...<Widget>[
+                    Icon(
+                      icon,
+                      size: 20,
+                      color: selected
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                  ],
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: AppSpacing.md),
+                  AnimatedScale(
+                    duration: duration,
+                    scale: selected ? 1 : 0,
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: scheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        AppIcons.checkBold,
+                        size: 11,
+                        color: scheme.onPrimary,
+                      ),
+                    ),
+                  ),
                 ],
-                Expanded(
-                  child: Text(
-                    label,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    ),
-                  ),
-                ),
-                AnimatedScale(
-                  duration: const Duration(milliseconds: 180),
-                  scale: selected ? 1 : 0,
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      color: scheme.primary,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      AppIcons.checkBold,
-                      size: 11,
-                      color: scheme.onPrimary,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),

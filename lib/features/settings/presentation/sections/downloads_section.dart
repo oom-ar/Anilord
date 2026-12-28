@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/settings/data_saver.dart';
 import 'package:anilord/core/sources/providers.dart';
@@ -68,8 +69,10 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
     ref.invalidate(downloadBytesProvider);
   }
 
-  String _speedText(AppLocalizations l10n, int mbps) =>
-      mbps == 0 ? l10n.speedUnlimited : l10n.speedLimit('$mbps');
+  String _speedText(BuildContext context, AppLocalizations l10n, int mbps) =>
+      mbps == 0
+      ? l10n.speedUnlimited
+      : l10n.speedLimit(appNumbersOf(context).integer(mbps));
 
   Future<void> _clearCache(AppLocalizations l10n) async {
     final bool? confirmed = await AppSheets.dialog<bool>(
@@ -98,16 +101,14 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
 
     AppToast.success(
       context,
-      ToastMessage(
-        ToastKey.cacheCleared,
-        arg: formatBytes(context, freed),
-      ),
+      ToastMessage(ToastKey.cacheCleared, arg: formatBytes(context, freed)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final AppNumbers numbers = appNumbersOf(context);
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final DownloadPreferences prefs = ref.watch(downloadPreferencesProvider);
@@ -210,7 +211,7 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
         SettingsRow(
           icon: AppIcons.gauge,
           title: l10n.settingsMaxSpeed,
-          value: _speedText(l10n, prefs.maxSpeedMbps),
+          value: _speedText(context, l10n, prefs.maxSpeedMbps),
           onTap: () async {
             final int? speed = await showSettingsChoiceSheet<int>(
               context,
@@ -220,7 +221,7 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
                 for (final int value in _speeds)
                   ChoiceOption<int>(
                     value: value,
-                    label: _speedText(l10n, value),
+                    label: _speedText(context, l10n, value),
                   ),
               ],
             );
@@ -231,7 +232,7 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
         SettingsRow(
           icon: AppIcons.stack,
           title: l10n.settingsConcurrent,
-          value: '${prefs.concurrentDownloads}',
+          value: numbers.integer(prefs.concurrentDownloads),
           onTap: () async {
             final int? count = await showSettingsChoiceSheet<int>(
               context,
@@ -239,7 +240,10 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
               selected: prefs.concurrentDownloads,
               options: <ChoiceOption<int>>[
                 for (final int value in _concurrent)
-                  ChoiceOption<int>(value: value, label: '$value'),
+                  ChoiceOption<int>(
+                    value: value,
+                    label: numbers.integer(value),
+                  ),
               ],
             );
             if (count == null) return;

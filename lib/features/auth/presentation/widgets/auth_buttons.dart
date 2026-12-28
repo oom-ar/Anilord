@@ -1,5 +1,6 @@
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The main action: a full-width pill in brand red, with a small inline
@@ -33,7 +34,7 @@ class AuthPrimaryButton extends StatelessWidget {
         textStyle: theme.textTheme.labelLarge,
       ),
       child: AnimatedSwitcher(
-        duration: AppDurations.fast,
+        duration: motionDuration(context, AppDurations.fast),
         child: loading
             ? SizedBox(
                 key: const ValueKey<String>('spinner'),
@@ -89,7 +90,7 @@ class AuthGoogleButton extends StatelessWidget {
         textStyle: theme.textTheme.labelLarge?.copyWith(color: ink),
       ),
       child: AnimatedSwitcher(
-        duration: AppDurations.fast,
+        duration: motionDuration(context, AppDurations.fast),
         child: loading
             ? SizedBox(
                 key: const ValueKey<String>('spinner'),
