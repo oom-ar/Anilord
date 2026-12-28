@@ -2411,7 +2411,7 @@ abstract class AppLocalizations {
   /// No description provided for @guestProfileBody.
   ///
   /// In ar, this message translates to:
-  /// **'سجّل الدخول لحفظ مكتبتك ووأنميcatك على كل أجهزتك.'**
+  /// **'سجّل الدخول لحفظ مكتبتك وأنمياتك على كل أجهزتك.'**
   String get guestProfileBody;
 
   /// No description provided for @guestSyncPromptTitle.
@@ -5371,6 +5371,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'جارٍ التحضير'**
   String get toastDownloadPreparing;
+
+  /// No description provided for @didYouMean.
+  ///
+  /// In ar, this message translates to:
+  /// **'هل تقصد: {query}؟'**
+  String didYouMean(String query);
+
+  /// No description provided for @guestViewOnly.
+  ///
+  /// In ar, this message translates to:
+  /// **'المشاهدة متاحة كضيف.'**
+  String get guestViewOnly;
 }
 
 class _AppLocalizationsDelegate

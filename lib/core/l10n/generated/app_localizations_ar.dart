@@ -1323,7 +1323,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get guestProfileBody =>
-      'سجّل الدخول لحفظ مكتبتك ووأنميcatك على كل أجهزتك.';
+      'سجّل الدخول لحفظ مكتبتك وأنمياتك على كل أجهزتك.';
 
   @override
   String get guestSyncPromptTitle => 'المزامنة تتطلب حساباً';
@@ -2947,4 +2947,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get toastDownloadPreparing => 'جارٍ التحضير';
+
+  @override
+  String didYouMean(String query) {
+    return 'هل تقصد: $query؟';
+  }
+
+  @override
+  String get guestViewOnly => 'المشاهدة متاحة كضيف.';
 }

@@ -1327,5 +1327,14 @@
   "downloadUnknown": "Download failed",
   "toastDownloadActionFailed": "{message}",
   "continueOnMobileAction": "Continue on mobile data",
-  "toastDownloadPreparing": "Preparing"
+  "toastDownloadPreparing": "Preparing",
+  "didYouMean": "Did you mean: {query}?",
+  "@didYouMean": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "guestViewOnly": "Watching is available as a guest."
 }

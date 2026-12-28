@@ -1,3 +1,4 @@
+import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/theme/app_colors.dart';
@@ -15,6 +16,7 @@ class WatchStatsQuickGlance extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final AppNumbers numbers = ref.watch(appNumbersProvider);
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final totals = ref.watch(watchStatsTotalsProvider).asData?.value;
@@ -41,9 +43,13 @@ class WatchStatsQuickGlance extends ConsumerWidget {
                 icon: AppIcons.clock,
                 value: seconds,
                 label: l10n.watchStatsQuickLabel,
-                format: (int v) => v < 3600
-                    ? '${(v / 60).round()} د'
-                    : '${(v / 3600).floor()} س',
+                // The units come from the interface language and the digits
+                // from the numbers setting, like every other count.
+                format: (int v) => numbers.text(
+                  v < 3600
+                      ? l10n.durationMinutesShort((v / 60).round())
+                      : l10n.durationHoursShort((v / 3600).floor()),
+                ),
               ),
             ),
             _divider(scheme),
@@ -52,7 +58,7 @@ class WatchStatsQuickGlance extends ConsumerWidget {
                 icon: AppIcons.playCircle,
                 value: episodes,
                 label: l10n.watchStatsEpisodesLabel,
-                format: (int v) => '$v',
+                format: (int v) => numbers.integer(v),
               ),
             ),
             _divider(scheme),
@@ -62,7 +68,7 @@ class WatchStatsQuickGlance extends ConsumerWidget {
                 iconColor: AppColors.keyData,
                 value: streak,
                 label: l10n.watchStatsStreakLabel,
-                format: (int v) => '$v',
+                format: (int v) => numbers.integer(v),
               ),
             ),
           ],

@@ -99,7 +99,12 @@ class _AppShellState extends ConsumerState<AppShell>
       _router?.routerDelegate.removeListener(_publishLocation);
       _router = router;
       _router?.routerDelegate.addListener(_publishLocation);
-      _publishLocation();
+      // didChangeDependencies runs during build; the toast host listens to the
+      // tab values this publishes, so they are set after the frame instead of
+      // marking another widget dirty in the middle of a build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _publishLocation();
+      });
     }
   }
 
