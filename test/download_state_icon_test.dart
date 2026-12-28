@@ -4,7 +4,7 @@ import 'package:anilord/features/downloads/domain/download_item.dart';
 import 'package:anilord/features/downloads/presentation/widgets/download_state_icon.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_icons/phosphor_icons.dart';
+import 'package:anilord/core/theme/app_icons.dart';
 
 const AnimeSummary _anime = AnimeSummary(
   ref: AnimeRef(sourceId: 's1', key: 'a1'),
@@ -50,10 +50,10 @@ Future<void> _pump(WidgetTester tester, DownloadItem? item) async {
 void main() {
   testWidgets('every state draws its own mark', (WidgetTester tester) async {
     await _pump(tester, null);
-    expect(find.byIcon(PhosphorIconsRegular.downloadSimple), findsOneWidget);
+    expect(find.byIcon(AppIcons.downloadSimple), findsOneWidget);
 
     await _pump(tester, _item(DownloadStatus.queued));
-    expect(find.byIcon(PhosphorIconsRegular.clock), findsOneWidget);
+    expect(find.byIcon(AppIcons.clock), findsOneWidget);
 
     await _pump(tester, _item(DownloadStatus.preparing));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -62,19 +62,19 @@ void main() {
     expect(find.text('42'), findsOneWidget);
 
     await _pump(tester, _item(DownloadStatus.paused));
-    expect(find.byIcon(PhosphorIconsFill.pause), findsOneWidget);
+    expect(find.byIcon(AppIcons.pauseFill), findsOneWidget);
 
     await _pump(tester, _item(DownloadStatus.waitingForWifi));
-    expect(find.byIcon(PhosphorIconsRegular.wifiSlash), findsOneWidget);
+    expect(find.byIcon(AppIcons.wifiSlash), findsOneWidget);
 
     await _pump(tester, _item(DownloadStatus.completed));
-    expect(find.byIcon(PhosphorIconsFill.checkCircle), findsOneWidget);
+    expect(find.byIcon(AppIcons.checkCircleFill), findsOneWidget);
 
     await _pump(tester, _item(DownloadStatus.failed));
-    expect(find.byIcon(PhosphorIconsRegular.arrowClockwise), findsOneWidget);
+    expect(find.byIcon(AppIcons.arrowClockwise), findsOneWidget);
 
     await _pump(tester, _item(DownloadStatus.cancelled));
-    expect(find.byIcon(PhosphorIconsRegular.warningOctagon), findsOneWidget);
+    expect(find.byIcon(AppIcons.warningOctagon), findsOneWidget);
   });
 
   testWidgets('a state change swaps the mark in place', (
@@ -114,7 +114,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byIcon(PhosphorIconsRegular.arrowClockwise));
+    await tester.tap(find.byIcon(AppIcons.arrowClockwise));
     expect(retries, 1);
   });
 }

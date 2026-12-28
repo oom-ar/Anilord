@@ -2,7 +2,7 @@ import 'package:anilord/core/widgets/selection_mode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_icons/phosphor_icons.dart';
+import 'package:anilord/core/theme/app_icons.dart';
 
 void main() {
   group('selection mode', () {
@@ -44,11 +44,11 @@ void main() {
       await tester.pumpWidget(wrap(selecting: true, selected: false));
       await tester.pumpAndSettle();
       expect(find.byType(SelectionMark), findsOneWidget);
-      expect(find.byIcon(PhosphorIconsFill.check), findsNothing);
+      expect(find.byIcon(AppIcons.checkFill), findsNothing);
 
       await tester.pumpWidget(wrap(selecting: true, selected: true));
       await tester.pumpAndSettle();
-      expect(find.byIcon(PhosphorIconsFill.check), findsOneWidget);
+      expect(find.byIcon(AppIcons.checkFill), findsOneWidget);
     });
 
     testWidgets('the mark does not swallow taps meant for the card', (

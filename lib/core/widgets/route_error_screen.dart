@@ -2,7 +2,6 @@ import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
-import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,15 +29,19 @@ class RouteErrorScreen extends StatelessWidget {
             }
           },
           tooltip: l10n.backLabel,
-          icon: const AppDirectionalIcon(AppIcons.arrowLeft),
+          icon: const Icon(AppIcons.arrowLeft),
         ),
       ),
       body: Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppBreakpoints.dialogMaxWidth,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
               Icon(
                 AppIcons.warningCircle,
                 size: 40,
@@ -70,7 +73,8 @@ class RouteErrorScreen extends StatelessWidget {
                 ),
                 child: Text(l10n.backToHome),
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -15,7 +15,6 @@ import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/card_actions.dart';
-import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/core/widgets/selection_mode.dart';
@@ -226,7 +225,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                             IconButton(
                               onPressed: () => context.pop(),
                               tooltip: l10n.backLabel,
-                              icon: const AppDirectionalIcon(AppIcons.caretLeft),
+                              icon: const Icon(AppIcons.caretLeft),
                             ),
                             Expanded(
                               child: Text(

@@ -14,7 +14,6 @@ import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_avatar.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
-import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:anilord/core/widgets/dock_inset.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
@@ -778,7 +777,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           child: IconButton(
             onPressed: _back,
             tooltip: l10n.backLabel,
-            icon: const AppDirectionalIcon(AppIcons.arrowLeft),
+            icon: const Icon(AppIcons.arrowLeft),
           ),
         ),
         title: Text(l10n.profileTitle),

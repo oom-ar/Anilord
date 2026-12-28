@@ -5,7 +5,6 @@ import 'package:anilord/core/theme/app_theme.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/anime_list_card.dart';
 import 'package:anilord/core/widgets/app_button.dart';
-import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/features/settings/presentation/widgets/settings_group.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +14,23 @@ import 'support/render_harness.dart';
 
 void main() {
   group('directional icons', () {
-    testWidgets('mirror only in right-to-left reading order', (
+    test('directional glyphs ask Flutter to mirror them once', () {
+      for (final IconData icon in <IconData>[
+        AppIcons.arrowLeft,
+        AppIcons.arrowRight,
+        AppIcons.caretLeft,
+        AppIcons.caretRight,
+        AppIcons.back,
+        AppIcons.forward,
+      ]) {
+        expect(icon.matchTextDirection, isTrue);
+      }
+      // Neutral glyphs must never mirror.
+      expect(AppIcons.close.matchTextDirection, isFalse);
+      expect(AppIcons.playFill.matchTextDirection, isFalse);
+    });
+
+    testWidgets('a directional glyph renders with one mirror in Arabic only', (
       WidgetTester tester,
     ) async {
       for (final Locale locale in const <Locale>[
@@ -24,44 +39,42 @@ void main() {
       ]) {
         await pumpScreen(
           tester,
-          const Scaffold(
-            body: AppDirectionalIcon(AppIcons.arrowLeft),
-          ),
+          const Scaffold(body: Icon(AppIcons.arrowLeft)),
           config: RenderConfig(locale: locale),
         );
-        final Finder transform = find.descendant(
-          of: find.byType(AppDirectionalIcon),
+        final Finder transforms = find.descendant(
+          of: find.byType(Icon),
           matching: find.byType(Transform),
         );
+        // Exactly one flip in Arabic (the glyph's own mirroring). A manual
+        // outer flip would add a second Transform and point the arrow the
+        // wrong way again.
         expect(
-          transform,
+          transforms,
           locale.languageCode == 'ar' ? findsOneWidget : findsNothing,
-          reason: 'Directional icon in ${locale.languageCode}',
+          reason: 'Arrow mirroring in ${locale.languageCode}',
         );
       }
     });
 
-    testWidgets('the shared back button mirrors in Arabic with a tooltip', (
+    testWidgets('the shared back button keeps one mirror and a tooltip', (
       WidgetTester tester,
     ) async {
       await pumpScreen(
         tester,
-        const Scaffold(appBar: AppBar(leading: AppBackButton())),
+        Scaffold(appBar: AppBar(leading: const AppBackButton())),
         config: const RenderConfig(locale: Locale('ar')),
       );
-      final Finder dirIcon = find.descendant(
-        of: find.byType(AppBackButton),
-        matching: find.byType(AppDirectionalIcon),
-      );
-      expect(dirIcon, findsOneWidget);
+      final Finder icon = find.byIcon(AppIcons.back);
+      expect(icon, findsOneWidget);
       expect(
-        find.descendant(of: dirIcon, matching: find.byType(Transform)),
+        find.descendant(of: icon, matching: find.byType(Transform)),
         findsOneWidget,
       );
       expect(find.byType(Tooltip), findsOneWidget);
     });
 
-    testWidgets('a settings chevron points with the reading direction', (
+    testWidgets('a settings chevron mirrors once in Arabic', (
       WidgetTester tester,
     ) async {
       for (final Locale locale in const <Locale>[
@@ -79,10 +92,7 @@ void main() {
           ),
           config: RenderConfig(locale: locale),
         );
-        final Finder chevron = find.descendant(
-          of: find.byType(SettingsRow),
-          matching: find.byType(AppDirectionalIcon),
-        );
+        final Finder chevron = find.byIcon(AppIcons.caretRight);
         expect(chevron, findsOneWidget);
         expect(
           find.descendant(of: chevron, matching: find.byType(Transform)),

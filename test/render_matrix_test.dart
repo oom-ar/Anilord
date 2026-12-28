@@ -192,10 +192,10 @@ void main() {
   testWidgets('legal page keeps a readable column on a tablet and mirrors back', (
     WidgetTester tester,
   ) async {
-    final RenderConfig config = RenderConfig(
+    const RenderConfig config = RenderConfig(
       device: RenderDevice.tabletLandscape,
       theme: RenderTheme.dark,
-      locale: const Locale('ar'),
+      locale: Locale('ar'),
     );
     await pumpScreen(tester, const PrivacyScreen(), config: config);
     expectNoOverflow(tester, 'privacy page on tablet');
@@ -205,15 +205,20 @@ void main() {
     final Size listSize = tester.getSize(find.byType(ListView).first);
     expect(listSize.width, lessThanOrEqualTo(AppSizes.maxContentWidth + 0.01));
 
-    // The back button in the app bar is the shared directional icon, mirrored
-    // in Arabic.
+    // The app bar uses the shared Phosphor back button, which mirrors once
+    // in Arabic through its own text direction.
     final Finder leading = find.descendant(
       of: find.byType(AppBar),
-      matching: find.byType(AppDirectionalIcon),
+      matching: find.byType(AppBackButton),
     );
     expect(leading, findsOneWidget);
+    final Finder backIcon = find.descendant(
+      of: leading,
+      matching: find.byIcon(AppIcons.back),
+    );
+    expect(backIcon, findsOneWidget);
     expect(
-      find.descendant(of: leading, matching: find.byType(Transform)),
+      find.descendant(of: backIcon, matching: find.byType(Transform)),
       findsOneWidget,
     );
   });

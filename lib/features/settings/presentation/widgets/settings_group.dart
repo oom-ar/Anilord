@@ -1,7 +1,6 @@
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_divider.dart';
-import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A muted group heading that separates the three settings areas: watching,
@@ -248,7 +247,7 @@ class SettingsRow extends StatelessWidget {
                   padding: const EdgeInsetsDirectional.only(
                     start: AppSpacing.xs,
                   ),
-                  child: AppDirectionalIcon(
+                  child: Icon(
                     AppIcons.caretRight,
                     size: 15,
                     color: scheme.onSurfaceVariant.withValues(alpha: 0.6),

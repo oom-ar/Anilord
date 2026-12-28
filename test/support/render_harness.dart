@@ -85,7 +85,6 @@ Future<void> pumpScreen(
   WidgetTester tester,
   Widget child, {
   required RenderConfig config,
-  List<Override> overrides = const <Override>[],
 }) async {
   tester.view.physicalSize = config.device.size;
   tester.view.devicePixelRatio = 1;
@@ -97,10 +96,9 @@ Future<void> pumpScreen(
   await tester.pumpWidget(
     ProviderScope(
       key: UniqueKey(),
-      overrides: <Override>[
+      overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         dataSaverActiveProvider.overrideWithValue(false),
-        ...overrides,
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

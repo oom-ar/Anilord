@@ -2,7 +2,6 @@ import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
-import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The content frame shared by every auth screen: safe insets and a scrollable,
@@ -71,7 +70,7 @@ class AuthScaffold extends StatelessWidget {
                   child: IconButton(
                     onPressed: onBack,
                     tooltip: l10n.authBack,
-                    icon: const AppDirectionalIcon(AppIcons.caretLeft),
+                    icon: const Icon(AppIcons.caretLeft),
                   ),
                 ),
             ],

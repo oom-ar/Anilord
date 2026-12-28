@@ -2,7 +2,6 @@ import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/motion.dart';
-import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The visual weight of a button. One primary button per screen area; every
@@ -197,7 +196,6 @@ class AppIconButton extends StatelessWidget {
     this.color,
     this.loading = false,
     this.filled = false,
-    this.mirrorInRtl = false,
     super.key,
   });
 
@@ -207,9 +205,6 @@ class AppIconButton extends StatelessWidget {
   final Color? color;
   final bool loading;
   final bool filled;
-
-  /// Mirrors a directional glyph (a back arrow) in right-to-left layouts.
-  final bool mirrorInRtl;
 
   @override
   Widget build(BuildContext context) {
@@ -237,8 +232,6 @@ class AppIconButton extends StatelessWidget {
                     color: foreground,
                   ),
                 )
-              : mirrorInRtl
-              ? AppDirectionalIcon(icon, size: AppSizes.iconLarge)
               : Icon(icon, size: AppSizes.iconLarge),
         ),
       ),
@@ -257,7 +250,6 @@ class AppBackButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppIconButton(
       icon: close ? AppIcons.close : AppIcons.back,
-      mirrorInRtl: !close,
       tooltip: MaterialLocalizations.of(context).backButtonTooltip,
       onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
     );

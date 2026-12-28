@@ -75,7 +75,9 @@ abstract final class AppTheme {
     final ColorScheme scheme = base.colorScheme.copyWith(
       surfaceTint: AppColors.transparent,
       primary: isDark ? AppColors.redOnDark : AppColors.redOnLight,
-      onPrimary: AppColors.surfaceOnLight,
+      // The lifted dark-mode red is too light for white ink (3.3:1); a
+      // near-black ink keeps label contrast at 6.3:1 on the same button red.
+      onPrimary: isDark ? AppTheme.blackSurface : AppColors.surfaceOnLight,
       error: error,
       onError: isDark ? AppTheme.blackSurface : AppColors.surfaceOnLight,
       onSurface: isDark

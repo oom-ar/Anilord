@@ -30,7 +30,6 @@ import 'package:anilord/core/widgets/app_divider.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
 import 'package:anilord/core/widgets/balanced_text.dart';
-import 'package:anilord/core/widgets/directional_icon.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/core/widgets/rating_star.dart';
@@ -1600,7 +1599,7 @@ class _BackButton extends StatelessWidget {
                   height: AppSizes.touchTarget,
                   alignment: Alignment.center,
                   color: scheme.surface.withValues(alpha: 0.35),
-                  child: AppDirectionalIcon(
+                  child: Icon(
                     AppIcons.arrowLeft,
                     size: 20,
                     color: scheme.onSurface,
@@ -1951,7 +1950,7 @@ class _DetailsSkeleton extends StatelessWidget {
                         ),
                         foregroundColor: AppColors.mediaWhite,
                       ),
-                      icon: const AppDirectionalIcon(AppIcons.arrowLeft),
+                      icon: const Icon(AppIcons.arrowLeft),
                     ),
                   ),
                 ),
