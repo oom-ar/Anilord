@@ -63,14 +63,14 @@ class FloatingNavBar extends StatelessWidget {
                       : AppNavBar.surfaceAlphaLight,
                 ),
                 borderRadius: AppRadii.pillShape,
-                border: isDark
-                    ? Border.all(
-                        color: scheme.outlineVariant.withValues(
-                          alpha: AppNavBar.borderAlpha,
-                        ),
-                        width: AppNavBar.borderWidth,
-                      )
-                    : null,
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(
+                    alpha: isDark
+                        ? AppNavBar.borderAlpha
+                        : AppNavBar.borderAlpha * 0.75,
+                  ),
+                  width: AppNavBar.borderWidth,
+                ),
               ),
               child: NavBarContent(
                 labels: <String>[

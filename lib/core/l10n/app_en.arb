@@ -119,6 +119,7 @@
   "suggestionsTitle": "Suggestions",
   "emptySuggestions": "No suggestions right now.",
   "emptySearch": "No matching results.",
+  "detailsNoEpisodes": "No episodes are available yet.",
   "clearAll": "Clear all",
   "filterGenres": "Genres",
   "filterStatus": "Status",

@@ -590,6 +590,12 @@ abstract class AppLocalizations {
   /// **'لا توجد نتائج مطابقة.'**
   String get emptySearch;
 
+  /// No description provided for @detailsNoEpisodes.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد حلقات متاحة بعد.'**
+  String get detailsNoEpisodes;
+
   /// No description provided for @clearAll.
   ///
   /// In ar, this message translates to:

@@ -26,6 +26,9 @@ abstract final class AppColors {
   static const Color charcoalSurface = Color(0xFF161213);
   static const Color charcoalScaffold = Color(0xFF121011);
 
+  /// The light page canvas behind cards and lists.
+  static const Color lightScaffold = Color(0xFFF6F6F7);
+
   static final FlexSchemeColor lightScheme = FlexSchemeColor.from(
     primary: redOnLight,
     secondary: neutralOnLight,
@@ -95,6 +98,16 @@ abstract final class AppColors {
   static const Color splashLight = Color(0xFFFFFFFF);
   static const Color splashDark = Color(0xFF000000);
   static const Color surfaceOnLight = Color(0xFFFFFFFF);
+
+  /// Deterministic avatar fallback tints, one per initial letter.
+  static const List<Color> avatarTints = <Color>[
+    Color(0xFF7F8C99),
+    Color(0xFF8C7F99),
+    Color(0xFF997F86),
+    Color(0xFF7F9989),
+    Color(0xFF998C7F),
+    Color(0xFF7F8C99),
+  ];
   static const Color transparent = Color(0x00000000);
 }
 

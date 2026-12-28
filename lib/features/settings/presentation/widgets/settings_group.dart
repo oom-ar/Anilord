@@ -1,5 +1,6 @@
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/widgets/app_divider.dart';
 import 'package:material_ui/material_ui.dart';
 
 
@@ -118,17 +119,7 @@ class SettingsDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ColorScheme scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(
-        start: AppSpacing.md + 32 + AppSpacing.sm,
-      ),
-      child: Divider(
-        height: 0.5,
-        thickness: 0.5,
-        color: scheme.onSurface.withValues(alpha: 0.08),
-      ),
-    );
+    return const AppDivider(indent: AppSpacing.md + 32 + AppSpacing.sm);
   }
 }
 

@@ -5,6 +5,7 @@ import 'package:anilord/core/navigation/navigation_guard.dart';
 import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
+import 'package:anilord/core/theme/app_surfaces.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/card_actions_sheet.dart';
@@ -196,14 +197,7 @@ class _Card extends ConsumerWidget {
                           ),
                         DecoratedBox(
                           decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: <Color>[
-                                AppColors.transparent,
-                                AppColors.mediaScrim.withValues(alpha: 0.4),
-                              ],
-                            ),
+                            gradient: AppSurfaces.of(context).cardOverlay,
                           ),
                         ),
                         Center(

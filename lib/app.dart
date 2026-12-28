@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:anilord/core/diagnostics/diagnostics_log.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
+import 'package:anilord/core/l10n/language_transition.dart';
 import 'package:anilord/core/l10n/locale_controller.dart';
 import 'package:anilord/core/navigation/focus_policy.dart';
 import 'package:anilord/core/router/app_router.dart';
@@ -14,11 +16,14 @@ import 'package:anilord/core/sources/config/source_config_provider.dart';
 import 'package:anilord/core/sources/providers.dart';
 import 'package:anilord/core/sources/support/cover_placeholder.dart';
 import 'package:anilord/core/system/connectivity_status.dart';
+import 'package:anilord/core/system/launcher_icon_scheduler.dart';
+import 'package:anilord/core/system/night_mode.dart';
 import 'package:anilord/core/system/orientation_guard.dart';
 import 'package:anilord/core/theme/app_theme.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/theme/theme_controller.dart';
 import 'package:anilord/core/updates/app_update.dart';
+import 'package:anilord/core/updates/app_update_download.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_offline_strip.dart';
 import 'package:anilord/core/widgets/app_scroll_behavior.dart';
@@ -57,8 +62,34 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
   SyncMode? _syncedMode;
   bool _verifiedSynced = false;
 
+  late final LauncherIconScheduler _iconScheduler = LauncherIconScheduler(
+    apply: syncNativeLauncherIcon,
+    isBlocked: _iconSwitchBlocked,
+    onLog: (String message) =>
+        DiagnosticsLog.instance.event('launcherIcon', message),
+  );
+
+  bool _iconSwitchBlocked() {
+    if (ref.read(authControllerProvider).isLoading) return true;
+    if (ref.read(activeDownloadCountProvider) > 0) return true;
+    if (AppUpdateDownload.busy) return true;
+    try {
+      final String path = ref
+          .read(routerProvider)
+          .routerDelegate
+          .currentConfiguration
+          .uri
+          .path;
+      if (path.startsWith('/auth') || path == AppRoutes.setup) return true;
+    } on Object {
+      // A missing router at early startup is not a blocking flow.
+    }
+    return false;
+  }
+
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(
     onResume: () {
+      _iconScheduler.onResumed();
       ref.read(sourceConfigProvider.notifier).refreshIfStale();
       // Coming back to the app pulls what the other devices wrote meanwhile.
       _syncOnResume();
@@ -69,6 +100,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       );
     },
     onPause: () {
+      _iconScheduler.onPaused();
       // Flush the content cache index while paused instead of on every read.
       try {
         final AnimeRepository repository = ref.read(animeRepositoryProvider);
@@ -107,6 +139,12 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
     ref
         .read(authControllerProvider.notifier)
         .setLanguageCode(ref.read(localeControllerProvider).languageCode);
+    ref.listen<AppThemeMode>(themeControllerProvider, (
+      AppThemeMode? previous,
+      AppThemeMode next,
+    ) {
+      _iconScheduler.onThemeChanged(next.name);
+    });
     ref.listen<Locale>(localeControllerProvider, (
       Locale? previous,
       Locale next,
@@ -171,12 +209,18 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       // An action pressed while the app was closed arrives before this
       // widget exists, so it is applied once the first frame is up.
       _applyDownloadIntent();
+      // The cold-start Application handles the icon; keep the desired mode in
+      // step for the next background switch.
+      _iconScheduler.onThemeChanged(
+        ref.read(themeControllerProvider).name,
+      );
     });
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    _iconScheduler.dispose();
     notificationIntent.removeListener(_openNotification);
     downloadNotificationIntent.removeListener(_applyDownloadIntent);
     super.dispose();
@@ -299,8 +343,8 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       theme: AppTheme.light,
       darkTheme: amoled ? AppTheme.black : AppTheme.dark,
       themeMode: themeMode.themeMode,
-      themeAnimationDuration: AppDurations.standard,
-      themeAnimationCurve: AppCurves.standard,
+      themeAnimationDuration: AppDurations.themeSwitch,
+      themeAnimationCurve: AppCurves.themeSwitch,
       locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
@@ -324,10 +368,13 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
                     ),
                     child: Stack(
                       children: <Widget>[
-                        OrientationGuard(
-                          router: router,
-                          child: AppUpdateGate(
-                            child: child ?? const SizedBox.shrink(),
+                        LanguageTransitionHost(
+                          controller: ref.read(languageTransitionProvider),
+                          child: OrientationGuard(
+                            router: router,
+                            child: AppUpdateGate(
+                              child: child ?? const SizedBox.shrink(),
+                            ),
                           ),
                         ),
                         AppToastHost(ignoreTopInset: offline),

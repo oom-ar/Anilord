@@ -19,11 +19,13 @@ import 'package:anilord/core/sources/models/episode.dart';
 import 'package:anilord/core/sources/providers.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
+import 'package:anilord/core/theme/app_surfaces.dart';
 import 'package:anilord/core/theme/app_text_styles.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/copy_title.dart';
 import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/widgets/anime_type_badge.dart';
+import 'package:anilord/core/widgets/app_divider.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
 import 'package:anilord/core/widgets/balanced_text.dart';
@@ -275,14 +277,44 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                   _episodesHeader(episodes.length, visible, summary, l10n),
                   if (rangeCount > 1)
                     _ranges(chronological, activeRange, rangeCount, l10n),
-                  if (episodes.isEmpty && episodesAsync.isLoading)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                      child: _EpisodeSkeletonList(),
-                    )
-                  else
-                    for (final Episode episode in visible)
-                      _episodeTile(episode, summary, progresses, l10n),
+                  AppStateSwitcher(
+                    child: episodes.isEmpty && episodesAsync.isLoading
+                        ? const Padding(
+                            key: ValueKey<String>('episodes-loading'),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                            ),
+                            child: _EpisodeSkeletonList(),
+                          )
+                        : episodes.isEmpty && episodesAsync.hasError
+                        ? AppErrorState(
+                            key: const ValueKey<String>('episodes-error'),
+                            icon: AppIcons.wifiSlash,
+                            message: l10n.errorLoad,
+                            retryLabel: l10n.retry,
+                            onRetry: () => ref.invalidate(
+                              animeEpisodesProvider(animeRef),
+                            ),
+                          )
+                        : episodes.isEmpty
+                        ? AppEmptyState(
+                            key: const ValueKey<String>('episodes-empty'),
+                            icon: AppIcons.playCircle,
+                            message: l10n.detailsNoEpisodes,
+                          )
+                        : Column(
+                            key: const ValueKey<String>('episodes-list'),
+                            children: <Widget>[
+                              for (final Episode episode in visible)
+                                _episodeTile(
+                                  episode,
+                                  summary,
+                                  progresses,
+                                  l10n,
+                                ),
+                            ],
+                          ),
+                  ),
                   _relatedSection(animeRef, l10n),
                   SizedBox(
                     height:
@@ -447,8 +479,6 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
   /// The banner and the identity block as one non-clipping stack, so the
   /// poster is drawn on top of the artwork and never cut by a header clip.
   Widget _header(AnimeSummary summary, Widget? identity) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
     final double width = MediaQuery.sizeOf(context).width;
     final double top = MediaQuery.paddingOf(context).top;
     final double bannerHeight = MediaQuery.sizeOf(context).height * 0.35 + top;
@@ -479,29 +509,12 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                 // Keeps the status icons readable over a bright artwork.
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: <Color>[
-                        AppColors.mediaScrim.withValues(alpha: 0.42),
-                        AppColors.transparent,
-                      ],
-                      stops: const <double>[0, 0.32],
-                    ),
+                    gradient: AppSurfaces.of(context).heroTopFade,
                   ),
                 ),
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: <Color>[
-                        AppColors.transparent,
-                        scheme.surface.withValues(alpha: 0.55),
-                        scheme.surface,
-                      ],
-                      stops: const <double>[0.4, 0.78, 1],
-                    ),
+                    gradient: AppSurfaces.of(context).heroBottomFade,
                   ),
                 ),
               ],
@@ -1046,11 +1059,7 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                 ),
               ),
               if (index != rows.length - 1)
-                Divider(
-                  height: 1,
-                  thickness: 0.5,
-                  color: scheme.onSurface.withValues(alpha: 0.06),
-                ),
+                const AppDivider(indent: AppSpacing.md, endIndent: AppSpacing.md),
             ],
           ],
         ),

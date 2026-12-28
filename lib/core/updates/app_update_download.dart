@@ -10,6 +10,11 @@ typedef UpdateProgress = void Function(int received, int total);
 
 /// Fetches the published APK and hands it to the system installer.
 abstract final class AppUpdateDownload {
+  /// True while an update is downloading or the installer is open. The
+  /// launcher-icon switch waits until this finishes.
+  static int _inProgress = 0;
+  static bool get busy => _inProgress > 0;
+
   static const MethodChannel _channel = MethodChannel(
     'com.anilord.app/settings',
   );
@@ -22,6 +27,25 @@ abstract final class AppUpdateDownload {
     required UpdateProgress onProgress,
     CancelToken? cancel,
     String fileName = 'anilord-update.apk',
+  }) async {
+    _inProgress++;
+    try {
+      return await _fetch(
+        url: url,
+        onProgress: onProgress,
+        cancel: cancel,
+        fileName: fileName,
+      );
+    } finally {
+      _inProgress--;
+    }
+  }
+
+  static Future<File> _fetch({
+    required String url,
+    required UpdateProgress onProgress,
+    CancelToken? cancel,
+    required String fileName,
   }) async {
     final Directory cache = await getTemporaryDirectory();
     final Directory folder = Directory('${cache.path}/updates');
@@ -52,6 +76,7 @@ abstract final class AppUpdateDownload {
   /// Opens the system installer for [file]. False means the user has to
   /// finish the job from the release page.
   static Future<bool> install(File file) async {
+    _inProgress++;
     try {
       return await _channel.invokeMethod<bool>('installApk', <String, Object?>{
             'path': file.path,
@@ -59,6 +84,8 @@ abstract final class AppUpdateDownload {
           false;
     } on Object {
       return false;
+    } finally {
+      _inProgress--;
     }
   }
 }

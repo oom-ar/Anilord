@@ -10,6 +10,7 @@ import 'package:anilord/core/sources/models/episode.dart';
 import 'package:anilord/core/sources/providers.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
+import 'package:anilord/core/theme/app_surfaces.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_network_image.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
@@ -111,32 +112,13 @@ class _HeroCarouselState extends ConsumerState<HeroCarousel>
 
   void _cacheDecorations() {
     final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
-    if (_shadeSurface == scheme.surface) return;
-    _shadeSurface = scheme.surface;
-    _topShade = BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: <Color>[
-          AppColors.mediaScrim.withValues(alpha: 0.6),
-          AppColors.transparent,
-        ],
-        stops: const <double>[0, 0.32],
-      ),
-    );
-    _bottomShade = BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: <Color>[
-          AppColors.transparent,
-          scheme.surface.withValues(alpha: 0.6),
-          scheme.surface,
-        ],
-        stops: const <double>[0.45, 0.9, 1],
-      ),
-    );
+    final AppSurfaces surfaces = AppSurfaces.of(context);
+    if (_shadeSurface == surfaces.background) return;
+    _shadeSurface = surfaces.background;
+    _topShade = BoxDecoration(gradient: surfaces.heroTopFade);
+    // Ends on the exact page background at alpha 1, so the hero edge has no
+    // seam against the page below it in any theme.
+    _bottomShade = BoxDecoration(gradient: surfaces.heroBottomFade);
     _titleStyle = theme.textTheme.titleLarge?.copyWith(
       color: AppColors.mediaWhite,
       fontWeight: FontWeight.w700,

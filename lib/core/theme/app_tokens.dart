@@ -121,12 +121,20 @@ abstract final class AppDurations {
   static const Duration dialog = Duration(milliseconds: 220);
   static const Duration toast = Duration(milliseconds: 220);
   static const Duration tabSwitch = Duration(milliseconds: 200);
+
+  /// Theme switch: all tokens interpolate together.
+  static const Duration themeSwitch = Duration(milliseconds: 350);
+
+  /// Language switch: fade out, apply locale, fade back in.
+  static const Duration languageOut = Duration(milliseconds: 150);
+  static const Duration languageIn = Duration(milliseconds: 250);
 }
 
 abstract final class AppCurves {
   static const Curve standard = Curves.easeOutCubic;
   static const Curve emphasized = Curves.easeInOutCubicEmphasized;
   static const Curve sheet = Curves.easeOutCubic;
+  static const Curve themeSwitch = Curves.easeInOut;
 }
 
 /// Motion of the shared floating layers: tab switches, sheets and toasts.

@@ -303,6 +303,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get emptySearch => 'لا توجد نتائج مطابقة.';
 
   @override
+  String get detailsNoEpisodes => 'لا توجد حلقات متاحة بعد.';
+
+  @override
   String get clearAll => 'مسح الكل';
 
   @override

@@ -1,4 +1,5 @@
 import 'package:anilord/core/theme/app_colors.dart';
+import 'package:anilord/core/theme/app_surfaces.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/theme/app_typography.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
@@ -16,10 +17,9 @@ abstract final class AppTheme {
   /// Neutral canvases: white cards on an off-white page, charcoal or true
   /// black on the two dark appearances.
   static const Color lightSurface = AppColors.surfaceOnLight;
-  static const Color lightScaffold = Color(0xFFF6F6F7);
+  static const Color lightScaffold = AppColors.lightScaffold;
   static const Color blackSurface = AppColors.splashDark;
 
-  static const Color hairlineAlpha = Color(0x14000000);
 
   static const FlexSubThemesData _subThemes = FlexSubThemesData(
     interactionEffects: true,
@@ -86,7 +86,12 @@ abstract final class AppTheme {
           : base.colorScheme.onSurfaceVariant,
     );
     final TextTheme textTheme = AppTypography.apply(base.textTheme, scheme);
-    final Color hairline = scheme.onSurface.withValues(alpha: 0.08);
+    final AppSurfaces surfaces = AppSurfaces.fromScheme(
+      brightness: base.brightness,
+      scheme: scheme,
+      background: base.scaffoldBackgroundColor,
+      amoled: base.scaffoldBackgroundColor == Colors.black,
+    );
     // One neutral interaction language: hover, focus, splash and highlight are
     // a low onSurface wash, never brand red. Red stays on primary actions and
     // the active state.
@@ -104,6 +109,7 @@ abstract final class AppTheme {
       textTheme: textTheme,
       extensions: <ThemeExtension<dynamic>>[
         isDark ? AppSemanticColors.dark : AppSemanticColors.light,
+        surfaces,
       ],
       // One transition language everywhere. Android uses the predictive-back
       // transition where the system offers it, and falls back to the same soft
@@ -195,8 +201,10 @@ abstract final class AppTheme {
       snackBarTheme: SnackBarThemeData(
         backgroundColor: isDark
             ? scheme.surfaceContainerHighest
-            : const Color(0xFF23201F),
-        contentTextStyle: textTheme.bodyMedium?.copyWith(color: Colors.white),
+            : scheme.inverseSurface,
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: scheme.onInverseSurface,
+        ),
         behavior: SnackBarBehavior.floating,
         elevation: 0,
         shape: const RoundedRectangleBorder(borderRadius: AppRadii.mediumShape),
@@ -214,9 +222,9 @@ abstract final class AppTheme {
         dividerColor: Colors.transparent,
       ),
       dividerTheme: DividerThemeData(
-        color: hairline,
-        space: 0.5,
-        thickness: 0.5,
+        color: surfaces.divider,
+        space: surfaces.dividerThickness,
+        thickness: surfaces.dividerThickness,
       ),
       listTileTheme: ListTileThemeData(
         iconColor: scheme.onSurfaceVariant,
