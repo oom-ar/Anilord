@@ -12,6 +12,7 @@ import 'package:anilord/core/sources/providers.dart';
 import 'package:anilord/core/startup/startup_guard.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/utils/rotation.dart';
 import 'package:anilord/core/widgets/anime_list_card.dart';
 import 'package:anilord/core/widgets/card_actions.dart';
@@ -46,9 +47,7 @@ class _EpisodeSlot {
   LatestEnrichmentHandle? handle;
 
   static bool _isComplete(LatestEpisode item) =>
-      item.rating != null &&
-      item.genres.isNotEmpty &&
-      item.releasedAt != null;
+      item.rating != null && item.genres.isNotEmpty && item.releasedAt != null;
 
   void dispose() {
     handle?.cancel();
@@ -157,24 +156,26 @@ class _LatestScreenState extends ConsumerState<LatestScreen> {
       final Completer<List<LatestEpisode>> first =
           Completer<List<LatestEpisode>>();
       await _batch?.cancel();
-      _batch = repository.latestBatches(cancelTag: _cancelTag).listen(
-        (PagedResult<LatestEpisode> batch) {
-          _more = batch.hasNextPage;
-          if (first.isCompleted) {
-            _appendBatch(batch.items);
-          } else if (batch.items.isNotEmpty) {
-            // Wait for the first catalogue with content; the empty snapshots
-            // of a failing source must not decide the first page.
-            first.complete(batch.items);
-          }
-        },
-        onError: (Object error, StackTrace stack) {
-          if (!first.isCompleted) first.completeError(error, stack);
-        },
-        onDone: () {
-          if (!first.isCompleted) first.complete(const <LatestEpisode>[]);
-        },
-      );
+      _batch = repository
+          .latestBatches(cancelTag: _cancelTag)
+          .listen(
+            (PagedResult<LatestEpisode> batch) {
+              _more = batch.hasNextPage;
+              if (first.isCompleted) {
+                _appendBatch(batch.items);
+              } else if (batch.items.isNotEmpty) {
+                // Wait for the first catalogue with content; the empty snapshots
+                // of a failing source must not decide the first page.
+                first.complete(batch.items);
+              }
+            },
+            onError: (Object error, StackTrace stack) {
+              if (!first.isCompleted) first.completeError(error, stack);
+            },
+            onDone: () {
+              if (!first.isCompleted) first.complete(const <LatestEpisode>[]);
+            },
+          );
       final List<LatestEpisode> items = await first.future;
       if (items.isNotEmpty) StartupGuard.markFirstContent();
       return items;
@@ -185,8 +186,9 @@ class _LatestScreenState extends ConsumerState<LatestScreen> {
       for (final List<LatestEpisode> page in _controller.value.pages)
         for (final LatestEpisode item in page) item.episodeRef.opaque,
     };
-    final PagedResult<LatestEpisode> next = await repository
-        .nextLatestEpisodes(cancelTag: _cancelTag);
+    final PagedResult<LatestEpisode> next = await repository.nextLatestEpisodes(
+      cancelTag: _cancelTag,
+    );
     _more = next.hasNextPage;
     return <LatestEpisode>[
       for (final LatestEpisode item in next.items)
@@ -425,14 +427,14 @@ class _LatestScreenState extends ConsumerState<LatestScreen> {
                         fetchNextPage: _controller.fetchNextPage,
                         builderDelegate:
                             PagedChildBuilderDelegate<LatestEpisode>(
-                              itemBuilder:
-                                  (
-                                    BuildContext context,
-                                    LatestEpisode item,
-                                    int index,
-                                  ) => _card(context, item, index),
-                              firstPageProgressIndicatorBuilder:
-                                  (BuildContext context) => const CardsSkeleton(),
+                              itemBuilder: (
+                                BuildContext context,
+                                LatestEpisode item,
+                                int index,
+                              ) => _card(context, item, index),
+                              firstPageProgressIndicatorBuilder: (
+                                BuildContext context,
+                              ) => const CardsSkeleton(),
                               firstPageErrorIndicatorBuilder:
                                   (BuildContext context, Object error) =>
                                       AppErrorState(
@@ -446,8 +448,9 @@ class _LatestScreenState extends ConsumerState<LatestScreen> {
                                     icon: AppIcons.television,
                                     message: l10n.emptyLatest,
                                   ),
-                              newPageProgressIndicatorBuilder:
-                                  (BuildContext context) => const PagingFooter(),
+                              newPageProgressIndicatorBuilder: (
+                                BuildContext context,
+                              ) => const PagingFooter(),
                               newPageErrorIndicatorBuilder:
                                   (BuildContext context, Object error) =>
                                       PagingErrorRow(
@@ -565,7 +568,7 @@ class _LatestEpisodeCardState extends State<_LatestEpisodeCard> {
             unawaited(showLatestEpisodeActions(context, screen.ref, item));
           },
         );
-        if (!_isNew) return card;
+        if (!_isNew || prefersReducedMotion(context)) return card;
         return card
             .animate()
             .fadeIn(duration: AppDurations.normal)

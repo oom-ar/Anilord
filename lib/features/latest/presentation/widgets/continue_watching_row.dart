@@ -7,6 +7,7 @@ import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_surfaces.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/card_actions_sheet.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
@@ -33,7 +34,7 @@ class ContinueWatchingRow extends ConsumerWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
 
     return AnimatedSize(
-      duration: AppDurations.normal,
+      duration: motionDuration(context, AppDurations.normal),
       curve: AppCurves.standard,
       alignment: AlignmentDirectional.topStart,
       child: Column(
@@ -161,7 +162,7 @@ class _Card extends ConsumerWidget {
 
     return AnimatedOpacity(
       opacity: entry.leaving ? 0 : 1,
-      duration: AppDurations.fast,
+      duration: motionDuration(context, AppDurations.fast),
       curve: AppCurves.standard,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

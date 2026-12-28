@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/features/downloads/data/media_library.dart';
 import 'package:anilord/features/notifications/data/notification_service.dart';
 import 'package:flutter/services.dart';
@@ -87,11 +88,8 @@ class PermissionStep {
 
 /// The steps, in order: the ones already granted are dropped before showing.
 const List<PermissionStep> kPermissionSteps = <PermissionStep>[
-  PermissionStep(
-    AppPermission.notifications,
-    Icons.notifications_active_rounded,
-  ),
-  PermissionStep(AppPermission.storage, Icons.sd_storage_rounded),
-  PermissionStep(AppPermission.background, Icons.sync_rounded),
-  PermissionStep(AppPermission.battery, Icons.battery_saver_rounded),
+  PermissionStep(AppPermission.notifications, AppIcons.bellRinging),
+  PermissionStep(AppPermission.storage, AppIcons.hardDrives),
+  PermissionStep(AppPermission.background, AppIcons.arrowsClockwise),
+  PermissionStep(AppPermission.battery, AppIcons.batteryCharging),
 ];

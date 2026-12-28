@@ -10,6 +10,7 @@ import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_density.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/card_actions.dart';
@@ -207,56 +208,65 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                   AppSpacing.xs,
                   0,
                 ),
-                child: _selecting
-                    ? _selectionHeader(theme, scheme, l10n)
-                    : Row(
-                        children: <Widget>[
-                          IconButton(
-                            onPressed: () => context.pop(),
-                            tooltip: l10n.backLabel,
-                            icon: Icon(
-                              Directionality.of(context) == TextDirection.rtl
-                                  ? AppIcons.caretRight
-                                  : AppIcons.caretLeft,
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              l10n.downloadsTitle,
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
+                child: AnimatedSwitcher(
+                  duration: motionDuration(context, AppDurations.fast),
+                  switchInCurve: AppCurves.standard,
+                  switchOutCurve: AppCurves.standard,
+                  child: _selecting
+                      ? KeyedSubtree(
+                          key: const ValueKey<String>('downloads-selection'),
+                          child: _selectionHeader(theme, scheme, l10n),
+                        )
+                      : Row(
+                          key: const ValueKey<String>('downloads-header'),
+                          children: <Widget>[
+                            IconButton(
+                              onPressed: () => context.pop(),
+                              tooltip: l10n.backLabel,
+                              icon: Icon(
+                                Directionality.of(context) == TextDirection.rtl
+                                    ? AppIcons.caretRight
+                                    : AppIcons.caretLeft,
                               ),
                             ),
-                          ),
-                          if (anyActive)
-                            IconButton(
-                              onPressed: () async {
-                                final DownloadService service = await ref.read(
-                                  downloadServiceProvider.future,
-                                );
-                                await service.pauseAll();
-                                if (!context.mounted) return;
-                                AppToast.success(
-                                  context,
-                                  const ToastMessage(ToastKey.downloadsPaused),
-                                );
-                              },
-                              tooltip: l10n.downloadsPauseAll,
-                              icon: const Icon(AppIcons.pauseCircle),
+                            Expanded(
+                              child: Text(
+                                l10n.downloadsTitle,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
-                          if (anyPaused)
-                            IconButton(
-                              onPressed: () async {
-                                final DownloadService service = await ref.read(
-                                  downloadServiceProvider.future,
-                                );
-                                await service.resumeAll();
-                              },
-                              tooltip: l10n.downloadsResumeAll,
-                              icon: const Icon(AppIcons.playCircle),
-                            ),
-                        ],
-                      ),
+                            if (anyActive)
+                              IconButton(
+                                onPressed: () async {
+                                  final DownloadService service = await ref
+                                      .read(downloadServiceProvider.future);
+                                  await service.pauseAll();
+                                  if (!context.mounted) return;
+                                  AppToast.success(
+                                    context,
+                                    const ToastMessage(
+                                      ToastKey.downloadsPaused,
+                                    ),
+                                  );
+                                },
+                                tooltip: l10n.downloadsPauseAll,
+                                icon: const Icon(AppIcons.pauseCircle),
+                              ),
+                            if (anyPaused)
+                              IconButton(
+                                onPressed: () async {
+                                  final DownloadService service = await ref
+                                      .read(downloadServiceProvider.future);
+                                  await service.resumeAll();
+                                },
+                                tooltip: l10n.downloadsResumeAll,
+                                icon: const Icon(AppIcons.playCircle),
+                              ),
+                          ],
+                        ),
+                ),
               ),
               const _StorageSummary(),
               Padding(
@@ -277,7 +287,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
               ),
               Expanded(
                 child: AnimatedSwitcher(
-                  duration: AppDurations.fast,
+                  duration: motionDuration(context, AppDurations.fast),
                   switchInCurve: AppCurves.standard,
                   switchOutCurve: AppCurves.standard,
                   child: _segment == 0
@@ -303,7 +313,6 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       ),
     );
   }
-
 }
 
 class _StorageSummary extends ConsumerWidget {
@@ -395,7 +404,7 @@ class _SmoothProgress extends StatelessWidget {
     final double target = value.clamp(0.0, 1.0);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: target),
-      duration: const Duration(milliseconds: 420),
+      duration: motionDuration(context, const Duration(milliseconds: 420)),
       curve: Curves.linear,
       builder: (BuildContext context, double progress, Widget? child) =>
           ClipRRect(
@@ -440,7 +449,7 @@ class _Segments extends StatelessWidget {
               child: GestureDetector(
                 onTap: () => onChanged(index),
                 child: AnimatedContainer(
-                  duration: AppDurations.fast,
+                  duration: motionDuration(context, AppDurations.fast),
                   curve: AppCurves.standard,
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   alignment: Alignment.center,
@@ -482,23 +491,33 @@ class _ActiveList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     if (items.isEmpty) {
-      return AppEmptyState(
-        icon: AppIcons.downloadSimple,
-        message: l10n.downloadsEmptyActive,
+      return AppStateSwitcher(
+        child: KeyedSubtree(
+          key: const ValueKey<String>('active-empty'),
+          child: AppEmptyState(
+            icon: AppIcons.downloadSimple,
+            message: l10n.downloadsEmptyActive,
+          ),
+        ),
       );
     }
-    return ListView.separated(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        AppSpacing.md,
-        0,
-        AppSpacing.md,
-        MediaQuery.viewPaddingOf(context).bottom + AppSpacing.xl,
+    return AppStateSwitcher(
+      child: KeyedSubtree(
+        key: const ValueKey<String>('active-list'),
+        child: ListView.separated(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            AppSpacing.md,
+            0,
+            AppSpacing.md,
+            MediaQuery.viewPaddingOf(context).bottom + AppSpacing.xl,
+          ),
+          itemCount: items.length,
+          separatorBuilder: (BuildContext context, int index) =>
+              const SizedBox(height: AppSpacing.md),
+          itemBuilder: (BuildContext context, int index) =>
+              _ActiveRow(item: items[index], onDelete: onDelete),
+        ),
       ),
-      itemCount: items.length,
-      separatorBuilder: (BuildContext context, int index) =>
-          const SizedBox(height: AppSpacing.md),
-      itemBuilder: (BuildContext context, int index) =>
-          _ActiveRow(item: items[index], onDelete: onDelete),
     );
   }
 }
@@ -604,8 +623,8 @@ class _ActiveRow extends ConsumerWidget {
             tooltip: running
                 ? l10n.downloadPause
                 : failed
-                    ? l10n.downloadRetry
-                    : l10n.downloadResume,
+                ? l10n.downloadRetry
+                : l10n.downloadResume,
             visualDensity: VisualDensity.compact,
             onPressed: () async {
               final DownloadService service = await ref.read(
@@ -674,9 +693,14 @@ class _CompletedList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     if (items.isEmpty) {
-      return AppEmptyState(
-        icon: AppIcons.checkCircle,
-        message: l10n.downloadsEmptyCompleted,
+      return AppStateSwitcher(
+        child: KeyedSubtree(
+          key: const ValueKey<String>('completed-empty'),
+          child: AppEmptyState(
+            icon: AppIcons.checkCircle,
+            message: l10n.downloadsEmptyCompleted,
+          ),
+        ),
       );
     }
 
@@ -689,33 +713,38 @@ class _CompletedList extends ConsumerWidget {
     }
     final List<String> keys = groups.keys.toList(growable: false);
 
-    return ListView.builder(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        AppSpacing.md,
-        0,
-        AppSpacing.md,
-        MediaQuery.viewPaddingOf(context).bottom + AppSpacing.xl,
-      ),
-      itemCount: keys.length,
-      itemBuilder: (BuildContext context, int index) {
-        final List<DownloadItem> group = groups[keys[index]]!
-          ..sort(
-            (DownloadItem a, DownloadItem b) =>
-                a.episodeNumber.compareTo(b.episodeNumber),
-          );
-        return Padding(
-          padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.md),
-          child: _Group(
-            anime: group.first.anime,
-            items: group,
-            onDelete: onDelete,
-            selected: selected,
-            selecting: selecting,
-            onToggle: onToggle,
-            onSelectMode: onSelectMode,
+    return AppStateSwitcher(
+      child: KeyedSubtree(
+        key: const ValueKey<String>('completed-list'),
+        child: ListView.builder(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            AppSpacing.md,
+            0,
+            AppSpacing.md,
+            MediaQuery.viewPaddingOf(context).bottom + AppSpacing.xl,
           ),
-        );
-      },
+          itemCount: keys.length,
+          itemBuilder: (BuildContext context, int index) {
+            final List<DownloadItem> group = groups[keys[index]]!
+              ..sort(
+                (DownloadItem a, DownloadItem b) =>
+                    a.episodeNumber.compareTo(b.episodeNumber),
+              );
+            return Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.md),
+              child: _Group(
+                anime: group.first.anime,
+                items: group,
+                onDelete: onDelete,
+                selected: selected,
+                selecting: selecting,
+                onToggle: onToggle,
+                onSelectMode: onSelectMode,
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }

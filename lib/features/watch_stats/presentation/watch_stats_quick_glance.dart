@@ -4,6 +4,7 @@ import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/features/watch_stats/data/watch_stats_providers.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,57 +25,59 @@ class WatchStatsQuickGlance extends ConsumerWidget {
     final int episodes = totals?.uniqueEpisodes ?? 0;
     final int streak = totals?.currentStreak ?? 0;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => context.push(AppRoutes.watchStats),
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: _QuickItem(
-                icon: AppIcons.clock,
-                value: seconds,
-                label: l10n.watchStatsQuickLabel,
-                // The units come from the interface language and the digits
-                // from the numbers setting, like every other count.
-                format: (int v) => numbers.text(
-                  v < 3600
-                      ? l10n.durationMinutesShort((v / 60).round())
-                      : l10n.durationHoursShort((v / 3600).floor()),
+    final Widget card = Material(
+      color: scheme.surfaceContainerHighest,
+      borderRadius: AppRadii.largeShape,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.push(AppRoutes.watchStats),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: _QuickItem(
+                  icon: AppIcons.clock,
+                  value: seconds,
+                  label: l10n.watchStatsQuickLabel,
+                  // The units come from the interface language and the digits
+                  // from the numbers setting, like every other count.
+                  format: (int v) => numbers.text(
+                    v < 3600
+                        ? l10n.durationMinutesShort((v / 60).round())
+                        : l10n.durationHoursShort((v / 3600).floor()),
+                  ),
                 ),
               ),
-            ),
-            _divider(scheme),
-            Expanded(
-              child: _QuickItem(
-                icon: AppIcons.playCircle,
-                value: episodes,
-                label: l10n.watchStatsEpisodesLabel,
-                format: (int v) => numbers.integer(v),
+              _divider(scheme),
+              Expanded(
+                child: _QuickItem(
+                  icon: AppIcons.playCircle,
+                  value: episodes,
+                  label: l10n.watchStatsEpisodesLabel,
+                  format: (int v) => numbers.integer(v),
+                ),
               ),
-            ),
-            _divider(scheme),
-            Expanded(
-              child: _QuickItem(
-                icon: AppIcons.fireFill,
-                iconColor: AppColors.keyData,
-                value: streak,
-                label: l10n.watchStatsStreakLabel,
-                format: (int v) => numbers.integer(v),
+              _divider(scheme),
+              Expanded(
+                child: _QuickItem(
+                  icon: AppIcons.fireFill,
+                  iconColor: AppColors.keyData,
+                  value: streak,
+                  label: l10n.watchStatsStreakLabel,
+                  format: (int v) => numbers.integer(v),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ).animate().fadeIn(duration: const Duration(milliseconds: 600));
+    );
+    if (prefersReducedMotion(context)) return card;
+    return card.animate().fadeIn(duration: const Duration(milliseconds: 600));
   }
 
   Widget _divider(ColorScheme scheme) {
@@ -110,7 +113,7 @@ class _QuickItem extends StatelessWidget {
         const SizedBox(height: 2),
         TweenAnimationBuilder<double>(
           tween: Tween<double>(begin: 0, end: value.toDouble()),
-          duration: const Duration(milliseconds: 600),
+          duration: motionDuration(context, const Duration(milliseconds: 600)),
           builder: (BuildContext context, double v, Widget? child) {
             return Text(
               format(v.round()),

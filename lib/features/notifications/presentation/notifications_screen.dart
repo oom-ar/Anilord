@@ -12,6 +12,7 @@ import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
+import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/notifications/data/notification_center_providers.dart';
 import 'package:anilord/features/notifications/data/notification_store.dart';
@@ -115,46 +116,62 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           ),
         ],
       ),
-      body: items.when(
-        loading: () => const _Skeleton(),
-        error: (Object error, StackTrace stack) => const _Skeleton(),
-        data: (List<AppNotification> list) {
-          if (list.isEmpty) return _Empty(l10n: l10n);
-          final List<Widget> children = <Widget>[];
-          _group(
-            children,
-            list,
-            l10n.notificationsToday,
-            (AppNotification item) =>
-                _isSameDay(item.createdAt, DateTime.now()),
-          );
-          _group(
-            children,
-            list,
-            l10n.notificationsYesterday,
-            (AppNotification item) => _isSameDay(
-              item.createdAt,
-              DateTime.now().subtract(const Duration(days: 1)),
-            ),
-          );
-          _group(
-            children,
-            list,
-            l10n.notificationsOlder,
-            (AppNotification item) =>
-                item.createdAt.isBefore(
-                  DateTime.now().subtract(const Duration(days: 1)),
-                ) &&
-                !_isSameDay(item.createdAt, DateTime.now()),
-          );
-          return ListView(
-            padding: EdgeInsetsDirectional.only(
-              top: AppSpacing.sm,
-              bottom: MediaQuery.viewPaddingOf(context).bottom + AppSpacing.xl,
-            ),
-            children: children,
-          );
-        },
+      body: AppStateSwitcher(
+        child: items.when(
+          loading: () =>
+              const _Skeleton(key: ValueKey<String>('notifications-loading')),
+          error: (Object error, StackTrace stack) => AppErrorState(
+            key: const ValueKey<String>('notifications-error'),
+            icon: AppIcons.wifiSlash,
+            message: l10n.errorLoad,
+            retryLabel: l10n.retry,
+            onRetry: () => ref.invalidate(notificationsProvider),
+          ),
+          data: (List<AppNotification> list) {
+            if (list.isEmpty) {
+              return _Empty(
+                key: const ValueKey<String>('notifications-empty'),
+                l10n: l10n,
+              );
+            }
+            final List<Widget> children = <Widget>[];
+            _group(
+              children,
+              list,
+              l10n.notificationsToday,
+              (AppNotification item) =>
+                  _isSameDay(item.createdAt, DateTime.now()),
+            );
+            _group(
+              children,
+              list,
+              l10n.notificationsYesterday,
+              (AppNotification item) => _isSameDay(
+                item.createdAt,
+                DateTime.now().subtract(const Duration(days: 1)),
+              ),
+            );
+            _group(
+              children,
+              list,
+              l10n.notificationsOlder,
+              (AppNotification item) =>
+                  item.createdAt.isBefore(
+                    DateTime.now().subtract(const Duration(days: 1)),
+                  ) &&
+                  !_isSameDay(item.createdAt, DateTime.now()),
+            );
+            return ListView(
+              key: const ValueKey<String>('notifications-list'),
+              padding: EdgeInsetsDirectional.only(
+                top: AppSpacing.sm,
+                bottom:
+                    MediaQuery.viewPaddingOf(context).bottom + AppSpacing.xl,
+              ),
+              children: children,
+            );
+          },
+        ),
       ),
     );
   }
@@ -368,7 +385,7 @@ class _NotificationRow extends ConsumerWidget {
 }
 
 class _Empty extends StatelessWidget {
-  const _Empty({required this.l10n});
+  const _Empty({required this.l10n, super.key});
 
   final AppLocalizations l10n;
 
@@ -397,7 +414,7 @@ class _Empty extends StatelessWidget {
 }
 
 class _Skeleton extends StatelessWidget {
-  const _Skeleton();
+  const _Skeleton({super.key});
 
   @override
   Widget build(BuildContext context) {

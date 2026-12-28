@@ -7,6 +7,7 @@ import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_text_styles.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/features/library/data/library_providers.dart';
@@ -76,7 +77,7 @@ class _WatchStatsScreenState extends ConsumerState<WatchStatsScreen> {
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: EdgeInsets.fromLTRB(
+          padding: EdgeInsetsDirectional.fromSTEB(
             AppSpacing.md,
             AppSpacing.md,
             AppSpacing.md,
@@ -437,26 +438,34 @@ class _PeriodControl extends StatelessWidget {
         children: _Period.values.map((_Period p) {
           final bool selected = p == value;
           return Expanded(
-            child: GestureDetector(
-              onTap: () => onChanged(p),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                margin: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: selected
-                      ? Theme.of(context).colorScheme.primary
-                      : AppColors.transparent,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  labels[p]!,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            child: Semantics(
+              button: true,
+              selected: selected,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(p),
+                child: AnimatedContainer(
+                  duration: motionDuration(
+                    context,
+                    const Duration(milliseconds: 200),
+                  ),
+                  margin: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
                     color: selected
-                        ? Theme.of(context).colorScheme.onPrimary
-                        : Theme.of(context).colorScheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
+                        ? Theme.of(context).colorScheme.primary
+                        : AppColors.transparent,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    labels[p]!,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: selected
+                          ? Theme.of(context).colorScheme.onPrimary
+                          : Theme.of(context).colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               ),
@@ -563,6 +572,7 @@ class _StreakCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final ColorScheme scheme = Theme.of(context).colorScheme;
+    final AppNumbers numbers = appNumbersOf(context);
     final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -578,13 +588,13 @@ class _StreakCard extends StatelessWidget {
               const Icon(AppIcons.fireFill, color: AppColors.keyData, size: 32),
               const SizedBox(width: AppSpacing.sm),
               Text(
-                '${data.currentStreak}',
+                numbers.integer(data.currentStreak),
                 style: Theme.of(context).textTheme.headlineMedium
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const Spacer(),
               Text(
-                l10n.watchStatsLongestStreak(data.longestStreak),
+                numbers.text(l10n.watchStatsLongestStreak(data.longestStreak)),
                 style: Theme.of(context).textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),

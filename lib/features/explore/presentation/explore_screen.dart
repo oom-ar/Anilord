@@ -18,10 +18,12 @@ import 'package:anilord/core/sources/support/title_normalization.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/utils/rotation.dart';
 import 'package:anilord/core/widgets/anime_grid_card.dart';
 import 'package:anilord/core/widgets/anime_list_card.dart';
+import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/card_actions.dart';
 import 'package:anilord/core/widgets/cards_skeleton.dart';
@@ -479,6 +481,10 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final AnimeCardLayout layout = ref.watch(appSettingsProvider).cardLayout;
+    final List<String> recent = ref.watch(recentSearchesProvider);
+    // With no history yet, focusing the empty field keeps the suggestions
+    // visible instead of showing an empty screen.
+    final bool showRecents = _showRecents && recent.isNotEmpty;
     ref.listen<AnimeFilters?>(exploreRequestProvider, (
       AnimeFilters? previous,
       AnimeFilters? next,
@@ -564,16 +570,35 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
                   ],
                 ),
               ),
-              if (_activeFilters > 0) _activeFiltersRow(l10n),
+              AnimatedSwitcher(
+                duration: motionDuration(context, AppDurations.normal),
+                switchInCurve: AppCurves.standard,
+                switchOutCurve: AppCurves.standard,
+                transitionBuilder:
+                    (Widget child, Animation<double> animation) =>
+                        SizeTransition(
+                          sizeFactor: animation,
+                          alignment: Alignment.topCenter,
+                          child: FadeTransition(
+                            opacity: animation,
+                            child: child,
+                          ),
+                        ),
+                child: _activeFilters > 0
+                    ? _activeFiltersRow(l10n)
+                    : const SizedBox.shrink(
+                        key: ValueKey<String>('no-filters'),
+                      ),
+              ),
               Expanded(
                 child: AnimatedSwitcher(
-                  duration: AppDurations.normal,
+                  duration: motionDuration(context, AppDurations.normal),
                   switchInCurve: AppCurves.standard,
                   switchOutCurve: AppCurves.standard,
-                  child: _showRecents
+                  child: showRecents
                       ? KeyedSubtree(
                           key: const ValueKey<String>('recents'),
-                          child: _recentSearchesView(l10n),
+                          child: _recentSearchesView(l10n, recent),
                         )
                       : _idle
                       ? KeyedSubtree(
@@ -593,10 +618,9 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
     );
   }
 
-  Widget _recentSearchesView(AppLocalizations l10n) {
+  Widget _recentSearchesView(AppLocalizations l10n, List<String> recent) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
-    final List<String> recent = ref.watch(recentSearchesProvider);
     if (recent.isEmpty) return const SizedBox.shrink();
 
     return Column(
@@ -841,6 +865,10 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
   /// The explicit search state decides what is shown: skeleton while any
   /// source is still pending with no items, error when every source failed,
   /// «لا توجد نتائج» only after every source finished with an empty merge.
+  Widget _state(String key, Widget child) => AppStateSwitcher(
+    child: KeyedSubtree(key: ValueKey<String>(key), child: child),
+  );
+
   Widget _resultsBody(
     AppLocalizations l10n,
     SearchState state,
@@ -851,48 +879,84 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
         case SearchPhase.idle:
         case SearchPhase.loading:
         case SearchPhase.partial:
-          return const CardsSkeleton();
+          return _state(
+            'search-loading-${state.generation}',
+            const CardsSkeleton(),
+          );
         case SearchPhase.empty:
           if (_didYouMean != null &&
               _didYouMeanGeneration == state.generation) {
-            return Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                TextButton(
-                  onPressed: () => _runDidYouMean(_didYouMean!),
-                  child: Text(l10n.didYouMean(_didYouMean!)),
+            final ThemeData theme = Theme.of(context);
+            final ColorScheme scheme = theme.colorScheme;
+            return _state(
+              'search-empty-${state.generation}',
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: AppSpacing.xxl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      AppIcons.magnifyingGlass,
+                      size: AppSizes.iconXLarge,
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      l10n.emptySearch,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppButton(
+                      label: l10n.didYouMean(_didYouMean!),
+                      onPressed: () => _runDidYouMean(_didYouMean!),
+                      variant: AppButtonVariant.secondary,
+                      compact: true,
+                    ),
+                  ],
                 ),
-              ],
+              ),
             );
           }
-          return AppEmptyState(
-            icon: AppIcons.magnifyingGlass,
-            message: l10n.emptySearch,
+          return _state(
+            'search-empty-${state.generation}',
+            AppEmptyState(
+              icon: AppIcons.magnifyingGlass,
+              message: l10n.emptySearch,
+            ),
           );
         case SearchPhase.error:
-          return AppErrorState(
-            icon: AppIcons.wifiSlash,
-            message: l10n.errorLoad,
-            retryLabel: l10n.retry,
-            onRetry: _retryResults,
+          return _state(
+            'search-error-${state.generation}',
+            AppErrorState(
+              icon: AppIcons.wifiSlash,
+              message: l10n.errorLoad,
+              retryLabel: l10n.retry,
+              onRetry: _retryResults,
+            ),
           );
         case SearchPhase.results:
           return const SizedBox.shrink();
       }
     }
-    return Column(
-      children: [
-        if (_didYouMean != null && _didYouMeanGeneration == state.generation)
-          Padding(
-            padding: const EdgeInsetsDirectional.all(AppSpacing.sm),
-            child: TextButton(
-              onPressed: () => _runDidYouMean(_didYouMean!),
-              child: Text(l10n.didYouMean(_didYouMean!)),
+    return _state(
+      'search-results-${state.generation}',
+      Column(
+        children: [
+          if (_didYouMean != null && _didYouMeanGeneration == state.generation)
+            Padding(
+              padding: const EdgeInsetsDirectional.all(AppSpacing.sm),
+              child: TextButton(
+                onPressed: () => _runDidYouMean(_didYouMean!),
+                child: Text(l10n.didYouMean(_didYouMean!)),
+              ),
             ),
-          ),
-        Expanded(child: builder(state.items)),
-        if (state.isPending) const LinearProgressIndicator(minHeight: 2),
-      ],
+          Expanded(child: builder(state.items)),
+          if (state.isPending) const LinearProgressIndicator(minHeight: 2),
+        ],
+      ),
     );
   }
 
@@ -991,6 +1055,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
     );
 
     return SizedBox(
+      key: ValueKey<String>('filters-$_activeFilters'),
       height: 40,
       child: ListView(
         scrollDirection: Axis.horizontal,

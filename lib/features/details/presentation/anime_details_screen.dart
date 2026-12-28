@@ -292,9 +292,8 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                             icon: AppIcons.wifiSlash,
                             message: l10n.errorLoad,
                             retryLabel: l10n.retry,
-                            onRetry: () => ref.invalidate(
-                              animeEpisodesProvider(animeRef),
-                            ),
+                            onRetry: () =>
+                                ref.invalidate(animeEpisodesProvider(animeRef)),
                           )
                         : episodes.isEmpty
                         ? AppEmptyState(
@@ -1059,7 +1058,10 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                 ),
               ),
               if (index != rows.length - 1)
-                const AppDivider(indent: AppSpacing.md, endIndent: AppSpacing.md),
+                const AppDivider(
+                  indent: AppSpacing.md,
+                  endIndent: AppSpacing.md,
+                ),
             ],
           ],
         ),
@@ -1979,7 +1981,11 @@ class _DetailsSkeleton extends StatelessWidget {
                         ),
                         foregroundColor: AppColors.mediaWhite,
                       ),
-                      icon: const Icon(AppIcons.arrowLeft),
+                      icon: Icon(
+                        Directionality.of(context) == TextDirection.rtl
+                            ? AppIcons.arrowRight
+                            : AppIcons.arrowLeft,
+                      ),
                     ),
                   ),
                 ),

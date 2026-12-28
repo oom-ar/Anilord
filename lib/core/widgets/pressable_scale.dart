@@ -1,4 +1,5 @@
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The one press feedback of the app: a 0.98 scale over 120ms, and a 2px
@@ -43,6 +44,10 @@ class _PressableScaleState extends State<PressableScale> {
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
     final Color ring = scheme.onSurface.withValues(alpha: 0.5);
+    final Duration duration = motionDuration(
+      context,
+      const Duration(milliseconds: 120),
+    );
 
     return FocusableActionDetector(
       enabled: widget.enabled,
@@ -57,10 +62,10 @@ class _PressableScaleState extends State<PressableScale> {
         onPointerCancel: (_) => _setPointer(false),
         child: AnimatedScale(
           scale: widget.enabled && _pressed ? widget.scale : 1,
-          duration: const Duration(milliseconds: 120),
+          duration: duration,
           curve: AppCurves.standard,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
+            duration: duration,
             curve: AppCurves.standard,
             foregroundDecoration: _focused
                 ? BoxDecoration(

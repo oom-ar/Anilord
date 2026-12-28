@@ -4,10 +4,12 @@ import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/navigation/focus_policy.dart';
 import 'package:anilord/core/navigation/navigation_guard.dart';
+import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/settings/app_settings.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/anime_grid_card.dart';
 import 'package:anilord/core/widgets/anime_list_card.dart';
@@ -28,6 +30,7 @@ import 'package:anilord/features/library/domain/watch_progress.dart';
 import 'package:anilord/features/library/presentation/library_labels.dart';
 import 'package:anilord/features/library/presentation/widgets/library_sort_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -282,7 +285,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                   AppSpacing.xs,
                 ),
                 child: AnimatedSwitcher(
-                  duration: AppDurations.fast,
+                  duration: motionDuration(context, AppDurations.fast),
                   switchInCurve: AppCurves.standard,
                   switchOutCurve: AppCurves.standard,
                   child: _searching
@@ -567,14 +570,19 @@ class _SectionList extends ConsumerWidget {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
 
-    if (loading) return const CardsSkeleton();
+    if (loading) {
+      return _state('library-loading-${section.name}', const CardsSkeleton());
+    }
 
     if (failed) {
-      return AppErrorState(
-        icon: AppIcons.wifiSlash,
-        message: l10n.errorLoad,
-        retryLabel: l10n.retry,
-        onRetry: onRetry,
+      return _state(
+        'library-error-${section.name}',
+        AppErrorState(
+          icon: AppIcons.wifiSlash,
+          message: l10n.errorLoad,
+          retryLabel: l10n.retry,
+          onRetry: onRetry,
+        ),
       );
     }
 
@@ -599,101 +607,53 @@ class _SectionList extends ConsumerWidget {
 
     if (items.isEmpty) {
       if (needle.isNotEmpty) {
-        return Padding(
-          padding: const EdgeInsetsDirectional.only(top: AppSpacing.xxl),
-          child: AppEmptyState(
-            icon: AppIcons.magnifyingGlass,
-            message: l10n.librarySearchEmpty,
+        return _state(
+          'library-search-empty-${section.name}',
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: AppSpacing.xxl),
+            child: AppEmptyState(
+              icon: AppIcons.magnifyingGlass,
+              message: l10n.librarySearchEmpty,
+            ),
           ),
         );
       }
-      return Padding(
-        padding: const EdgeInsetsDirectional.only(top: AppSpacing.xxl),
-        child: AppEmptyState(
-          icon: section.icon,
-          message: l10n.emptySection(section.label(l10n)),
+      return _state(
+        'library-empty-${section.name}',
+        Padding(
+          padding: const EdgeInsetsDirectional.only(top: AppSpacing.xxl),
+          child: AppEmptyState(
+            icon: section.icon,
+            message: l10n.emptySection(section.label(l10n)),
+            actionLabel: l10n.exploreTab,
+            onAction: () => context.go(AppRoutes.explore),
+          ),
         ),
       );
     }
 
     if (layout == AnimeCardLayout.grid) {
-      return DockInsetBuilder(
-        extra: AppSpacing.xl,
-        builder: (BuildContext context, double bottom) => GridView.builder(
-          key: PageStorageKey<String>('library-grid-${section.name}'),
-          padding: EdgeInsetsDirectional.fromSTEB(
-            AppSpacing.md,
-            AppSpacing.xs,
-            AppSpacing.md,
-            bottom,
-          ),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          gridDelegate: animeGridDelegate,
-          itemCount: items.length,
-          itemBuilder: (BuildContext context, int index) {
-            final LibraryEntry entry = items[index];
-            return SelectableCard(
-              selecting: selecting,
-              selected: selected.contains(entry.animeRef.opaque),
-              child: AnimeGridCard(
-                anime: entry.snapshot,
-                onTap: () {
-                  if (selecting) {
-                    onToggle(entry);
-                  } else {
-                    AppNavigation.pushOnce(
-                      context,
-                      '/anime/${entry.animeRef.opaque}',
-                      extra: entry.snapshot,
-                    );
-                  }
-                },
-                onLongPress: () {
-                  unawaited(cardLongPressHaptic());
-                  if (selecting) {
-                    onToggle(entry);
-                  } else {
-                    unawaited(
-                      showLibraryCardActions(
-                        context,
-                        ref,
-                        entry,
-                        onSelect: () => onSelectMode(entry),
-                      ),
-                    );
-                  }
-                },
-              ),
-            );
-          },
-        ),
-      );
-    }
-
-    return DockInsetBuilder(
-      extra: AppSpacing.xl,
-      builder: (BuildContext context, double bottom) => ListView.builder(
-        key: PageStorageKey<String>('library-${section.name}'),
-        padding: EdgeInsetsDirectional.fromSTEB(
-          AppSpacing.md,
-          0,
-          AppSpacing.md,
-          bottom,
-        ),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        itemCount: items.length,
-        itemBuilder: (BuildContext context, int index) {
-          final LibraryEntry entry = items[index];
-          final WatchProgress? last = section == LibrarySection.watching
-              ? latestProgress[entry.animeRef.opaque]
-              : null;
-
-          return Column(
-            children: <Widget>[
-              SelectableCard(
+      return _state(
+        'library-grid-${section.name}',
+        DockInsetBuilder(
+          extra: AppSpacing.xl,
+          builder: (BuildContext context, double bottom) => GridView.builder(
+            key: PageStorageKey<String>('library-grid-${section.name}'),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              AppSpacing.md,
+              AppSpacing.xs,
+              AppSpacing.md,
+              bottom,
+            ),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            gridDelegate: animeGridDelegate,
+            itemCount: items.length,
+            itemBuilder: (BuildContext context, int index) {
+              final LibraryEntry entry = items[index];
+              return SelectableCard(
                 selecting: selecting,
                 selected: selected.contains(entry.animeRef.opaque),
-                child: AnimeListCard.anime(
+                child: AnimeGridCard(
                   anime: entry.snapshot,
                   onTap: () {
                     if (selecting) {
@@ -722,44 +682,110 @@ class _SectionList extends ConsumerWidget {
                     }
                   },
                 ),
-              ),
-              if (last != null)
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(
-                    AppSpacing.md + _coverWidth + 14,
-                    AppSpacing.xxs,
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        l10n.lastWatchedEpisode(last.episodeNumber),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      ClipRRect(
-                        borderRadius: AppRadii.pillShape,
-                        child: LinearProgressIndicator(
-                          value: last.fraction,
-                          minHeight: 3,
-                          backgroundColor: scheme.surfaceContainerHighest,
-                          color: scheme.primary,
-                        ),
-                      ),
-                    ],
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    return _state(
+      'library-list-${section.name}',
+      DockInsetBuilder(
+        extra: AppSpacing.xl,
+        builder: (BuildContext context, double bottom) => ListView.builder(
+          key: PageStorageKey<String>('library-${section.name}'),
+          padding: EdgeInsetsDirectional.fromSTEB(
+            AppSpacing.md,
+            0,
+            AppSpacing.md,
+            bottom,
+          ),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          itemCount: items.length,
+          itemBuilder: (BuildContext context, int index) {
+            final LibraryEntry entry = items[index];
+            final WatchProgress? last = section == LibrarySection.watching
+                ? latestProgress[entry.animeRef.opaque]
+                : null;
+
+            return Column(
+              children: <Widget>[
+                SelectableCard(
+                  selecting: selecting,
+                  selected: selected.contains(entry.animeRef.opaque),
+                  child: AnimeListCard.anime(
+                    anime: entry.snapshot,
+                    onTap: () {
+                      if (selecting) {
+                        onToggle(entry);
+                      } else {
+                        AppNavigation.pushOnce(
+                          context,
+                          '/anime/${entry.animeRef.opaque}',
+                          extra: entry.snapshot,
+                        );
+                      }
+                    },
+                    onLongPress: () {
+                      unawaited(cardLongPressHaptic());
+                      if (selecting) {
+                        onToggle(entry);
+                      } else {
+                        unawaited(
+                          showLibraryCardActions(
+                            context,
+                            ref,
+                            entry,
+                            onSelect: () => onSelectMode(entry),
+                          ),
+                        );
+                      }
+                    },
                   ),
                 ),
-              if (index != items.length - 1) const AppCardDivider(),
-            ],
-          );
-        },
+                if (last != null)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      AppSpacing.md + _coverWidth + 14,
+                      AppSpacing.xxs,
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          l10n.lastWatchedEpisode(last.episodeNumber),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: AppRadii.pillShape,
+                          child: LinearProgressIndicator(
+                            value: last.fraction,
+                            minHeight: 3,
+                            backgroundColor: scheme.surfaceContainerHighest,
+                            color: scheme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (index != items.length - 1) const AppCardDivider(),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
+
+  Widget _state(String key, Widget child) => AppStateSwitcher(
+    child: KeyedSubtree(key: ValueKey<String>(key), child: child),
+  );
 
   static const double _coverWidth = 72;
 

@@ -23,6 +23,7 @@ class AuthScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool rtl = Directionality.of(context) == TextDirection.rtl;
 
     return Scaffold(
       backgroundColor: AppColors.transparent,
@@ -70,7 +71,7 @@ class AuthScaffold extends StatelessWidget {
                   child: IconButton(
                     onPressed: onBack,
                     tooltip: l10n.authBack,
-                    icon: const Icon(AppIcons.caretLeft),
+                    icon: Icon(rtl ? AppIcons.caretRight : AppIcons.caretLeft),
                   ),
                 ),
             ],
