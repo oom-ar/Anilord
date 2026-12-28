@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_ar.dart';
@@ -78,8 +78,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -87,9 +86,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -2411,7 +2408,7 @@ abstract class AppLocalizations {
   /// No description provided for @guestProfileBody.
   ///
   /// In ar, this message translates to:
-  /// **'سجّل الدخول لحفظ مكتبتك ووأنميcatك على كل أجهزتك.'**
+  /// **'سجّل الدخول لحفظ مكتبتك وأنمياتك على كل أجهزتك.'**
   String get guestProfileBody;
 
   /// No description provided for @guestSyncPromptTitle.
@@ -5287,6 +5284,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'لا توجد ملاحظات'**
   String get toastChangelogEmpty;
+
+  /// No description provided for @didYouMean.
+  ///
+  /// In ar, this message translates to:
+  /// **'هل تقصد: {query}؟'**
+  String didYouMean(String query);
+
+  /// No description provided for @guestViewOnly.
+  ///
+  /// In ar, this message translates to:
+  /// **'المشاهدة متاحة كضيف.'**
+  String get guestViewOnly;
 }
 
 class _AppLocalizationsDelegate

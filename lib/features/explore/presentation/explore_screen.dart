@@ -860,7 +860,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
               children: <Widget>[
                 TextButton(
                   onPressed: () => _runDidYouMean(_didYouMean!),
-                  child: Text('هل تقصد: $_didYouMean؟'),
+                  child: Text(l10n.didYouMean(_didYouMean!)),
                 ),
               ],
             );
@@ -887,7 +887,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
             padding: const EdgeInsetsDirectional.all(AppSpacing.sm),
             child: TextButton(
               onPressed: () => _runDidYouMean(_didYouMean!),
-              child: Text('هل تقصد: $_didYouMean؟'),
+              child: Text(l10n.didYouMean(_didYouMean!)),
             ),
           ),
         Expanded(child: builder(state.items)),

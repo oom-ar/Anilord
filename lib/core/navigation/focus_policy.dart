@@ -1,4 +1,5 @@
 import 'package:anilord/core/widgets/app_toast.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -111,15 +112,27 @@ abstract final class AppPopups {
   static bool get hasOpen =>
       _open.any((Route<dynamic> route) => route.isActive);
 
+  /// Notifies listeners without touching them in the middle of a build: a
+  /// route can be added or removed while the navigator rebuilds its pages,
+  /// and the toast host listening to [revision] must not be marked dirty then.
+  static void _bump() {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => revision.value++);
+      return;
+    }
+    revision.value++;
+  }
+
   static void track(Route<dynamic> route) {
     if (!_open.contains(route)) {
       _open.add(route);
-      revision.value++;
+      _bump();
     }
   }
 
   static void untrack(Route<dynamic> route) {
-    if (_open.remove(route)) revision.value++;
+    if (_open.remove(route)) _bump();
   }
 
   /// Removes every open popup without touching the page below it.
@@ -129,13 +142,13 @@ abstract final class AppPopups {
       if (route.isActive) route.navigator?.removeRoute(route);
     }
     _open.clear();
-    revision.value++;
+    _bump();
   }
 
   @visibleForTesting
   static void reset() {
     _open.clear();
-    revision.value++;
+    _bump();
   }
 }
 

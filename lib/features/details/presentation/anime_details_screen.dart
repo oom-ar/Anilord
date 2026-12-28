@@ -644,7 +644,7 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
               );
             },
             icon: const Icon(AppIcons.flag),
-            tooltip: 'الإبلاغ عن مشكلة',
+            tooltip: AppLocalizations.of(context).reportProblemAction,
           ),
         ],
       ),

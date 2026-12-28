@@ -55,7 +55,7 @@ Future<bool> showGuestAccountPrompt(BuildContext context, WidgetRef ref) async {
       ),
       const SizedBox(height: AppSpacing.sm),
       Text(
-        'المشاهدة متاحة كضيف.',
+        l10n.guestViewOnly,
         textAlign: TextAlign.center,
         style: theme.textTheme.bodySmall?.copyWith(
           color: scheme.onSurfaceVariant,

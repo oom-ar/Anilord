@@ -1313,5 +1313,14 @@
   "toastErrorBusy": "Service busy",
   "toastErrorUnknown": "Something went wrong",
   "toastUpToDate": "Up to date",
-  "toastChangelogEmpty": "No notes yet"
+  "toastChangelogEmpty": "No notes yet",
+  "didYouMean": "Did you mean: {query}?",
+  "@didYouMean": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "guestViewOnly": "Watching is available as a guest."
 }

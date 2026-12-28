@@ -660,7 +660,7 @@
   "chooseFromGallery": "اختيار من المعرض",
   "removePhoto": "إزالة الصورة",
   "photoRemoved": "تمت إزالة الصورة",
-  "guestProfileBody": "سجّل الدخول لحفظ مكتبتك ووأنميcatك على كل أجهزتك.",
+  "guestProfileBody": "سجّل الدخول لحفظ مكتبتك وأنمياتك على كل أجهزتك.",
   "guestSyncPromptTitle": "المزامنة تتطلب حساباً",
   "guestSyncPromptBody": "أنشئ حساباً لمزامنة مكتبتك وتقدم المشاهدة والإحصائيات عبر أجهزتك.",
   "continueWatchingSection": "تابع المشاهدة",
@@ -1404,5 +1404,14 @@
   "toastErrorBusy": "الخدمة مشغولة",
   "toastErrorUnknown": "تعذّر الإتمام",
   "toastUpToDate": "أنت على أحدث إصدار",
-  "toastChangelogEmpty": "لا توجد ملاحظات"
+  "toastChangelogEmpty": "لا توجد ملاحظات",
+  "didYouMean": "هل تقصد: {query}؟",
+  "@didYouMean": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "guestViewOnly": "المشاهدة متاحة كضيف."
 }

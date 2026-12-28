@@ -2888,4 +2888,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toastChangelogEmpty => 'No notes yet';
+
+  @override
+  String didYouMean(String query) {
+    return 'Did you mean: $query?';
+  }
+
+  @override
+  String get guestViewOnly => 'Watching is available as a guest.';
 }

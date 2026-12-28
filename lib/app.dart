@@ -139,13 +139,13 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
     ref
         .read(authControllerProvider.notifier)
         .setLanguageCode(ref.read(localeControllerProvider).languageCode);
-    ref.listen<AppThemeMode>(themeControllerProvider, (
+    ref.listenManual<AppThemeMode>(themeControllerProvider, (
       AppThemeMode? previous,
       AppThemeMode next,
     ) {
       _iconScheduler.onThemeChanged(next.name);
     });
-    ref.listen<Locale>(localeControllerProvider, (
+    ref.listenManual<Locale>(localeControllerProvider, (
       Locale? previous,
       Locale next,
     ) {
@@ -153,7 +153,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
           .read(authControllerProvider.notifier)
           .setLanguageCode(next.languageCode);
     });
-    ref.listen<AsyncValue<AppUser?>>(authControllerProvider, (
+    ref.listenManual<AsyncValue<AppUser?>>(authControllerProvider, (
       AsyncValue<AppUser?>? previous,
       AsyncValue<AppUser?> next,
     ) {
