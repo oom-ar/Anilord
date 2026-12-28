@@ -2698,7 +2698,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   ),
                 },
               ),
-            ],
             if (_speed != 1 && !_boosting)
               PositionedDirectional(
                 top: 12,
