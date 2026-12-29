@@ -654,7 +654,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (confirmed != true || !mounted) return;
     setState(() => _busy = true);
     try {
-      await ref.read(authControllerProvider.notifier).signOut();
+      final AuthController auth = ref.read(authControllerProvider.notifier);
+      await auth.signOut();
+      // The last flush is bounded; if something could not be sent, say so
+      // instead of dropping it silently with the account's local data.
+      if (mounted && auth.signOutLeftPending) {
+        _message(
+          const ToastMessage(ToastKey.signOutPending),
+          kind: AppToastKind.error,
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

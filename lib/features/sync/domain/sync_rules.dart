@@ -138,44 +138,35 @@ bool progressNeedsImport(WatchProgress local, WatchProgress remote) {
   return false;
 }
 
-/// Keys that never leave the device.
-///
-/// Notifications (centre and settings), every download preference (Wi-Fi
-/// only, speed limit, concurrency, gallery visibility, delete-after-watching,
-/// auto-download, download notifications), the data-saver mode, the source
-/// configuration, the update flag, the local search history, the guest flag
-/// and the sync bookkeeping itself.
-bool isSyncedSettingKey(String key) {
-  // The recent searches are the one Explore key that travels with the
-  // account, so every device of the same account offers the same list.
-  if (key == kRecentSearchesKey) return true;
-  if (key.startsWith('auth.')) return false;
-  if (key.startsWith('notifications.')) return false;
-  if (key.startsWith('downloads.')) return false;
-  if (key == 'settings.dataSaverMode') return false;
-  if (key.startsWith('sources.')) return false;
-  if (key == 'app.updateDismissed') return false;
-  // The first-run setup belongs to this installation, not to the account.
-  if (key == 'settings.setupDone') return false;
-  // The session scope and the account's password record stay on the device.
-  if (key.startsWith('session.')) return false;
-  // The last tab is a device-level preference, not a shared setting.
-  if (key == 'appearance.lastTab') return false;
-  if (key == 'appearance.lastTabRestored') return false;
-  // The voice search language belongs to this device's recogniser.
-  if (key == 'voice.locale') return false;
-  // Every bookkeeping key, including the sync mode of this device, the
-  // device id, the outbox and the conflict baselines, stays on the device.
-  if (key == 'sync_outbox') return false;
-  if (key == 'sync_writes') return false;
-  if (key.startsWith('sync.')) return false;
-  if (key.startsWith('sync_')) return false;
-  if (key.startsWith('guest.')) return false;
-  if (key.startsWith('diagnostics.')) return false;
-  if (key.startsWith('explore.')) return false;
-  if (key.startsWith('problem_report')) return false;
-  return true;
-}
+/// The exact set of general settings that travel with the account. It is an
+/// allow-list, not a deny-list: every other preference (notifications,
+/// downloads, device choices, updates, migration flags, sync bookkeeping)
+/// stays on the device. The Firestore rules accept exactly this set, so one
+/// unknown key can never make the whole settings document fail to save.
+const Set<String> kSyncedSettingKeys = <String>{
+  'appearance.themeMode',
+  'appearance.amoledBlack',
+  'appearance.cardLayout',
+  'appearance.textScale',
+  'appearance.digits',
+  'appearance.density',
+  'appearance.locale',
+  'settings.contentKinds',
+  'settings.adultContent',
+  'library.sort',
+  'library.sortAscending',
+  'library.continueHidden',
+  'explore.recentSearches',
+  'player.preferences',
+  'player.animeOptions',
+  'player.serverScores',
+  'search.vocab.safe',
+  'search.vocab.adult',
+};
+
+/// Whether [key] is a general setting that is shared between the devices of
+/// one account.
+bool isSyncedSettingKey(String key) => kSyncedSettingKeys.contains(key);
 
 /// The recent search list, the only Explore key that is shared.
 const String kRecentSearchesKey = 'explore.recentSearches';

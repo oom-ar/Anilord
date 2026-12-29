@@ -313,6 +313,33 @@ describe('users/{uid} profile document', () => {
     );
   });
 
+  it('accepts the verified Auth address after an email change', async () => {
+    await assertSucceeds(createMinimal(aliceDb()));
+    await assertSucceeds(completeProfile(aliceDb()));
+    // A verified token for the new address may sync it to the profile.
+    const newAddress = testEnv.authenticatedContext('alice', {
+      email: 'new@example.com',
+      email_verified: true,
+    }).firestore();
+    await assertSucceeds(
+      updateDoc(doc(newAddress, 'users/alice'), {
+        email: 'new@example.com',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    // An unverified token cannot move the profile address.
+    const veryNew = testEnv.authenticatedContext('alice', {
+      email: 'newer@example.com',
+      email_verified: false,
+    }).firestore();
+    await assertFails(
+      updateDoc(doc(veryNew, 'users/alice'), {
+        email: 'newer@example.com',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
   it('refuses a complete profile at creation and refuses skipping fields', async () => {
     const db = aliceDb();
     await assertFails(

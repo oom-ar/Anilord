@@ -5084,6 +5084,12 @@ abstract class AppLocalizations {
   /// **'تعذّرت المزامنة'**
   String get toastSyncFailed;
 
+  /// No description provided for @toastSignOutPending.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذر إرسال بعض التغييرات'**
+  String get toastSignOutPending;
+
   /// No description provided for @toastSignedIn.
   ///
   /// In ar, this message translates to:

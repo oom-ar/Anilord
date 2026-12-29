@@ -1,9 +1,23 @@
-# Keep the plugin registrants Flutter generates for every platform channel.
+# Keep attributes reflection-based libraries (Gson, Firebase, WorkManager)
+# need at runtime in a minified release build.
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,Exceptions
+
+# Keep the plugin registrants and every app class named from the manifest,
+# the foreground service and the method channels.
 -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
--keep class com.anilord.app.AnilordApplication { *; }
--keep class com.anilord.app.DownloadForegroundService { *; }
--keep class com.anilord.app.DownloadBootReceiver { *; }
+-keep class com.anilord.app.** { *; }
 -keep class io.flutter.plugin.** { *; }
+-keep class io.flutter.embedding.** { *; }
+
+# Firebase and Google Play services resolve components by class name.
+-keep class com.google.firebase.** { *; }
+-keep class com.google.android.gms.** { *; }
+-dontwarn com.google.firebase.**
+-dontwarn com.google.android.gms.**
+
+# Image cropping UI is started by class name from the manifest.
+-keep class com.yalantis.ucrop.** { *; }
+-dontwarn com.yalantis.ucrop.**
 
 # media_kit / libmpv reaches its native callbacks reflectively.
 -keep class com.alexmercerind.** { *; }

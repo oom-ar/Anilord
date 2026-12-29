@@ -1364,6 +1364,7 @@
   "toastCountryLocked": "الدولة محفوظة",
   "toastSyncModeUpdated": "حُدّث وضع المزامنة",
   "toastSyncFailed": "تعذّرت المزامنة",
+  "toastSignOutPending": "تعذر إرسال بعض التغييرات",
   "toastSignedIn": "سُجّل الدخول",
   "toastSignInCancelled": "أُلغي تسجيل الدخول",
   "toastSessionEnded": "انتهت الجلسة",

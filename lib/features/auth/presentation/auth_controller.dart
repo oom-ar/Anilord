@@ -44,6 +44,10 @@ class AuthController extends AsyncNotifier<AppUser?> {
   /// session (and never clears the data twice).
   bool _intentionalSignOut = false;
 
+  /// True when the last sign-out could not send every pending change.
+  bool _signOutLeftPending = false;
+  bool get signOutLeftPending => _signOutLeftPending;
+
   /// Cached correction between the device clock and server time.
   Duration? _serverOffset;
 
@@ -127,6 +131,20 @@ class AuthController extends AsyncNotifier<AppUser?> {
   /// Moves the device to the scope of [user], wiping the previous account's
   /// data when the two scopes are not a continuation of each other.
   Future<void> _adoptSession(SessionScope previous, AppUser? user) async {
+    final AppUser? current = state.asData?.value;
+    if (current != null &&
+        user != null &&
+        current.id == user.id &&
+        !user.isGuest &&
+        !current.isGuest &&
+        ((current.profileComplete && !user.profileComplete) ||
+            (current.emailVerified && !user.emailVerified))) {
+      // The auth stream re-emits cached and older profile snapshots while it
+      // refreshes in the background. Completion and verification only move
+      // forward on the server, so a stale snapshot must never undo either of
+      // them and pull the user back into the auth flow.
+      return;
+    }
     final SessionScope next = SessionScope.forUser(user);
     final bool deliberateExit = _intentionalSignOut && user == null;
     final bool endedElsewhere =
@@ -478,8 +496,28 @@ class AuthController extends AsyncNotifier<AppUser?> {
     await _finishLocalDeletion(current?.id ?? '');
   }
 
+  /// Rechecks the session with the backend when the app returns to the front.
+  /// A deleted or disabled account signs out on every device, not only on the
+  /// one that asked for the deletion. Offline errors keep the local session.
+  Future<void> revalidateSession() async {
+    final AppUser? current = state.asData?.value;
+    if (current == null || current.isGuest) return;
+    try {
+      final AppUser? fresh = await _repository.refreshProfile();
+      if (state.asData?.value?.id != current.id) return;
+      if (fresh == null) {
+        await _adoptSession(SessionScope.forUser(current), null);
+      } else {
+        await _adoptSession(SessionScope.forUser(current), fresh);
+      }
+    } on Object {
+      // A network failure never ends a valid local session.
+    }
+  }
+
   Future<void> _finishLocalDeletion(String uid) async {
     _intentionalSignOut = true;
+    _signOutLeftPending = false;
     try {
       await ref.read(syncServiceProvider).detach();
     } catch (_) {}
@@ -504,14 +542,18 @@ class AuthController extends AsyncNotifier<AppUser?> {
     _intentionalSignOut = true;
     final SharedPreferences preferences = ref.read(sharedPreferencesProvider);
     final SyncService sync = ref.read(syncServiceProvider);
-    // 1. A last flush, bounded so a dead network never holds the screen.
+    // 1. A last flush of every pending change, bounded so a dead network
+    //    never holds the screen. If anything stays pending, the caller warns
+    //    the user after the sign-out instead of losing it silently.
+    _signOutLeftPending = false;
     try {
-      await Future.wait<void>(<Future<void>>[
-        sync.flushProgress(),
-        sync.flushStats(),
-      ]).timeout(const Duration(seconds: 5));
+      final bool flushed = await sync.flushBeforeSignOut().timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => false,
+      );
+      _signOutLeftPending = !flushed || sync.hasPendingWrites;
     } on Object {
-      // Whatever is left is dropped with the account's data below.
+      _signOutLeftPending = true;
     }
     // 2. Stop the listeners and the outbox first: nothing of this account may
     //    be written while it is being removed.

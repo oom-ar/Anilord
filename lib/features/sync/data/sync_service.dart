@@ -298,17 +298,10 @@ class SyncService {
     _startHeartbeat(uid, generation);
     _startSettingsCheck(uid, generation);
 
-    final bool runNow;
-    if (_mode.isInstant) {
-      runNow = true;
-    } else {
-      runNow = _due(uid, _mode);
-    }
-    if (runNow) {
-      await _syncOnce(uid, generation, manual: false);
-    } else {
-      await _refreshPending(uid, generation);
-    }
+    // Opening the app always pulls once with a cursor query. The chosen
+    // interval only controls the periodic check that follows, so a first
+    // launch or a new device arrives immediately.
+    await _syncOnce(uid, generation, manual: false);
     if (generation != _generation || !_ready) return;
 
     if (_mode.isInstant) {
@@ -389,9 +382,10 @@ class SyncService {
     unawaited(_maybeCleanupTombstones(_uid!));
   }
 
-  /// App came back to the foreground. It only flushes queued changes and
-  /// makes sure the listeners are attached with the stored cursor. It never
-  /// reads a collection.
+  /// App came back to the foreground. When live listeners are attached they
+  /// already deliver the other devices' changes, so it only flushes queued
+  /// writes. Otherwise (scheduled modes, safety-valve mode, or listeners that
+  /// had been detached in the background) it pulls with the cursor query.
   Future<void> onResume() async {
     _inBackground = false;
     _backgroundDetachTimer?.cancel();
@@ -401,13 +395,23 @@ class SyncService {
     if (_throttled != _usage.throttled) {
       await _syncThrottleState(_uid!, _generation);
     }
+    final bool liveListeners =
+        _mode.isInstant &&
+        !_throttled &&
+        !_backgroundListenersDetached &&
+        _attachedCollections.isNotEmpty;
     if (_mode.isInstant &&
         !_throttled &&
         (_backgroundListenersDetached || _attachedCollections.isEmpty)) {
       _backgroundListenersDetached = false;
       await _attachRemoteListeners(_uid!, _generation);
     }
-    await flushOutbox();
+    if (liveListeners) {
+      await flushOutbox();
+    } else {
+      await _syncOnce(_uid!, _generation, manual: false);
+      await flushOutbox();
+    }
   }
 
   @visibleForTesting
@@ -527,7 +531,6 @@ class SyncService {
     status.value = state.status;
   }
 
-
   // ----------------------------------------------------------- persistence
 
   String preferencesKey(String prefix, String uid) {
@@ -565,7 +568,8 @@ class SyncService {
     _lastCleanupDay = _preferences.getString(
       preferencesKey('sync.lastCleanup', uid),
     );
-    _localVersion = _preferences.getInt(preferencesKey('sync.version', uid)) ?? 0;
+    _localVersion =
+        _preferences.getInt(preferencesKey('sync.version', uid)) ?? 0;
     _usage.setAccount(uid);
     _access.setAccount(uid);
     _throttled = _usage.throttled;
@@ -619,9 +623,7 @@ class SyncService {
           entry.key.toString(): _plainValue(entry.value),
       };
     }
-    final Object? stats = _readJson(
-      preferencesKey('sync.statsBaseline', uid),
-    );
+    final Object? stats = _readJson(preferencesKey('sync.statsBaseline', uid));
     if (stats is Map) {
       for (final MapEntry<Object?, Object?> entry in stats.entries) {
         if (entry.value is Map) {
@@ -642,11 +644,7 @@ class SyncService {
         }
       }
     }
-    for (final String collection in <String>[
-      'library',
-      'progress',
-      'stats',
-    ]) {
+    for (final String collection in <String>['library', 'progress', 'stats']) {
       final _Cursor? cursor = _Cursor.fromJson(
         _readJson(preferencesKey('sync.cursor.$collection', uid)),
       );
@@ -671,8 +669,7 @@ class SyncService {
     // local emit is compared with what the user already had.
     try {
       _lastLocalProgress.addEntries(<MapEntry<String, WatchProgress>>[
-        for (final WatchProgress item
-            in await _progress.watchAll().first)
+        for (final WatchProgress item in await _progress.watchAll().first)
           MapEntry<String, WatchProgress>(item.episodeRef.opaque, item),
       ]);
     } catch (_) {}
@@ -692,10 +689,7 @@ class SyncService {
     final String? uid = _uid;
     if (uid == null) return;
     unawaited(
-      _preferences.setString(
-        preferencesKey(prefix, uid),
-        jsonEncode(value),
-      ),
+      _preferences.setString(preferencesKey(prefix, uid), jsonEncode(value)),
     );
   }
 
@@ -752,16 +746,11 @@ class SyncService {
     );
   }
 
-
   Future<void> _persistCursors({bool force = false}) async {
     if (!_cursorDirty && !force) return;
     final String? uid = _uid;
     if (uid == null) return;
-    for (final String collection in <String>[
-      'library',
-      'progress',
-      'stats',
-    ]) {
+    for (final String collection in <String>['library', 'progress', 'stats']) {
       final _Cursor? cursor = _cursors[collection];
       if (cursor == null) continue;
       await _preferences.setString(
@@ -896,11 +885,7 @@ class SyncService {
 
   /// Marks one document dirty. Repeated edits of the same document coalesce
   /// into one queued write with the newest version and data.
-  bool _enqueueDirty(
-    String collection,
-    String id,
-    Map<String, Object?> data,
-  ) {
+  bool _enqueueDirty(String collection, String id, Map<String, Object?> data) {
     final String? uid = _uid;
     if (uid == null) return false;
     final int index = _outbox.indexWhere(
@@ -910,8 +895,7 @@ class SyncService {
     if (index >= 0) {
       final Map<String, Object?> existing = _outbox[index];
       final Object? oldData = existing['data'];
-      if (oldData is Map &&
-          canonical(oldData) == canonical(data)) {
+      if (oldData is Map && canonical(oldData) == canonical(data)) {
         return false;
       }
       _outbox.removeAt(index);
@@ -927,20 +911,13 @@ class SyncService {
       _outbox.removeAt(0);
     }
     unawaited(
-      _preferences.setInt(
-        preferencesKey('sync.version', uid),
-        _localVersion,
-      ),
+      _preferences.setInt(preferencesKey('sync.version', uid), _localVersion),
     );
     unawaited(_saveOutbox());
     return true;
   }
 
-  bool _removeOutboxEntry(
-    String collection,
-    String id, {
-    int? version,
-  }) {
+  bool _removeOutboxEntry(String collection, String id, {int? version}) {
     final int index = _outbox.indexWhere(
       (Map<String, Object?> item) =>
           item['collection'] == collection && item['id'] == id,
@@ -987,9 +964,7 @@ class SyncService {
     });
     final WatchStatsRepository? stats = _stats;
     if (stats != null) {
-      _localStatsSub = stats.watchDaily().listen((
-        List<DailyWatchStats> days,
-      ) {
+      _localStatsSub = stats.watchDaily().listen((List<DailyWatchStats> days) {
         if (generation != _generation || !_ready || _applyingRemote) return;
         final bool changed = _markStatsFromLocal(days);
         if (!changed) return;
@@ -1085,7 +1060,8 @@ class SyncService {
           _clearOutboxIfBackToSynced('stats', key);
           continue;
         }
-      } else if (_sentStats[key] == signature && !_hasOutboxEntry('stats', key)) {
+      } else if (_sentStats[key] == signature &&
+          !_hasOutboxEntry('stats', key)) {
         continue;
       }
       final Map<String, Object?> data = <String, Object?>{
@@ -1113,7 +1089,8 @@ class SyncService {
 
   void _onLocalLibraryChanged(String uid, int generation) {
     unawaited(_refreshPending(uid, generation));
-    if (!_mode.isInstant) return;
+    // A local change is pushed within seconds in every active mode; the
+    // chosen interval only paces the periodic pull.
     _libraryTimer?.cancel();
     _libraryTimer = Timer(_stretch(kLibraryDebounce), () {
       if (generation == _generation && _ready) {
@@ -1122,13 +1099,8 @@ class SyncService {
     });
   }
 
-  void _onLocalProgressChanged(
-    String uid,
-    int generation,
-    _ProgressMark mark,
-  ) {
+  void _onLocalProgressChanged(String uid, int generation, _ProgressMark mark) {
     unawaited(_refreshPending(uid, generation));
-    if (!_mode.isInstant) return;
     if (mark.urgent) {
       _progressTimer?.cancel();
       _progressTimer = Timer(Duration.zero, () {
@@ -1149,19 +1121,15 @@ class SyncService {
       wait = due.isAfter(now) ? due.difference(now) : Duration.zero;
     }
     _progressTimer?.cancel();
-    _progressTimer = Timer(
-      wait + const Duration(milliseconds: 200),
-      () {
-        if (generation == _generation && _ready) {
-          unawaited(_pushProgressDirty(uid, generation, force: false));
-        }
-      },
-    );
+    _progressTimer = Timer(wait + const Duration(milliseconds: 200), () {
+      if (generation == _generation && _ready) {
+        unawaited(_pushProgressDirty(uid, generation, force: false));
+      }
+    });
   }
 
   void _onLocalStatsChanged(String uid, int generation) {
     unawaited(_refreshPending(uid, generation));
-    if (!_mode.isInstant) return;
     final Duration interval = _stretch(kStatsMinInterval);
     final DateTime now = _clock().toUtc();
     final DateTime? last = _lastStatsPush?.toUtc();
@@ -1272,7 +1240,6 @@ class SyncService {
     });
     if (!queued) return;
     unawaited(_refreshPending(uid, generation));
-    if (!_mode.isInstant) return;
     _settingsDebounceTimer?.cancel();
     _settingsDebounceTimer = Timer(_stretch(kSettingsDebounce), () {
       if (generation == _generation && _ready) {
@@ -1302,11 +1269,7 @@ class SyncService {
         generation != _generation) {
       return;
     }
-    for (final String collection in <String>[
-      'library',
-      'progress',
-      'stats',
-    ]) {
+    for (final String collection in <String>['library', 'progress', 'stats']) {
       final _Cursor? cursor = _cursors[collection];
       if (cursor == null) continue;
       final DateTime since = cursor.at.subtract(kCursorOverlap);
@@ -1322,9 +1285,7 @@ class SyncService {
                   _throttled) {
                 return;
               }
-              unawaited(
-                _onRemoteDocs(uid, generation, collection, docs),
-              );
+              unawaited(_onRemoteDocs(uid, generation, collection, docs));
             },
             onError: (Object _) => _handleListenerError(uid, generation),
           );
@@ -1427,7 +1388,6 @@ class SyncService {
   }
 
   void _scheduleStatsFlushSoon(String uid, int generation) {
-    if (!_mode.isInstant) return;
     _statsTimer?.cancel();
     _statsTimer = Timer(_stretch(kSettingsDebounce), () {
       if (generation == _generation && _ready) {
@@ -1465,10 +1425,7 @@ class SyncService {
   }
 
   void _setCursor(String collection, DateTime at) {
-    _cursors[collection] = _Cursor(
-      at: at.toUtc(),
-      lastSync: _clock().toUtc(),
-    );
+    _cursors[collection] = _Cursor(at: at.toUtc(), lastSync: _clock().toUtc());
     _markCursorDirty();
   }
 
@@ -1501,12 +1458,10 @@ class SyncService {
     });
   }
 
-  Future<bool> _syncOnce(
-    String uid,
-    int generation, {
-    required bool manual,
-  }) {
-    if (generation != _generation || _uid != uid) return Future<bool>.value(false);
+  Future<bool> _syncOnce(String uid, int generation, {required bool manual}) {
+    if (generation != _generation || _uid != uid) {
+      return Future<bool>.value(false);
+    }
     return _serialized(
       uid,
       generation,
@@ -1546,8 +1501,19 @@ class SyncService {
           () => _flushOutboxInternal(uid, generation),
         ),
       );
-    } else if (_mode.isScheduled && _due(uid, _mode)) {
-      unawaited(_syncOnce(uid, generation, manual: false));
+    } else if (_mode.isScheduled) {
+      // Network is back: send queued changes within seconds. The periodic
+      // pull still follows the chosen interval only.
+      unawaited(
+        _serialized(
+          uid,
+          generation,
+          () => _flushOutboxInternal(uid, generation),
+        ),
+      );
+      if (_due(uid, _mode)) {
+        unawaited(_syncOnce(uid, generation, manual: false));
+      }
     }
   }
 
@@ -1821,8 +1787,7 @@ class SyncService {
         // A local deletion is waiting for its tombstone.
         continue;
       }
-      if (existing == null ||
-          (at != null && at.isAfter(existing.updatedAt))) {
+      if (existing == null || (at != null && at.isAfter(existing.updatedAt))) {
         await _library.importRemote(remoteEntry);
         _knownLibrary[doc.id] = remoteEntry.animeRef;
         _sentLibrary[doc.id] = _signature(<String, Object?>{
@@ -1958,7 +1923,10 @@ class SyncService {
       final DailyWatchStats? localDay = local[key];
       final DailyWatchStats localForMerge =
           localDay ??
-          DailyWatchStats(date: remote.date, hourSeconds: List<int>.filled(24, 0));
+          DailyWatchStats(
+            date: remote.date,
+            hourSeconds: List<int>.filled(24, 0),
+          );
       final DailyWatchStats merged = mergeDailyStats(
         local: localForMerge,
         baseline: _statsBaseline[key],
@@ -2018,12 +1986,10 @@ class SyncService {
           : DailyWatchStats.fromJson(remoteRaw);
       if (localDay == null && remote == null) continue;
       final DateTime date =
-          localDay?.date ??
-          remote?.date ??
-          DateTime.tryParse(key) ??
-          _clock();
+          localDay?.date ?? remote?.date ?? DateTime.tryParse(key) ?? _clock();
       final DailyWatchStats localForMerge =
-          localDay ?? DailyWatchStats(date: date, hourSeconds: List<int>.filled(24, 0));
+          localDay ??
+          DailyWatchStats(date: date, hourSeconds: List<int>.filled(24, 0));
       final DailyWatchStats merged = mergeDailyStats(
         local: localForMerge,
         baseline: _statsBaseline[key],
@@ -2323,7 +2289,8 @@ class SyncService {
     bool allOk = true;
     final Map<String, Map<String, Object?>> writes =
         <String, Map<String, Object?>>{};
-    final Map<String, DailyWatchStats> mergedByDay = <String, DailyWatchStats>{};
+    final Map<String, DailyWatchStats> mergedByDay =
+        <String, DailyWatchStats>{};
     final Map<String, int> versions = <String, int>{};
     final Map<String, DailyWatchStats?> remoteByDay =
         <String, DailyWatchStats?>{};
@@ -2412,9 +2379,7 @@ class SyncService {
     } else {
       try {
         final RemoteDoc? doc = await _access.fetchDoc('settings', 'app');
-        remote = doc == null
-            ? <String, Object?>{}
-            : _remoteSettings(doc.data);
+        remote = doc == null ? <String, Object?>{} : _remoteSettings(doc.data);
         _lastRemoteSettings = remote;
         _settingsRemoteKnown = true;
       } on Object {
@@ -2447,12 +2412,15 @@ class SyncService {
       }
       return true;
     }
-    final bool ok = await _access.setDocs('settings', <String, Map<String, Object?>>{
-      'app': <String, Object?>{
-        'values': merged,
-        'schemaVersion': kSyncSchemaVersion,
+    final bool ok = await _access.setDocs(
+      'settings',
+      <String, Map<String, Object?>>{
+        'app': <String, Object?>{
+          'values': merged,
+          'schemaVersion': kSyncSchemaVersion,
+        },
       },
-    });
+    );
     if (!ok) {
       _writeFailed = true;
       return false;
@@ -2472,7 +2440,7 @@ class SyncService {
   }
 
   void _scheduleOutboxRetry(String uid, int generation) {
-    if (!_ready || generation != _generation || !_mode.isInstant) return;
+    if (!_ready || generation != _generation) return;
     _outboxTimer?.cancel();
     _outboxAttempts = math.min(_outboxAttempts + 1, 8);
     final int seconds = math.min(
@@ -2503,7 +2471,9 @@ class SyncService {
     final String? uid = _uid;
     if (uid == null) return;
     final int generation = _generation;
-    unawaited(Future<void>.microtask(() => _syncThrottleState(uid, generation)));
+    unawaited(
+      Future<void>.microtask(() => _syncThrottleState(uid, generation)),
+    );
   }
 
   Future<void> _syncThrottleState(String uid, int generation) async {
@@ -2530,10 +2500,7 @@ class SyncService {
         unawaited(_attachRemoteListeners(uid, generation));
       }
       _setState(
-        syncState.value.copyWith(
-          status: SyncStatus.synced,
-          clearMessage: true,
-        ),
+        syncState.value.copyWith(status: SyncStatus.synced, clearMessage: true),
       );
     }
   }
@@ -2565,11 +2532,7 @@ class SyncService {
   }) async {
     final String? uid = _uid;
     if (uid == null || !_ready) return 0;
-    return _cleanupTombstones(
-      uid,
-      onWifi: onWifi,
-      background: background,
-    );
+    return _cleanupTombstones(uid, onWifi: onWifi, background: background);
   }
 
   Future<int> _maybeCleanupTombstones(String uid) async {
@@ -2594,10 +2557,7 @@ class SyncService {
     if (_lastCleanupDay == today) return 0;
     _lastCleanupDay = today;
     unawaited(
-      _preferences.setString(
-        preferencesKey('sync.lastCleanup', uid),
-        today,
-      ),
+      _preferences.setString(preferencesKey('sync.lastCleanup', uid), today),
     );
     final DateTime cutoff = now.subtract(kTombstoneTtl);
     int deletedTotal = 0;
@@ -2608,7 +2568,9 @@ class SyncService {
           if (entry.value.isBefore(cutoff)) entry.key,
       ];
       if (expired.isEmpty) continue;
-      final List<String> limited = expired.take(kTombstoneCleanupBatch).toList();
+      final List<String> limited = expired
+          .take(kTombstoneCleanupBatch)
+          .toList();
       final int deleted = await _access.deleteDocs(collection, limited);
       if (deleted > 0) {
         documentsWritten += deleted;
@@ -2653,6 +2615,23 @@ class SyncService {
       });
       if (ok) _lastStatsPush = _clock().toUtc();
     } catch (_) {}
+  }
+
+  /// Final flush before a sign-out. Queues every local change, sends the
+  /// whole outbox and reports false when something still could not be saved.
+  Future<bool> flushBeforeSignOut() async {
+    final String? uid = _uid;
+    if (uid == null || !_ready) return true;
+    final int generation = _generation;
+    try {
+      final bool ok = await _serialized(uid, generation, () async {
+        await _markAllLocalDirty(uid, generation);
+        return _flushOutboxInternal(uid, generation);
+      });
+      return ok && _outbox.isEmpty;
+    } on Object {
+      return false;
+    }
   }
 
   /// Flushes every queued document (used on connectivity return, resume and

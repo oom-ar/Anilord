@@ -92,14 +92,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           child: Column(
             children: <Widget>[
               const SizedBox(height: AppSpacing.lg),
-              Hero(
-                tag: 'app-mark',
-                child: Image.asset(
-                  'assets/branding/splash_mark.png',
-                  width: 64,
-                  height: 64,
-                  filterQuality: FilterQuality.high,
-                ),
+              // A static header mark: no shared-element animation travels
+              // from the splash, so the splash logo never moves or scales.
+              Image.asset(
+                'assets/branding/splash_mark.png',
+                width: 64,
+                height: 64,
+                filterQuality: FilterQuality.high,
               ),
               const SizedBox(height: AppSpacing.lg),
               SmoothPageIndicator(

@@ -579,8 +579,12 @@ service cloud.firestore {
           && validUserFields(request.resource.data)
           && request.resource.data.createdAt == resource.data.createdAt
           && atServerTime(request.resource.data.updatedAt)
-          && request.resource.data.email == resource.data.email
+          // The profile address always equals the verified Auth address. It
+          // starts equal at creation; after a verified email change the app
+          // syncs the new address here, which is allowed only for a verified
+          // token carrying that exact address.
           && request.resource.data.email == request.auth.token.email
+          && (request.resource.data.email == resource.data.email || isVerified())
           && birthDateImmutable()
           && countryImmutable()
           && profileTransitionValid()

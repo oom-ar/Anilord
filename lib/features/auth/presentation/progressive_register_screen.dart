@@ -107,6 +107,9 @@ class _ProgressiveRegisterScreenState
   @override
   void initState() {
     super.initState();
+    // The register route belongs to this flow only while it is being filled
+    // in. When the account completes, the central guard sends it to the app.
+    RegistrationFlow.begin();
     _googleMode = widget.googleMode;
     final AppUser? user = ref.read(authControllerProvider).asData?.value;
     final bool signedIn = user != null && !user.isGuest;
@@ -152,6 +155,7 @@ class _ProgressiveRegisterScreenState
 
   @override
   void dispose() {
+    Future<void>.microtask(RegistrationFlow.end);
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     _confirmCtrl.dispose();
@@ -354,10 +358,28 @@ class _ProgressiveRegisterScreenState
       if (!mounted) return;
       if (widget.onCompleted != null) {
         widget.onCompleted!.call();
-      } else if (_googleMode) {
-        context.go(AppRoutes.latest);
-      } else {
-        context.go(AppRoutes.verifyEmail);
+        return;
+      }
+      // The flow is done: clear the register route and hand the session to
+      // the central redirect, so auth screens never stay in the back stack.
+      RegistrationFlow.end();
+      final AccountState next = accountStateOf(
+        ref.read(authControllerProvider).asData?.value,
+      );
+      switch (next) {
+        case AccountState.complete:
+        case AccountState.guest:
+          context.go(AppRoutes.latest);
+        case AccountState.deletionPending:
+          context.go(AppRoutes.deleting);
+        case AccountState.profileUnknown:
+          context.go(AppRoutes.profileUnknown);
+        case AccountState.authenticatedUnverified:
+          context.go(AppRoutes.verifyEmail);
+        case AccountState.verifiedProfileIncomplete:
+          context.go(AppRoutes.complete);
+        case AccountState.signedOut:
+          context.go(AppRoutes.signIn);
       }
     } on AuthFailure catch (failure) {
       if (!mounted) return;

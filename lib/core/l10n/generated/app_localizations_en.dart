@@ -2789,6 +2789,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toastSyncFailed => 'Sync failed';
 
   @override
+  String get toastSignOutPending => 'Some changes could not be sent';
+
+  @override
   String get toastSignedIn => 'Signed in';
 
   @override

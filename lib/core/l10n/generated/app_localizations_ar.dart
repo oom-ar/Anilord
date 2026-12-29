@@ -2803,6 +2803,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get toastSyncFailed => 'تعذّرت المزامنة';
 
   @override
+  String get toastSignOutPending => 'تعذر إرسال بعض التغييرات';
+
+  @override
   String get toastSignedIn => 'سُجّل الدخول';
 
   @override

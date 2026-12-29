@@ -98,14 +98,16 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       // with the already downloaded file; a resume also re-checks reminders.
       unawaited(UpdateDownloadManager.instance.resumePendingInstall());
       unawaited(UpdateCenter.instance.tick());
+      // A deleted or disabled account signs out on every device when that
+      // device returns to the app.
+      unawaited(ref.read(authControllerProvider.notifier).revalidateSession());
       // Coming back to the app pulls what the other devices wrote meanwhile.
       _syncOnResume();
       // A launch that lasted for hours still gets the newest episodes, instead
       // of waiting for the next periodic background check.
       unawaited(
-        NotificationRunner.checkNow(ref.read(sharedPreferencesProvider)).then(
-          (_) => _processSmartDownloads(),
-        ),
+        NotificationRunner.checkNow(ref.read(sharedPreferencesProvider))
+            .then((_) => _processSmartDownloads()),
       );
     },
     onPause: () {
@@ -223,9 +225,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       unawaited(_processSmartDownloads());
       // The cold-start Application handles the icon; keep the desired mode in
       // step for the next background switch.
-      _iconScheduler.onThemeChanged(
-        ref.read(themeControllerProvider).name,
-      );
+      _iconScheduler.onThemeChanged(ref.read(themeControllerProvider).name);
     });
   }
 

@@ -60,12 +60,26 @@ abstract final class AppRoutes {
   static const String whatsNew = '/whats-new';
 }
 
+/// Whether the registration screen is being filled in right now. It is the
+/// only reason the router may keep an unverified, incomplete account on the
+/// register route; every other state follows the single account policy.
+abstract final class RegistrationFlow {
+  static bool _active = false;
+
+  static bool get active => _active;
+  static void begin() => _active = true;
+  static void end() => _active = false;
+}
+
 /// Pure guard for the current session state and requested path. The router
 /// calls this on every navigation and session change; tests assert it directly.
+/// A completed account is always sent inside the app, even when the last
+/// route was register: the auth screens never stay on the stack.
 String? sessionRedirect({
   required AccountState accountState,
   required String path,
   required bool profileComplete,
+  bool registering = false,
 }) {
   final bool onAuth = isAuthPath(path);
   switch (accountState) {
@@ -90,12 +104,16 @@ String? sessionRedirect({
     case AccountState.authenticatedUnverified:
       // An incomplete account must finish the profile before verification.
       if (!profileComplete) {
+        // The register screen owns the steps from account creation to profile
+        // completion; only there is it allowed to stay while filling them.
+        if (registering && path == AppRoutes.register) return null;
         return path == AppRoutes.complete ? null : AppRoutes.complete;
       }
       return path == AppRoutes.verifyEmail ? null : AppRoutes.verifyEmail;
     case AccountState.verifiedProfileIncomplete:
       // While the profile is incomplete, nothing else in the app is
       // reachable — not even the verification screen.
+      if (registering && path == AppRoutes.register) return null;
       return path == AppRoutes.complete ? null : AppRoutes.complete;
     case AccountState.complete:
       return onAuth ? AppRoutes.latest : null;
@@ -146,14 +164,11 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       final AccountState accountState = accountStateOf(auth.asData?.value);
 
-      // Never pull an in-progress registration off the register screen;
-      // otherwise it restarts at the password step.
-      if (path == AppRoutes.register) return null;
-
       return sessionRedirect(
         accountState: accountState,
         path: path,
         profileComplete: auth.asData?.value?.profileComplete ?? false,
+        registering: RegistrationFlow.active,
       );
     },
     routes: [

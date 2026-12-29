@@ -96,15 +96,31 @@ abstract final class AppPageTransitions {
               parent: animation,
               curve: AppCurves.standard,
             );
+            // The outgoing step leaves while the incoming one arrives, so two
+            // opaque screens never sit on top of each other and never flash.
+            final Animation<double> outgoing = CurvedAnimation(
+              parent: secondaryAnimation,
+              curve: AppCurves.standard,
+            );
             final bool rtl = Directionality.of(context) == TextDirection.rtl;
+            final double shift = rtl ? -0.04 : 0.04;
             return FadeTransition(
               opacity: curved,
               child: SlideTransition(
                 position: Tween<Offset>(
-                  begin: Offset(rtl ? -0.04 : 0.04, 0),
+                  begin: Offset(shift, 0),
                   end: Offset.zero,
                 ).animate(curved),
-                child: child,
+                child: FadeTransition(
+                  opacity: ReverseAnimation(outgoing),
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: Offset.zero,
+                      end: Offset(-shift, 0),
+                    ).animate(outgoing),
+                    child: child,
+                  ),
+                ),
               ),
             );
           },
