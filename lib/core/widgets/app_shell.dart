@@ -5,6 +5,7 @@ import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/navigation/focus_policy.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/updates/update_center.dart';
 import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_button.dart';
@@ -117,6 +118,9 @@ class _AppShellState extends ConsumerState<AppShell>
     if (router == null) return;
     final Uri uri = router.routerDelegate.currentConfiguration.uri;
     final bool onTab = _tabPaths.contains(uri.path);
+    if (uri.path == '/settings') {
+      unawaited(UpdateCenter.instance.markSettingsOpened());
+    }
     if (onTab && !_onTabRoute) {
       _dockMachine.onReturnToShell();
       if (mounted) setState(() {});

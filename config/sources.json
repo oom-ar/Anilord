@@ -2,7 +2,7 @@
   "version": 8,
   "minAppVersion": "0.1.0",
   "latestAppVersion": "0.6.0",
-  "releaseUrl": "https://github.com/looooooooord/Anilord/releases/latest",
+  "releaseUrl": "https://github.com/oom-ar/Anilord/releases/latest",
   "sources": {
     "catalogue": {
       "enabled": true,

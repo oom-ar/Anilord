@@ -10,6 +10,9 @@ abstract final class AppColors {
   /// The brand red, extracted from the Anilord logo.
   static const Color brandRed = Color(0xFFF50417);
 
+  /// The green dot on the settings tab when a newer release is published.
+  static const Color updateDot = Color(0xFF22C55E);
+
   /// Brand red for light surfaces, deepened just enough to stay legible on
   /// white (5:1 contrast) while reading as the logo red.
   static const Color redOnLight = Color(0xFFDE0112);

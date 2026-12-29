@@ -1,19 +1,18 @@
 import 'dart:async';
 
 import 'package:anilord/core/constants/storage_keys.dart';
-import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/router/app_navigator.dart';
+import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/sources/config/source_config.dart';
 import 'package:anilord/core/sources/config/source_config_provider.dart';
 import 'package:anilord/core/updates/app_update_sheet.dart';
+import 'package:anilord/core/updates/update_center.dart';
+import 'package:anilord/core/updates/update_logic.dart';
 import 'package:anilord/core/utils/preferences.dart';
-import 'package:anilord/features/notifications/data/notification_inbox.dart';
-import 'package:anilord/features/notifications/data/notification_service.dart';
-import 'package:anilord/features/notifications/domain/app_notification.dart';
 import 'package:anilord/features/settings/data/app_update_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// What the interface needs to prompt for an update, if anything.
@@ -35,88 +34,41 @@ class AppUpdate {
 
 /// Compares two `major.minor.patch` versions; a negative result means [a] is
 /// older than [b].
-int compareVersions(String a, String b) {
-  List<int> parse(String value) => <int>[
-    for (final String part in value.split('.'))
-      int.tryParse(part.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0,
-  ];
-  final List<int> left = parse(a);
-  final List<int> right = parse(b);
-  for (int index = 0; index < 3; index++) {
-    final int l = index < left.length ? left[index] : 0;
-    final int r = index < right.length ? right[index] : 0;
-    if (l != r) return l.compareTo(r);
-  }
-  return 0;
-}
+int compareVersions(String a, String b) => compareAppVersions(a, b);
 
-/// The published release version, kept for a few minutes so the start-up and
-/// the manual check do not both call the repository.
-String? _publishedVersion;
-DateTime? _publishedAt;
-
-Future<String?> _latestPublishedVersion() async {
-  final DateTime now = DateTime.now();
-  final DateTime? at = _publishedAt;
-  if (at != null && now.difference(at) < const Duration(minutes: 10)) {
-    return _publishedVersion;
-  }
-  final AppRelease? release = await AppUpdateService.instance
-      .latestRelease()
-      .timeout(const Duration(seconds: 8), onTimeout: () => null);
-  _publishedAt = now;
-  _publishedVersion = release?.version;
-  return _publishedVersion;
-}
-
-/// Resolves the configuration's version fields and the published release
-/// against the installed build.
-///
-/// The published release wins when it is later than the configuration, so a
-/// build that is out stays announced even before the configuration catches up.
+/// Watches the newest known release and presents the update card when a newer
+/// version is available and was not deferred for this version.
 final appUpdateProvider = FutureProvider<AppUpdate?>((ref) async {
   final SourceConfig config = ref.watch(sourceConfigProvider);
+  final SharedPreferences prefs = ref.read(sharedPreferencesProvider);
+  final UpdateCenterState center = UpdateCenter.instance.state.value;
+  final String current = center.currentVersion;
+  if (current.isEmpty) return null;
 
-  String? target = config.latestAppVersion;
-  final String? published = await _latestPublishedVersion();
-  if (published != null &&
-      (target == null || compareVersions(published, target) > 0)) {
-    target = published;
-  }
-  if (target == null) return null;
-
-  final PackageInfo info = await PackageInfo.fromPlatform();
-  final String current = info.version.isEmpty ? '0.0.0' : info.version;
-
+  final String? latest = center.latestVersion;
   final String? minimum = config.minAppVersion;
-  if (minimum != null && compareVersions(current, minimum) < 0) {
+  if (minimum != null && compareAppVersions(current, minimum) < 0) {
     return AppUpdate(
-      version: target,
+      version: latest ?? minimum,
       currentVersion: current,
       mandatory: true,
       url: config.releaseUrl ?? kReleasesUrl,
     );
   }
-  if (compareVersions(current, target) >= 0) return null;
-
-  final SharedPreferences prefs = ref.read(sharedPreferencesProvider);
-  if (prefs.getString(StorageKeys.updateDismissedVersion) == target) {
+  if (latest == null || !isNewerVersion(latest, current)) return null;
+  if (prefs.getString(StorageKeys.updateDismissedVersion) == latest) {
     return null;
   }
   return AppUpdate(
-    version: target,
+    version: latest,
     currentVersion: current,
     mandatory: false,
     url: config.releaseUrl ?? kReleasesUrl,
   );
 });
 
-/// Watches the update requirement and presents one clean card at app start.
-///
-/// The card shows the logo, both versions, the size, the short highlights and
-/// a download bar with a real percentage. It is shown once per version, and
-/// the shade gets one notification about it, also once per version. A
-/// mandatory update cannot be dismissed.
+/// Watches the update state and presents one clean card. It also opens
+/// «ما الجديد» once after an update, with the short confetti celebration.
 class AppUpdateGate extends ConsumerStatefulWidget {
   const AppUpdateGate({required this.child, super.key});
 
@@ -128,12 +80,39 @@ class AppUpdateGate extends ConsumerStatefulWidget {
 
 class _AppUpdateGateState extends ConsumerState<AppUpdateGate> {
   bool _showing = false;
+  bool _whatsNewShowing = false;
+  String? _lastPresented;
 
-  /// The popup is pushed from the navigator's overlay: the gate itself sits
-  /// above the navigator, where no popup can be pushed.
+  @override
+  void initState() {
+    super.initState();
+    UpdateCenter.instance.state.addListener(_onCenterChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _onCenterChanged();
+    });
+  }
+
+  @override
+  void dispose() {
+    UpdateCenter.instance.state.removeListener(_onCenterChanged);
+    super.dispose();
+  }
+
+  void _onCenterChanged() {
+    if (!mounted) return;
+    final UpdateCenterState center = UpdateCenter.instance.state.value;
+    if (center.whatsNewPending) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openWhatsNew());
+    }
+    if (center.updateAvailable) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _presentIfNeeded());
+    }
+  }
+
   Future<BuildContext?> _waitForHost() async {
     for (int attempt = 0; attempt < 40; attempt++) {
-      final BuildContext? overlay = appNavigatorKey.currentState?.overlay?.context;
+      final BuildContext? overlay =
+          appNavigatorKey.currentState?.overlay?.context;
       if (overlay != null) return overlay;
       if (!mounted) return null;
       await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -141,19 +120,58 @@ class _AppUpdateGateState extends ConsumerState<AppUpdateGate> {
     return null;
   }
 
-  Future<void> _present(AppUpdate update) async {
+  Future<void> _openWhatsNew() async {
+    if (_whatsNewShowing || !mounted) return;
+    final UpdateCenterState center = UpdateCenter.instance.state.value;
+    if (!center.whatsNewPending) return;
+    _whatsNewShowing = true;
+    try {
+      if (await _waitForHost() == null) return;
+      if (!mounted) return;
+      final BuildContext? navigatorContext = appNavigatorKey.currentContext;
+      if (navigatorContext == null || !navigatorContext.mounted) return;
+      GoRouter.of(navigatorContext).go('${AppRoutes.whatsNew}?celebrate=1');
+      await UpdateCenter.instance.markWhatsNewShown();
+    } on Object {
+      // It stays pending for the next open.
+    } finally {
+      _whatsNewShowing = false;
+    }
+  }
+
+  Future<void> _presentIfNeeded() async {
     if (_showing || !mounted) return;
+    final UpdateCenterState center = UpdateCenter.instance.state.value;
+    if (!center.updateAvailable) return;
+    final String version = center.latestVersion ?? '';
+    if (version.isEmpty) return;
+    final SharedPreferences prefs = ref.read(sharedPreferencesProvider);
+    final SourceConfig config = ref.read(sourceConfigProvider);
+    final bool mandatory =
+        config.minAppVersion != null &&
+        compareAppVersions(center.currentVersion, config.minAppVersion!) < 0;
+    if (!mandatory &&
+        prefs.getString(StorageKeys.updateDismissedVersion) == version) {
+      return;
+    }
+    if (_lastPresented == version && !mandatory) return;
     _showing = true;
-    // Read now: the dialog needs the strings after several awaits.
-    final AppLocalizations l10n = AppLocalizations.of(context);
     AppUpdateOutcome? outcome;
     try {
-      final AppRelease? release = await AppUpdateService.instance
-          .releaseForVersion(update.version);
-      if (!mounted) return;
-      await _announce(update, l10n);
+      AppRelease? release = center.latestRelease;
+      if (release == null ||
+          compareAppVersions(release.version, version) != 0) {
+        release = await AppUpdateService.instance.releaseForVersion(version);
+      }
       if (!mounted) return;
       if (await _waitForHost() == null || !mounted) return;
+      final AppUpdate update = AppUpdate(
+        version: displayVersion(version),
+        currentVersion: center.currentVersion,
+        mandatory: mandatory,
+        url: config.releaseUrl ?? kReleasesUrl,
+      );
+      _lastPresented = version;
       outcome = await AppUpdateSheet.show(update: update, release: release);
     } on Object {
       // A missing navigator or a failed lookup simply tries again later.
@@ -161,68 +179,35 @@ class _AppUpdateGateState extends ConsumerState<AppUpdateGate> {
       _showing = false;
     }
     if (!mounted || outcome == null) return;
-
-    if (update.mandatory) {
-      // A mandatory update stays on screen until the installer was opened.
-      if (outcome != AppUpdateOutcome.installed) unawaited(_present(update));
+    if (mandatory) {
+      if (outcome != AppUpdateOutcome.installed) unawaited(_presentAgain());
       return;
     }
     if (outcome == AppUpdateOutcome.later ||
         outcome == AppUpdateOutcome.dismissed) {
       await ref
           .read(sharedPreferencesProvider)
-          .setString(StorageKeys.updateDismissedVersion, update.version);
+          .setString(StorageKeys.updateDismissedVersion, version);
+      // The green dot and the highlighted row stay until the install.
       ref.invalidate(appUpdateProvider);
+    }
+    if (outcome == AppUpdateOutcome.later && mounted) {
+      // Keep helping the user remember in the app; the periodic reminder
+      // keeps the notification card up to date.
+      unawaited(Future<void>.delayed(const Duration(seconds: 1)));
     }
   }
 
-  /// One notification in the shade and one row in the in-app centre, for a
-  /// version that was not announced before.
-  Future<void> _announce(AppUpdate update, AppLocalizations l10n) async {
-    final SharedPreferences prefs = ref.read(sharedPreferencesProvider);
-    if (prefs.getString(StorageKeys.updateNotifiedVersion) == update.version) {
-      return;
-    }
-    await prefs.setString(StorageKeys.updateNotifiedVersion, update.version);
-
-    final String title = l10n.updateNotificationTitle;
-    final String body = l10n.updateNotificationBody(update.version);
-
-    if (!NotificationService.instance.isReady) {
-      try {
-        await NotificationService.instance.initialize(
-          episodesChannelName: l10n.notificationNewEpisodesChannel,
-          libraryChannelName: l10n.notificationLibraryChannel,
-          downloadsChannelName: l10n.downloadNotificationChannel,
-          updatesChannelName: l10n.updateNotificationChannel,
-        );
-      } on Object {
-        // The card on screen still tells the user.
-      }
-    }
-    await NotificationService.instance.showAppUpdate(title: title, body: body);
-    await addToNotificationInbox(
-      prefs,
-      AppNotification(
-        id: 'app-update:${update.version}',
-        kind: AppNotificationKind.appUpdate,
-        title: title,
-        body: body,
-        createdAt: DateTime.now(),
-      ),
-    );
+  Future<void> _presentAgain() async {
+    if (!mounted) return;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    _lastPresented = null;
+    if (mounted) unawaited(_presentIfNeeded());
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<AsyncValue<AppUpdate?>>(appUpdateProvider, (
-      AsyncValue<AppUpdate?>? previous,
-      AsyncValue<AppUpdate?> next,
-    ) {
-      final AppUpdate? update = next.asData?.value;
-      if (update == null) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _present(update));
-    });
     return widget.child;
   }
 }
+

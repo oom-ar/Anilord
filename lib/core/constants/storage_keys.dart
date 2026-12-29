@@ -66,6 +66,35 @@ abstract final class StorageKeys {
   /// The version the update notice was already shown and announced for.
   static const String updateNotifiedVersion = 'app.updateNotified';
 
+  /// The newest release the app has seen, kept so the settings dot and the
+  /// highlighted row survive a restart and work offline.
+  static const String updateLatestVersion = 'app.updateLatest';
+
+  /// The release whose green dot was cleared by opening settings.
+  static const String updateDotDismissedVersion = 'app.updateDotDismissed';
+
+  /// The release list cached for «ما الجديد» and the release history.
+  static const String updateReleaseCache = 'app.updateReleaseCache';
+
+  /// The installed version seen at the previous open.
+  static const String updateLastRunVersion = 'app.updateLastRun';
+
+  /// The version whose «جديد» badge is active, and when it started.
+  static const String updateBadgeVersion = 'app.updateBadgeVersion';
+  static const String updateBadgeStartedAt = 'app.updateBadgeStartedAt';
+
+  /// «ما الجديد» waiting to open once after an update.
+  static const String updateWhatsNewPending = 'app.updateWhatsNewPending';
+
+  /// The last time the update reminder was posted, and for which version.
+  static const String updateReminderAt = 'app.updateReminderAt';
+  static const String updateReminderVersion = 'app.updateReminderVersion';
+
+  /// The update download state and the update preferences (auto update).
+  static const String updateDownloadState = 'app.updateDownload';
+  static const String updatePreferences = 'app.updatePreferences';
+  static const String updatePendingInstallVersion = 'app.updatePendingInstall';
+
   static const String dataSaverMode = 'settings.dataSaverMode';
   static const String randomHistory = 'explore.randomHistory';
 

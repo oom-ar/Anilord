@@ -8,7 +8,7 @@
 
 تطبيق أندرويد بواجهة عربية كاملة من اليمين إلى اليسار، يجمع التصفح والمشاهدة والتنزيل ومتابعة تقدّمك في مكان واحد.
 
-[![أحدث إصدار](https://img.shields.io/github/v/release/looooooooord/Anilord?label=%D8%A3%D8%AD%D8%AF%D8%AB%20%D8%A5%D8%B5%D8%AF%D8%A7%D8%B1&color=2ea44f)](https://github.com/looooooooord/Anilord/releases/latest)
+[![أحدث إصدار](https://img.shields.io/github/v/release/looooooooord/Anilord?label=%D8%A3%D8%AD%D8%AF%D8%AB%20%D8%A5%D8%B5%D8%AF%D8%A7%D8%B1&color=2ea44f)](https://github.com/oom-ar/Anilord/releases/latest)
 [![المنصّة](https://img.shields.io/badge/%D8%A7%D9%84%D9%85%D9%86%D8%B5%D8%A9-Android-3ddc84)](#التنزيل-والتثبيت)
 [![اللغة](https://img.shields.io/badge/%D8%A7%D9%84%D9%84%D8%BA%D8%A9-%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9-blue)](#نظرة-عامة)
 
@@ -59,7 +59,7 @@ Anilord تطبيق مشاهدة عربي مبني على Flutter. صُمّم ل�
 
 ## التنزيل والتثبيت
 
-1. افتح صفحة الإصدارات: [أحدث إصدار](https://github.com/looooooooord/Anilord/releases/latest).
+1. افتح صفحة الإصدارات: [أحدث إصدار](https://github.com/oom-ar/Anilord/releases/latest).
 2. نزّل ملف APK المناسب لهاتفك:
    - `arm64-v8a` — لمعظم الأجهزة الحديثة (64-بت).
    - `armeabi-v7a` — للأجهزة الأقدم (32-بت).
@@ -80,7 +80,7 @@ Anilord تطبيق مشاهدة عربي مبني على Flutter. صُمّم ل�
 
 ## ما الجديد
 
-تجد تفاصيل كل إصدار في صفحة [الإصدارات](https://github.com/looooooooord/Anilord/releases). رقم الإصدار الحالي **0.6.0**.
+تجد تفاصيل كل إصدار في صفحة [الإصدارات](https://github.com/oom-ar/Anilord/releases). رقم الإصدار الحالي **0.6.0**.
 
 آخر التغييرات في 0.6.0:
 
@@ -294,7 +294,7 @@ android/      إعدادات أندرويد والتوقيع
 
 ## الدعم والتواصل
 
-- 🐞 **بلاغ عن مشكلة:** [Issues](https://github.com/looooooooord/Anilord/issues)
+- 🐞 **بلاغ عن مشكلة:** [Issues](https://github.com/oom-ar/Anilord/issues)
 - ✉️ **البريد:** [lordshadooeminence@gmail.com](mailto:lordshadooeminence@gmail.com)
 
 عند الإبلاغ، اذكر إصدار التطبيق ونوع الجهاز وخطوات الوصول للمشكلة.

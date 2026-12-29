@@ -13,6 +13,7 @@ import 'package:anilord/core/sources/config/source_config.dart';
 import 'package:anilord/core/sources/models/latest_episode.dart';
 import 'package:anilord/core/sources/models/paged_result.dart';
 import 'package:anilord/core/sources/providers.dart';
+import 'package:anilord/core/updates/update_center.dart';
 import 'package:anilord/features/downloads/domain/download_preferences.dart';
 import 'package:anilord/features/notifications/data/notification_ids.dart';
 import 'package:anilord/features/notifications/data/notification_inbox.dart';
@@ -53,6 +54,10 @@ void notificationCallbackDispatcher() {
       DiagnosticsLog.instance.event('notify', 'task=$task');
       if (task == SyncModeX.taskName) {
         await SyncBackgroundRunner.run();
+        return true;
+      }
+      if (task == kUpdateCheckTask) {
+        await UpdateBackgroundRunner.run();
         return true;
       }
       await NotificationRunner.run(flushOnly: task == _flushTask);
@@ -162,7 +167,7 @@ abstract final class NotificationScheduler {
     if (!_initialized) return;
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      if (preferences.anyEnabled) {
+      if (preferences.newEpisodes || preferences.libraryAlerts) {
         await backend.registerPeriodic(
           uniqueName: _checkTask,
           taskName: _checkTask,

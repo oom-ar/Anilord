@@ -83,6 +83,14 @@ class MainActivity : FlutterActivity() {
                     }
                     "batteryStatus" -> result.success(ignoringBatteryOptimizations())
                     "installApk" -> installApk(call.argument<String>("path"), result)
+                    "canInstallPackages" -> result.success(canInstallPackages())
+                    "requestInstallPermission" -> {
+                        requestInstallPermission()
+                        result.success(null)
+                    }
+                    "verifyApkSignature" -> result.success(
+                        verifyApkSignature(call.argument<String>("path"))
+                    )
                     "requestIgnoreBattery" -> {
                         val asked = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                             try {
@@ -371,6 +379,60 @@ class MainActivity : FlutterActivity() {
             windowManager.defaultDisplay.rotation
         } catch (error: Throwable) {
             0
+        }
+    }
+
+    /// Whether this app may ask the system to install packages. Android 8+
+    /// requires the user to allow it per app.
+    private fun canInstallPackages(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    /// Opens the system page where the user allows installing apps from
+    /// Anilord. The app resumes the install when it comes back.
+    private fun requestInstallPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        } catch (error: Throwable) {
+            openSystemSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        }
+    }
+
+    /// True when the APK at [path] carries the same signing certificate as
+    /// the installed app, so it is safe to hand to the system installer.
+    @Suppress("DEPRECATION")
+    private fun verifyApkSignature(path: String?): Boolean {
+        if (path == null) return false
+        return try {
+            val file = File(path)
+            if (!file.exists()) return false
+            val installed = packageManager.getPackageInfo(
+                packageName,
+                PackageManager.GET_SIGNATURES
+            ).signatures
+            val archive = packageManager.getPackageArchiveInfo(
+                path,
+                PackageManager.GET_SIGNATURES
+            )?.signatures
+            if (installed == null || archive == null) return false
+            if (installed.isEmpty() || archive.isEmpty()) return false
+            installed.size == archive.size && installed.indices.all { index ->
+                installed[index].toByteArray().contentEquals(
+                    archive[index].toByteArray()
+                )
+            }
+        } catch (error: Throwable) {
+            false
         }
     }
 

@@ -13,6 +13,7 @@ import 'package:anilord/core/startup/startup_guard.dart';
 import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/core/system/night_mode.dart';
 import 'package:anilord/core/theme/theme_controller.dart';
+import 'package:anilord/core/updates/update_center.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_error_fallback.dart';
 import 'package:anilord/features/downloads/data/download_background.dart';
@@ -247,6 +248,11 @@ Future<void> _afterFirstFrame(
       name: 'notifications',
       delay: const Duration(milliseconds: 300),
       run: () => _startNotifications(preferences),
+    ),
+    DeferredStep(
+      name: 'updates',
+      delay: const Duration(milliseconds: 350),
+      run: () => UpdateCenter.instance.initialize(preferences: preferences),
     ),
     DeferredStep(
       name: 'collectionSizes',

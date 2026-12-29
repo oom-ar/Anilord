@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:anilord/core/updates/update_download.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -13,7 +14,8 @@ abstract final class AppUpdateDownload {
   /// True while an update is downloading or the installer is open. The
   /// launcher-icon switch waits until this finishes.
   static int _inProgress = 0;
-  static bool get busy => _inProgress > 0;
+  static bool get busy =>
+      _inProgress > 0 || UpdateDownloadManager.instance.isBusy;
 
   static const MethodChannel _channel = MethodChannel(
     'com.anilord.app/settings',

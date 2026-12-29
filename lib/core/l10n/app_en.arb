@@ -1344,5 +1344,48 @@
   "downloadRestartedChanged": "The file changed on the server, so the download restarted",
   "settingsSmartDownload": "Smart download",
   "settingsSmartDownloadFooter": "Downloads new episodes of titles in My Library only",
-  "guestViewOnly": "Watching is available as a guest."
+  "guestViewOnly": "Watching is available as a guest.",
+  "settingsWhatsNew": "What's new",
+  "updateSectionTitle": "Updates",
+  "updateRemindersToggle": "Update reminders",
+  "updateAvailableVersion": "Version {version} is available",
+  "updateAutoUpdate": "Automatic update",
+  "updateAutoUpdateWifiOnly": "Download on Wi-Fi only",
+  "updateNotesNew": "New",
+  "updateNotesFixes": "Fixes",
+  "updateResumeAction": "Resume",
+  "updateRetryAction": "Retry",
+  "updateVerifying": "Verifying the download...",
+  "updateReadyNotificationTitle": "Update ready to install",
+  "updateDownloadReadyBody": "Anilord {version} is downloaded and ready to install.",
+  "updatePermissionNeeded": "Allow installing apps to finish the update.",
+  "updateInstallFailed": "The update file could not be verified. Tap retry to download it again.",
+  "updateChecking": "Checking for updates...",
+  "whatsNewTitle": "What's new",
+  "whatsNewTryNow": "Try it now",
+  "whatsNewReleaseLog": "Release history",
+  "whatsNewInstalled": "Installed",
+  "whatsNewNotifyTitle": "Smarter notifications",
+  "whatsNewNotifyDesc": "Separate channels for new episodes, My Library, updates and downloads. My Library cards come with a big cover and higher priority.",
+  "whatsNewUpdateTitle": "Updates inside the app",
+  "whatsNewUpdateDesc": "The update card shows what is new and what was fixed, downloads in the background, verifies the file and installs it with your approval.",
+  "whatsNewDownloadTitle": "More reliable downloads",
+  "whatsNewDownloadDesc": "Downloads resume after a pause, show progress in the notification shade and stop cleanly when cancelled.",
+  "whatsNewWhatsNewTitle": "What's new and release history",
+  "whatsNewWhatsNewDesc": "Swipe through the highlights of each release, try each feature from its card, and read the full history offline.",
+  "whatsNewDismiss": "Start using the app",
+  "@updateAvailableVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "@updateDownloadReadyBody": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  }
 }

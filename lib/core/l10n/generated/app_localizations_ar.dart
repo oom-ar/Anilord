@@ -2984,4 +2984,100 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get guestViewOnly => 'المشاهدة متاحة كضيف.';
+
+  @override
+  String get settingsWhatsNew => 'ما الجديد';
+
+  @override
+  String get updateSectionTitle => 'التحديثات';
+
+  @override
+  String get updateRemindersToggle => 'تذكير بالتحديثات';
+
+  @override
+  String updateAvailableVersion(String version) {
+    return 'الإصدار $version متاح';
+  }
+
+  @override
+  String get updateAutoUpdate => 'التحديث التلقائي';
+
+  @override
+  String get updateAutoUpdateWifiOnly => 'التنزيل عبر الواي فاي فقط';
+
+  @override
+  String get updateNotesNew => 'جديد';
+
+  @override
+  String get updateNotesFixes => 'إصلاحات';
+
+  @override
+  String get updateResumeAction => 'استئناف';
+
+  @override
+  String get updateRetryAction => 'إعادة المحاولة';
+
+  @override
+  String get updateVerifying => 'جارٍ التحقق من التنزيل...';
+
+  @override
+  String get updateReadyNotificationTitle => 'التحديث جاهز للتثبيت';
+
+  @override
+  String updateDownloadReadyBody(String version) {
+    return 'تم تنزيل أنيلورد $version وهو جاهز للتثبيت.';
+  }
+
+  @override
+  String get updatePermissionNeeded => 'اسمح بتثبيت التطبيقات لإكمال التحديث.';
+
+  @override
+  String get updateInstallFailed =>
+      'تعذّر التحقق من ملف التحديث. اضغط إعادة المحاولة لتنزيله من جديد.';
+
+  @override
+  String get updateChecking => 'جارٍ التحقق من التحديثات...';
+
+  @override
+  String get whatsNewTitle => 'ما الجديد';
+
+  @override
+  String get whatsNewTryNow => 'جرّبها الآن';
+
+  @override
+  String get whatsNewReleaseLog => 'سجل الإصدارات';
+
+  @override
+  String get whatsNewInstalled => 'المثبَّت';
+
+  @override
+  String get whatsNewNotifyTitle => 'إشعارات أذكى';
+
+  @override
+  String get whatsNewNotifyDesc =>
+      'قنوات منفصلة للحلقات الجديدة ومكتبتي والتحديثات والتنزيل. إشعارات مكتبتي بغلاف كبير وأولوية أعلى.';
+
+  @override
+  String get whatsNewUpdateTitle => 'تحديثات داخل التطبيق';
+
+  @override
+  String get whatsNewUpdateDesc =>
+      'نافذة التحديث تعرض الجديد والإصلاحات، وتنزّل في الخلفية وتتحقق من الملف وتثبّته بموافقتك.';
+
+  @override
+  String get whatsNewDownloadTitle => 'تنزيلات أكثر موثوقية';
+
+  @override
+  String get whatsNewDownloadDesc =>
+      'التنزيل يستأنف بعد الإيقاف، ويظهر تقدمه في الإشعارات، ويتوقف بهدوء عند الإلغاء.';
+
+  @override
+  String get whatsNewWhatsNewTitle => 'ما الجديد وسجل الإصدارات';
+
+  @override
+  String get whatsNewWhatsNewDesc =>
+      'اسحب بطاقات كل إصدار، وجرّب كل ميزة من بطاقتها، واقرأ السجل الكامل دون إنترنت.';
+
+  @override
+  String get whatsNewDismiss => 'ابدأ استخدام التطبيق';
 }

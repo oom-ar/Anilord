@@ -1,3 +1,4 @@
+import 'package:anilord/core/updates/update_center.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/features/notifications/data/notification_service.dart';
 import 'package:anilord/features/notifications/data/notification_worker.dart';
@@ -22,6 +23,21 @@ class NotificationSettingsController extends Notifier<NotificationPreferences> {
 
   Future<bool> setLibraryAlerts(bool enabled) =>
       _apply(state.copyWith(libraryAlerts: enabled), askPermission: enabled);
+
+  Future<bool> setUpdateReminders(bool enabled) async {
+    final bool applied = await _apply(
+      state.copyWith(updateReminders: enabled),
+      askPermission: enabled,
+    );
+    if (!enabled) {
+      await NotificationService.instance.cancelDownload(
+        NotificationService.updateNotificationId,
+      );
+    } else {
+      await UpdateCenter.instance.tick();
+    }
+    return applied;
+  }
 
   Future<bool> setQuietHours(bool enabled) =>
       _apply(state.copyWith(quietHours: enabled), askPermission: false);

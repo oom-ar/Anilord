@@ -1442,5 +1442,48 @@
   "downloadRestartedChanged": "تغيّر الملف على السيرفر، أُعيد التنزيل من البداية",
   "settingsSmartDownload": "التنزيل الذكي",
   "settingsSmartDownloadFooter": "ينزّل الحلقات الجديدة لأعمال «مكتبتي» فقط",
-  "guestViewOnly": "المشاهدة متاحة كضيف."
+  "guestViewOnly": "المشاهدة متاحة كضيف.",
+  "settingsWhatsNew": "ما الجديد",
+  "updateSectionTitle": "التحديثات",
+  "updateRemindersToggle": "تذكير بالتحديثات",
+  "updateAvailableVersion": "الإصدار {version} متاح",
+  "updateAutoUpdate": "التحديث التلقائي",
+  "updateAutoUpdateWifiOnly": "التنزيل عبر الواي فاي فقط",
+  "updateNotesNew": "جديد",
+  "updateNotesFixes": "إصلاحات",
+  "updateResumeAction": "استئناف",
+  "updateRetryAction": "إعادة المحاولة",
+  "updateVerifying": "جارٍ التحقق من التنزيل...",
+  "updateReadyNotificationTitle": "التحديث جاهز للتثبيت",
+  "updateDownloadReadyBody": "تم تنزيل أنيلورد {version} وهو جاهز للتثبيت.",
+  "updatePermissionNeeded": "اسمح بتثبيت التطبيقات لإكمال التحديث.",
+  "updateInstallFailed": "تعذّر التحقق من ملف التحديث. اضغط إعادة المحاولة لتنزيله من جديد.",
+  "updateChecking": "جارٍ التحقق من التحديثات...",
+  "whatsNewTitle": "ما الجديد",
+  "whatsNewTryNow": "جرّبها الآن",
+  "whatsNewReleaseLog": "سجل الإصدارات",
+  "whatsNewInstalled": "المثبَّت",
+  "whatsNewNotifyTitle": "إشعارات أذكى",
+  "whatsNewNotifyDesc": "قنوات منفصلة للحلقات الجديدة ومكتبتي والتحديثات والتنزيل. إشعارات مكتبتي بغلاف كبير وأولوية أعلى.",
+  "whatsNewUpdateTitle": "تحديثات داخل التطبيق",
+  "whatsNewUpdateDesc": "نافذة التحديث تعرض الجديد والإصلاحات، وتنزّل في الخلفية وتتحقق من الملف وتثبّته بموافقتك.",
+  "whatsNewDownloadTitle": "تنزيلات أكثر موثوقية",
+  "whatsNewDownloadDesc": "التنزيل يستأنف بعد الإيقاف، ويظهر تقدمه في الإشعارات، ويتوقف بهدوء عند الإلغاء.",
+  "whatsNewWhatsNewTitle": "ما الجديد وسجل الإصدارات",
+  "whatsNewWhatsNewDesc": "اسحب بطاقات كل إصدار، وجرّب كل ميزة من بطاقتها، واقرأ السجل الكامل دون إنترنت.",
+  "whatsNewDismiss": "ابدأ استخدام التطبيق",
+  "@updateAvailableVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "@updateDownloadReadyBody": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  }
 }

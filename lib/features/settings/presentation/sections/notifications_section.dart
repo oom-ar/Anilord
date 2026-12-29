@@ -85,6 +85,13 @@ class NotificationsSection extends ConsumerWidget {
               _toggle(context, () => controller.setLibraryAlerts(value)),
         ),
         SettingsSwitchRow(
+          icon: AppIcons.arrowCircleDown,
+          title: l10n.updateRemindersToggle,
+          value: prefs.updateReminders,
+          onChanged: (bool value) =>
+              _toggle(context, () => controller.setUpdateReminders(value)),
+        ),
+        SettingsSwitchRow(
           icon: AppIcons.moon,
           title: l10n.settingsQuietHours,
           value: prefs.quietHours,

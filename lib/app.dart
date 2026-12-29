@@ -24,6 +24,8 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/theme/theme_controller.dart';
 import 'package:anilord/core/updates/app_update.dart';
 import 'package:anilord/core/updates/app_update_download.dart';
+import 'package:anilord/core/updates/update_center.dart';
+import 'package:anilord/core/updates/update_download.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_offline_strip.dart';
 import 'package:anilord/core/widgets/app_scroll_behavior.dart';
@@ -39,6 +41,7 @@ import 'package:anilord/features/library/data/continue_watching.dart';
 import 'package:anilord/features/library/data/library_providers.dart';
 import 'package:anilord/features/library/domain/library_entry.dart';
 import 'package:anilord/features/notifications/data/library_alert_index.dart';
+import 'package:anilord/features/notifications/data/notification_service.dart';
 import 'package:anilord/features/notifications/data/notification_settings_controller.dart';
 import 'package:anilord/features/notifications/data/notification_worker.dart';
 import 'package:anilord/features/notifications/domain/notification_target.dart';
@@ -91,6 +94,10 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
     onResume: () {
       _iconScheduler.onResumed();
       ref.read(sourceConfigProvider.notifier).refreshIfStale();
+      // Returning from the install-permission page finishes the install
+      // with the already downloaded file; a resume also re-checks reminders.
+      unawaited(UpdateDownloadManager.instance.resumePendingInstall());
+      unawaited(UpdateCenter.instance.tick());
       // Coming back to the app pulls what the other devices wrote meanwhile.
       _syncOnResume();
       // A launch that lasted for hours still gets the newest episodes, instead
@@ -204,6 +211,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
     });
     notificationIntent.addListener(_openNotification);
     downloadNotificationIntent.addListener(_applyDownloadIntent);
+    updateNotificationIntent.addListener(_applyUpdateIntent);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _openNotification();
       // Warms the downloader so interrupted episodes resume on start-up.
@@ -211,6 +219,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       // An action pressed while the app was closed arrives before this
       // widget exists, so it is applied once the first frame is up.
       _applyDownloadIntent();
+      _applyUpdateIntent();
       unawaited(_processSmartDownloads());
       // The cold-start Application handles the icon; keep the desired mode in
       // step for the next background switch.
@@ -226,6 +235,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
     _iconScheduler.dispose();
     notificationIntent.removeListener(_openNotification);
     downloadNotificationIntent.removeListener(_applyDownloadIntent);
+    updateNotificationIntent.removeListener(_applyUpdateIntent);
     super.dispose();
   }
 
@@ -266,6 +276,14 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
         // A notification action is a shortcut; the page stays authoritative.
       }
     }());
+  }
+
+  /// A pause, resume or cancel pressed on the update notification card.
+  void _applyUpdateIntent() {
+    final String? action = updateNotificationIntent.value;
+    if (action == null) return;
+    updateNotificationIntent.value = null;
+    unawaited(UpdateCenter.instance.handleNotificationAction(action));
   }
 
   /// A notification tapped while the app is running opens its own screen: the

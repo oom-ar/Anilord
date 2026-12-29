@@ -16,6 +16,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// background isolate until the app is awake to apply it.
 const String pendingDownloadActionKey = 'downloads.pending_action.v1';
 
+/// Shared-preferences key that carries an update notification action until
+/// the app is awake to apply it (cancel, pause or resume the update download).
+const String pendingUpdateActionKey = 'updates.pending_action.v1';
+
+/// The last update notification button pressed, read by the app.
+final ValueNotifier<String?> updateNotificationIntent = ValueNotifier<String?>(
+  null,
+);
+
 /// Reads a download action id (`pause:<id>`, `resume:<id>`, `retry:<id>`,
 /// `cancel:<id>`). Returns null for every other notification action/tap.
 DownloadNotificationIntent? parseDownloadAction(String? actionId) {
@@ -42,9 +51,17 @@ DownloadNotificationIntent? parseDownloadAction(String? actionId) {
 @pragma('vm:entry-point')
 Future<void> notificationTapBackground(NotificationResponse response) async {
   WidgetsFlutterBinding.ensureInitialized();
-  final DownloadNotificationIntent? intent = parseDownloadAction(
-    response.actionId,
-  );
+  final String? actionId = response.actionId;
+  if (actionId != null && actionId.startsWith('update:')) {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(pendingUpdateActionKey, actionId);
+    } on Object {
+      // The app still sees the action through the launch response.
+    }
+    return;
+  }
+  final DownloadNotificationIntent? intent = parseDownloadAction(actionId);
   if (intent == null) return;
   try {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -57,6 +74,19 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
     );
   } on Object {
     // The launch-details action id is still handled when the app opens.
+  }
+}
+
+/// Applies and clears an update action left by the background isolate.
+Future<String?> consumePendingUpdateAction() async {
+  try {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? action = prefs.getString(pendingUpdateActionKey);
+    if (action == null || action.isEmpty) return null;
+    await prefs.remove(pendingUpdateActionKey);
+    return action;
+  } on Object {
+    return null;
   }
 }
 
@@ -111,6 +141,10 @@ class NotificationService {
 
   /// The id of the single update card, so a newer version replaces the older.
   static const int updateNotificationId = 9002;
+
+  /// The id of the update download progress card. The completion and the
+  /// «ready to install» card replace the same row instead of stacking.
+  static const int updateDownloadNotificationId = 9003;
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -210,7 +244,7 @@ class NotificationService {
   }) async {
     if (!await _ensureReady()) return;
     try {
-      await _plugin.show(
+      await _show(
         id: updateNotificationId,
         title: title,
         body: body,
@@ -460,6 +494,95 @@ class NotificationService {
     }
   }
 
+  /// The progress of the APK download, with pause/resume and cancel actions.
+  /// It replaces the same row on every tick, so progress never stacks.
+  Future<void> showUpdateDownloadProgress({
+    required String title,
+    required String body,
+    required int? percent,
+    bool paused = false,
+    bool ready = false,
+    String cancelLabel = '',
+    String resumeLabel = '',
+    String pauseLabel = '',
+  }) async {
+    if (!await _ensureReady()) return;
+    final bool indeterminate = percent == null && !paused && !ready;
+    try {
+      await _plugin.show(
+        id: updateDownloadNotificationId,
+        title: title,
+        body: body,
+        payload: jsonEncode(<String, String>{'r': '/settings'}),
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            downloadsChannelId,
+            _downloadsChannelName,
+            importance: ready
+                ? Importance.defaultImportance
+                : Importance.low,
+            priority: ready ? Priority.defaultPriority : Priority.low,
+            onlyAlertOnce: true,
+            ongoing: !ready && !paused,
+            autoCancel: ready || paused,
+            showProgress: !ready,
+            indeterminate: indeterminate,
+            maxProgress: 100,
+            progress: (percent ?? 0).clamp(0, 100),
+            subText: percent == null ? null : '${percent.clamp(0, 100)}%',
+            category: ready
+                ? AndroidNotificationCategory.status
+                : AndroidNotificationCategory.progress,
+            color: const Color(0xFFF50417),
+            actions: ready
+                ? null
+                : <AndroidNotificationAction>[
+                    if (paused && resumeLabel.isNotEmpty)
+                      AndroidNotificationAction(
+                        'update:resume',
+                        resumeLabel,
+                        showsUserInterface: false,
+                        cancelNotification: false,
+                      )
+                    else if (!paused && pauseLabel.isNotEmpty)
+                      AndroidNotificationAction(
+                        'update:pause',
+                        pauseLabel,
+                        showsUserInterface: false,
+                        cancelNotification: false,
+                      ),
+                    if (cancelLabel.isNotEmpty)
+                      AndroidNotificationAction(
+                        'update:cancel',
+                        cancelLabel,
+                        showsUserInterface: false,
+                        cancelNotification: true,
+                      ),
+                  ],
+          ),
+        ),
+      );
+    } on Object {
+      // The download continues even when the shade refuses the card.
+    }
+  }
+
+  /// Posts the periodic reminder with the same id as the first update card,
+  /// so a new reminder replaces the old row and never stacks.
+  Future<void> showUpdateReminder({
+    required String title,
+    required String body,
+  }) => showAppUpdate(title: title, body: body, route: '/settings');
+
+  Future<void> cancelUpdateNotifications() async {
+    try {
+      await _plugin.cancel(id: updateNotificationId);
+      await _plugin.cancel(id: updateDownloadNotificationId);
+    } on Object {
+      // Nothing to cancel.
+    }
+  }
+
   /// Whether the system will actually show a notification right now: the
   /// permission, the channel and the app's own switch all have to agree.
   Future<bool> areEnabled() async {
@@ -604,6 +727,11 @@ class NotificationService {
       if (details != null && details.didNotificationLaunchApp) {
         final NotificationResponse? response = details.notificationResponse;
         if (response != null) {
+          final String? updateAction = response.actionId;
+          if (updateAction != null && updateAction.startsWith('update:')) {
+            updateNotificationIntent.value = updateAction;
+            return;
+          }
           final DownloadNotificationIntent? action = parseDownloadAction(
             response.actionId,
           );
@@ -620,6 +748,8 @@ class NotificationService {
     final DownloadNotificationIntent? pending =
         await consumePendingDownloadAction();
     if (pending != null) downloadNotificationIntent.value = pending;
+    final String? pendingUpdate = await consumePendingUpdateAction();
+    if (pendingUpdate != null) updateNotificationIntent.value = pendingUpdate;
   }
 
   /// One episode card. A library title gets the louder channel, the big cover
@@ -731,6 +861,11 @@ class NotificationService {
   /// downloader, which owns the task. Actions ask for the interface, so the
   /// app is running (or comes back) when the handler runs.
   void _handleResponse(NotificationResponse response) {
+    final String? updateAction = response.actionId;
+    if (updateAction != null && updateAction.startsWith('update:')) {
+      updateNotificationIntent.value = updateAction;
+      return;
+    }
     final DownloadNotificationIntent? intent = parseDownloadAction(
       response.actionId,
     );

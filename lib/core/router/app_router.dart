@@ -1,6 +1,7 @@
 import 'package:anilord/core/navigation/app_transitions.dart';
 import 'package:anilord/core/navigation/focus_policy.dart';
 import 'package:anilord/core/router/app_navigator.dart';
+import 'package:anilord/core/updates/whats_new_screen.dart';
 import 'package:anilord/core/widgets/app_shell.dart';
 import 'package:anilord/core/widgets/route_error_screen.dart';
 import 'package:anilord/core/widgets/shell_navigator_container.dart';
@@ -56,6 +57,7 @@ abstract final class AppRoutes {
   static const String terms = '/terms';
   static const String helpGuide = '/help/guide';
   static const String helpFaq = '/help/faq';
+  static const String whatsNew = '/whats-new';
 }
 
 /// Pure guard for the current session state and requested path. The router
@@ -185,6 +187,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.helpFaq,
         pageBuilder: (BuildContext context, GoRouterState state) =>
             AppPageTransitions.page(state: state, child: const HelpFaqScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.whatsNew,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            AppPageTransitions.page(
+              state: state,
+              child: WhatsNewScreen(
+                celebrate: state.uri.queryParameters['celebrate'] == '1',
+              ),
+            ),
       ),
       // The auth flow and first-run setup share one persistent stage: the
       // background, glow and system styling never rebuild between steps.

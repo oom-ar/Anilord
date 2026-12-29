@@ -1,8 +1,10 @@
 import 'dart:ui';
 
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
+import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/updates/update_center.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -72,19 +74,31 @@ class FloatingNavBar extends StatelessWidget {
                   width: AppNavBar.borderWidth,
                 ),
               ),
-              child: NavBarContent(
-                labels: <String>[
-                  l10n.latestTab,
-                  l10n.exploreTab,
-                  l10n.libraryTab,
-                  l10n.settingsTab,
-                ],
-                selectedIndex: navigationShell.currentIndex,
-                onSelected:
-                    onSelected ??
-                    (int index) => navigationShell.goBranch(
-                      index,
-                      initialLocation: index == navigationShell.currentIndex,
+              child: ValueListenableBuilder<UpdateCenterState>(
+                valueListenable: UpdateCenter.instance.state,
+                builder:
+                    (
+                      BuildContext context,
+                      UpdateCenterState center,
+                      Widget? child,
+                    ) => NavBarContent(
+                      labels: <String>[
+                        l10n.latestTab,
+                        l10n.exploreTab,
+                        l10n.libraryTab,
+                        l10n.settingsTab,
+                      ],
+                      selectedIndex: navigationShell.currentIndex,
+                      showSettingsDot:
+                          center.dotVisible &&
+                          navigationShell.currentIndex != 3,
+                      onSelected:
+                          onSelected ??
+                          (int index) => navigationShell.goBranch(
+                            index,
+                            initialLocation:
+                                index == navigationShell.currentIndex,
+                          ),
                     ),
               ),
             ),
@@ -112,12 +126,16 @@ class NavBarContent extends StatelessWidget {
     required this.labels,
     required this.selectedIndex,
     required this.onSelected,
+    this.showSettingsDot = false,
     super.key,
   });
 
   final List<String> labels;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+
+  /// The green dot on the settings tab while a newer release is known.
+  final bool showSettingsDot;
 
   @override
   Widget build(BuildContext context) {
@@ -139,6 +157,9 @@ class NavBarContent extends StatelessWidget {
                 activeIcon: _destinations[index].activeIcon,
                 label: labels[index],
                 selected: index == selectedIndex,
+                showDot: showSettingsDot && index == 3,
+                dotColor: AppColors.updateDot,
+                dotRing: scheme.surface,
                 activeColor: scheme.primary,
                 inactiveColor: inactive,
                 onTap: () {
@@ -162,12 +183,18 @@ class _NavTab extends StatelessWidget {
     required this.activeColor,
     required this.inactiveColor,
     required this.onTap,
+    this.showDot = false,
+    this.dotColor,
+    this.dotRing,
   });
 
   final IconData icon;
   final IconData activeIcon;
   final String label;
   final bool selected;
+  final bool showDot;
+  final Color? dotColor;
+  final Color? dotRing;
   final Color activeColor;
   final Color inactiveColor;
   final VoidCallback onTap;
@@ -202,11 +229,34 @@ class _NavTab extends StatelessWidget {
                   Widget child,
                   Animation<double> animation,
                 ) => FadeTransition(opacity: animation, child: child),
-                child: Icon(
-                  selected ? activeIcon : icon,
-                  key: ValueKey<bool>(selected),
-                  size: AppNavBar.iconSize,
-                  color: selected ? activeColor : inactiveColor,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    Icon(
+                      selected ? activeIcon : icon,
+                      key: ValueKey<bool>(selected),
+                      size: AppNavBar.iconSize,
+                      color: selected ? activeColor : inactiveColor,
+                    ),
+                    if (showDot)
+                      PositionedDirectional(
+                        top: -1,
+                        end: -2,
+                        child: Container(
+                          key: const ValueKey<String>('settings-update-dot'),
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: dotColor ?? activeColor,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: dotRing ?? activeColor,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),

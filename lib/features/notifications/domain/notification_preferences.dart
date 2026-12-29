@@ -10,6 +10,7 @@ class NotificationPreferences {
   const NotificationPreferences({
     this.newEpisodes = true,
     this.libraryAlerts = true,
+    this.updateReminders = true,
     this.quietHours = false,
     this.quietFromMinutes = 0,
     this.quietToMinutes = 8 * 60,
@@ -18,12 +19,15 @@ class NotificationPreferences {
   final bool newEpisodes;
   final bool libraryAlerts;
 
+  /// Reminders about a published app update, repeated every three hours.
+  final bool updateReminders;
+
   /// Suppresses delivery between [quietFromMinutes] and [quietToMinutes].
   final bool quietHours;
   final int quietFromMinutes;
   final int quietToMinutes;
 
-  bool get anyEnabled => newEpisodes || libraryAlerts;
+  bool get anyEnabled => newEpisodes || libraryAlerts || updateReminders;
 
   /// Whether [time] falls inside the quiet window. An empty window (same start
   /// and end) never suppresses anything.
@@ -47,6 +51,7 @@ class NotificationPreferences {
   NotificationPreferences copyWith({
     bool? newEpisodes,
     bool? libraryAlerts,
+    bool? updateReminders,
     bool? quietHours,
     int? quietFromMinutes,
     int? quietToMinutes,
@@ -54,6 +59,7 @@ class NotificationPreferences {
     return NotificationPreferences(
       newEpisodes: newEpisodes ?? this.newEpisodes,
       libraryAlerts: libraryAlerts ?? this.libraryAlerts,
+      updateReminders: updateReminders ?? this.updateReminders,
       quietHours: quietHours ?? this.quietHours,
       quietFromMinutes: quietFromMinutes ?? this.quietFromMinutes,
       quietToMinutes: quietToMinutes ?? this.quietToMinutes,
@@ -63,6 +69,7 @@ class NotificationPreferences {
   Map<String, Object?> toJson() => <String, Object?>{
     'newEpisodes': newEpisodes,
     'libraryAlerts': libraryAlerts,
+    'updateReminders': updateReminders,
     'quietHours': quietHours,
     'quietFromMinutes': quietFromMinutes,
     'quietToMinutes': quietToMinutes,
@@ -72,6 +79,7 @@ class NotificationPreferences {
     return NotificationPreferences(
       newEpisodes: json['newEpisodes'] as bool? ?? true,
       libraryAlerts: json['libraryAlerts'] as bool? ?? true,
+      updateReminders: json['updateReminders'] as bool? ?? true,
       quietHours: json['quietHours'] as bool? ?? false,
       quietFromMinutes: (json['quietFromMinutes'] as num?)?.toInt() ?? 0,
       quietToMinutes: (json['quietToMinutes'] as num?)?.toInt() ?? 8 * 60,

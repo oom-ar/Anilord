@@ -2971,4 +2971,101 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guestViewOnly => 'Watching is available as a guest.';
+
+  @override
+  String get settingsWhatsNew => 'What\'s new';
+
+  @override
+  String get updateSectionTitle => 'Updates';
+
+  @override
+  String get updateRemindersToggle => 'Update reminders';
+
+  @override
+  String updateAvailableVersion(String version) {
+    return 'Version $version is available';
+  }
+
+  @override
+  String get updateAutoUpdate => 'Automatic update';
+
+  @override
+  String get updateAutoUpdateWifiOnly => 'Download on Wi-Fi only';
+
+  @override
+  String get updateNotesNew => 'New';
+
+  @override
+  String get updateNotesFixes => 'Fixes';
+
+  @override
+  String get updateResumeAction => 'Resume';
+
+  @override
+  String get updateRetryAction => 'Retry';
+
+  @override
+  String get updateVerifying => 'Verifying the download...';
+
+  @override
+  String get updateReadyNotificationTitle => 'Update ready to install';
+
+  @override
+  String updateDownloadReadyBody(String version) {
+    return 'Anilord $version is downloaded and ready to install.';
+  }
+
+  @override
+  String get updatePermissionNeeded =>
+      'Allow installing apps to finish the update.';
+
+  @override
+  String get updateInstallFailed =>
+      'The update file could not be verified. Tap retry to download it again.';
+
+  @override
+  String get updateChecking => 'Checking for updates...';
+
+  @override
+  String get whatsNewTitle => 'What\'s new';
+
+  @override
+  String get whatsNewTryNow => 'Try it now';
+
+  @override
+  String get whatsNewReleaseLog => 'Release history';
+
+  @override
+  String get whatsNewInstalled => 'Installed';
+
+  @override
+  String get whatsNewNotifyTitle => 'Smarter notifications';
+
+  @override
+  String get whatsNewNotifyDesc =>
+      'Separate channels for new episodes, My Library, updates and downloads. My Library cards come with a big cover and higher priority.';
+
+  @override
+  String get whatsNewUpdateTitle => 'Updates inside the app';
+
+  @override
+  String get whatsNewUpdateDesc =>
+      'The update card shows what is new and what was fixed, downloads in the background, verifies the file and installs it with your approval.';
+
+  @override
+  String get whatsNewDownloadTitle => 'More reliable downloads';
+
+  @override
+  String get whatsNewDownloadDesc =>
+      'Downloads resume after a pause, show progress in the notification shade and stop cleanly when cancelled.';
+
+  @override
+  String get whatsNewWhatsNewTitle => 'What\'s new and release history';
+
+  @override
+  String get whatsNewWhatsNewDesc =>
+      'Swipe through the highlights of each release, try each feature from its card, and read the full history offline.';
+
+  @override
+  String get whatsNewDismiss => 'Start using the app';
 }

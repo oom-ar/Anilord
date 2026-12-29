@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
@@ -7,10 +6,10 @@ import 'package:anilord/core/router/app_navigator.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/updates/app_update.dart';
-import 'package:anilord/core/updates/app_update_download.dart';
+import 'package:anilord/core/updates/update_download.dart';
+import 'package:anilord/core/updates/update_logic.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/features/settings/data/app_update_service.dart';
-import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -26,8 +25,10 @@ enum AppUpdateOutcome {
   dismissed,
 }
 
-/// The update card: the logo, both versions, the size, the short highlights
-/// and a download bar with a real percentage.
+/// The update card: the logo, both versions, the size, the notes split into
+/// «جديد» and «إصلاحات», and a download bar with pause, resume, cancel and
+/// retry. The download itself belongs to [UpdateDownloadManager], so closing
+/// the card or the app never stops it.
 class AppUpdateSheet extends StatefulWidget {
   const AppUpdateSheet({required this.update, this.release, super.key});
 
@@ -62,91 +63,63 @@ class AppUpdateSheet extends StatefulWidget {
 }
 
 class _AppUpdateSheetState extends State<AppUpdateSheet> {
-  bool _downloading = false;
-  bool _failed = false;
-  bool _ready = false;
-  double? _progress;
-  File? _file;
-  CancelToken? _cancel;
+  bool _permissionNeeded = false;
+  bool _installFailed = false;
+  bool _openingPage = false;
 
-  Future<void> _startDownload() async {
-    final AppAsset? asset = widget.release?.apkAsset();
-    if (asset == null) {
+  UpdateDownloadManager get _manager => UpdateDownloadManager.instance;
+
+  Future<void> _startOrResume() async {
+    final AppRelease? release = widget.release;
+    final AppAsset? asset = release?.apkAsset();
+    if (release == null || asset == null) {
       await _openPage();
       return;
     }
     setState(() {
-      _downloading = true;
-      _failed = false;
-      _progress = 0;
+      _installFailed = false;
+      _permissionNeeded = false;
     });
-    final CancelToken cancel = CancelToken();
-    _cancel = cancel;
-    try {
-      final File file = await AppUpdateDownload.fetch(
-        url: asset.url,
-        cancel: cancel,
-        fileName: asset.name.isEmpty ? 'anilord-update.apk' : asset.name,
-        onProgress: (int received, int total) {
-          if (!mounted) return;
-          setState(() {
-            _progress = total > 0 ? (received / total).clamp(0.0, 1.0) : null;
-          });
-        },
-      );
-      if (!mounted) return;
-      setState(() {
-        _downloading = false;
-        _ready = true;
-        _file = file;
-        _progress = 1;
-      });
-    } on Object {
-      if (!mounted) return;
-      setState(() {
-        _downloading = false;
-        _failed = true;
-        _progress = null;
-      });
+    final UpdateDownloadState current = _manager.state.value;
+    if (current.version == release.version &&
+        current.canResume &&
+        current.url == asset.url) {
+      await _manager.retry();
+      return;
     }
+    await _manager.start(release: release, asset: asset);
   }
 
   Future<void> _install() async {
-    final File? file = _file;
-    if (file == null) return;
-    final bool opened = await AppUpdateDownload.install(file);
+    final UpdateInstallResult result = await _manager.install();
     if (!mounted) return;
-    if (opened) {
-      Navigator.of(context).pop<AppUpdateOutcome>(AppUpdateOutcome.installed);
-      return;
+    switch (result) {
+      case UpdateInstallResult.opened:
+        Navigator.of(context).pop<AppUpdateOutcome>(AppUpdateOutcome.installed);
+      case UpdateInstallResult.permissionRequested:
+        setState(() {
+          _permissionNeeded = true;
+          _installFailed = false;
+        });
+      case UpdateInstallResult.failed:
+        setState(() => _installFailed = true);
     }
-    await _openPage();
   }
 
   Future<void> _openPage() async {
+    if (_openingPage) return;
+    _openingPage = true;
     final Uri? uri = Uri.tryParse(widget.update.url);
-    if (uri == null) return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (mounted) {
+    if (uri != null) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+    _openingPage = false;
+    if (mounted && uri != null) {
       Navigator.of(context).pop<AppUpdateOutcome>(AppUpdateOutcome.installed);
     }
   }
 
-  @override
-  void dispose() {
-    _cancel?.cancel();
-    super.dispose();
-  }
-
-  int? get _percent {
-    final double? progress = _progress;
-    if (progress == null) return null;
-    return (progress * 100).round();
-  }
-
-  String _sizeText(BuildContext context, int bytes) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final AppNumbers numbers = appNumbersOf(context);
+  String _sizeText(AppLocalizations l10n, AppNumbers numbers, int bytes) {
     if (bytes <= 0) return '';
     if (bytes >= 1024 * 1024) {
       final double value = bytes / (1024 * 1024);
@@ -166,239 +139,392 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
     final ColorScheme scheme = theme.colorScheme;
     final AppLocalizations l10n = AppLocalizations.of(context);
     final AppNumbers numbers = appNumbersOf(context);
-    final String size = _sizeText(
-      context,
-      widget.release?.apkAsset()?.size ?? 0,
-    );
-    final List<String> highlights =
-        widget.release?.highlights ?? const <String>[];
+    final AppRelease? release = widget.release;
+    final AppAsset? asset = release?.apkAsset();
+    final String size = _sizeText(l10n, numbers, asset?.size ?? 0);
+    final ReleaseNotes notes =
+        release?.parsedNotes ?? const ReleaseNotes();
 
-    return PopScope(
-      canPop: !widget.update.mandatory,
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            AppSpacing.xl,
-            AppSpacing.xl,
-            AppSpacing.xl,
-            AppSpacing.lg,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              const Center(
-                child: Image(
-                  image: ResizeImage(
-                    AssetImage('assets/branding/logo_mark.png'),
-                    width: 216,
-                  ),
-                  width: 72,
-                  height: 72,
-                ),
+    return ValueListenableBuilder<UpdateDownloadState>(
+      valueListenable: _manager.state,
+      builder: (BuildContext context, UpdateDownloadState download, _) {
+        final bool sameVersion =
+            download.version.isNotEmpty &&
+            compareAppVersions(download.version, widget.update.version) == 0;
+        final UpdateDownloadPhase phase = sameVersion
+            ? download.phase
+            : UpdateDownloadPhase.idle;
+        final int? percent = sameVersion ? download.percent : null;
+        final bool showsBar =
+            sameVersion &&
+            (phase == UpdateDownloadPhase.downloading ||
+                phase == UpdateDownloadPhase.paused ||
+                phase == UpdateDownloadPhase.verifying ||
+                phase == UpdateDownloadPhase.readyToInstall ||
+                phase == UpdateDownloadPhase.failed);
+
+        return PopScope(
+          canPop: !widget.update.mandatory,
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                AppSpacing.xl,
+                AppSpacing.xl,
+                AppSpacing.xl,
+                AppSpacing.lg,
               ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                widget.update.mandatory
-                    ? l10n.updateRequiredTitle
-                    : l10n.updateSheetTitle,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                widget.update.mandatory
-                    ? l10n.updateRequiredBody(widget.update.version)
-                    : l10n.updateSheetSubtitle,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Expanded(
-                    child: _VersionChip(
-                      label: l10n.updateCurrentVersion,
-                      value: widget.update.currentVersion,
-                      muted: true,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.xs,
-                    ),
-                    child: Icon(
-                      AppIcons.arrowRight,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  Expanded(
-                    child: _VersionChip(
-                      label: l10n.updateNewVersion,
-                      value: widget.update.version,
-                    ),
-                  ),
-                ],
-              ),
-              if (size.isNotEmpty) ...<Widget>[
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Icon(
-                      AppIcons.arrowCircleDown,
-                      size: 15,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${l10n.updateSizeLabel}: $size',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                  const Center(
+                    child: Image(
+                      image: ResizeImage(
+                        AssetImage('assets/branding/logo_mark.png'),
+                        width: 216,
                       ),
+                      width: 72,
+                      height: 72,
                     ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              Text(
-                l10n.updateHighlightsTitle,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              for (final String line
-                  in highlights.isEmpty
-                      ? <String>[l10n.updateHighlightsFallback]
-                      : highlights)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(bottom: 6),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    widget.update.mandatory
+                        ? l10n.updateRequiredTitle
+                        : l10n.updateSheetTitle,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    widget.update.mandatory
+                        ? l10n.updateRequiredBody(widget.update.version)
+                        : l10n.updateSheetSubtitle,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Row(
                     children: <Widget>[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 5),
-                        child: Container(
-                          width: 5,
-                          height: 5,
-                          decoration: BoxDecoration(
-                            color: scheme.primary,
-                            shape: BoxShape.circle,
-                          ),
+                      Expanded(
+                        child: _VersionChip(
+                          label: l10n.updateCurrentVersion,
+                          value: widget.update.currentVersion,
+                          muted: true,
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.sm),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.xs,
+                        ),
+                        child: Icon(
+                          AppIcons.arrowRight,
+                          size: 16,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
                       Expanded(
-                        child: Text(
-                          line,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            height: 1.5,
-                          ),
+                        child: _VersionChip(
+                          label: l10n.updateNewVersion,
+                          value: widget.update.version,
                         ),
                       ),
                     ],
                   ),
-                ),
-              const SizedBox(height: AppSpacing.lg),
-              if (_downloading || _ready) ...<Widget>[
-                ClipRRect(
-                  borderRadius: AppRadii.pillShape,
-                  child: LinearProgressIndicator(
-                    value: _progress,
-                    minHeight: 8,
-                    color: scheme.primary,
-                    backgroundColor: scheme.surfaceContainerHighest,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        _ready
-                            ? l10n.updateReadyToInstall
-                            : l10n.updateDownloadingLabel,
-                        style: theme.textTheme.labelSmall?.copyWith(
+                  if (size.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        Icon(
+                          AppIcons.arrowCircleDown,
+                          size: 15,
                           color: scheme.onSurfaceVariant,
                         ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${l10n.updateSizeLabel}: $size',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  if (notes.isEmpty)
+                    _NotesBlock(
+                      title: l10n.updateHighlightsTitle,
+                      lines: <String>[l10n.updateHighlightsFallback],
+                      accent: scheme.primary,
+                    )
+                  else ...<Widget>[
+                    if (notes.newItems.isNotEmpty)
+                      _NotesBlock(
+                        title: l10n.updateNotesNew,
+                        lines: notes.newItems,
+                        accent: scheme.primary,
+                      ),
+                    if (notes.fixItems.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: AppSpacing.sm),
+                      _NotesBlock(
+                        title: l10n.updateNotesFixes,
+                        lines: notes.fixItems,
+                        accent: scheme.tertiary,
+                      ),
+                    ],
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  if (showsBar) ...<Widget>[
+                    TweenAnimationBuilder<double>(
+                      tween: Tween<double>(
+                        end: percent == null ? 0 : percent / 100,
+                      ),
+                      duration: AppDurations.fast,
+                      curve: AppCurves.standard,
+                      builder:
+                          (
+                            BuildContext context,
+                            double value,
+                            Widget? child,
+                          ) => ClipRRect(
+                            borderRadius: AppRadii.pillShape,
+                            child: LinearProgressIndicator(
+                              value: percent == null ? null : value,
+                              minHeight: 8,
+                              color: scheme.primary,
+                              backgroundColor:
+                                  scheme.surfaceContainerHighest,
+                            ),
+                          ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            switch (phase) {
+                              UpdateDownloadPhase.readyToInstall =>
+                                l10n.updateReadyToInstall,
+                              UpdateDownloadPhase.paused =>
+                                l10n.downloadPaused,
+                              UpdateDownloadPhase.verifying =>
+                                l10n.updateVerifying,
+                              UpdateDownloadPhase.failed =>
+                                l10n.updateDownloadFailed,
+                              _ => l10n.updateDownloadingLabel,
+                            },
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: phase == UpdateDownloadPhase.failed
+                                  ? scheme.error
+                                  : scheme.onSurfaceVariant,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                        if (percent != null &&
+                            phase != UpdateDownloadPhase.failed)
+                          Text(
+                            numbers.text(
+                              l10n.updateDownloadPercent(percent),
+                            ),
+                            textDirection: TextDirection.ltr,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: scheme.primary,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  if (_permissionNeeded) ...<Widget>[
+                    Text(
+                      l10n.updatePermissionNeeded,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        height: 1.5,
                       ),
                     ),
-                    if (_percent != null)
-                      Text(
-                        numbers.text(l10n.updateDownloadPercent(_percent!)),
-                        textDirection: TextDirection.ltr,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.primary,
-                        ),
-                      ),
+                    const SizedBox(height: AppSpacing.sm),
                   ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              if (_failed) ...<Widget>[
-                Text(
-                  l10n.updateDownloadFailed,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.error,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-              ],
-              FilledButton(
-                onPressed: _downloading
-                    ? null
-                    : _ready
-                    ? _install
-                    : _startDownload,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 48),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: AppRadii.pillShape,
-                  ),
-                  textStyle: theme.textTheme.labelLarge,
-                ),
-                child: Text(
-                  _downloading
-                      ? l10n.updateDownloadingLabel
-                      : _ready
-                      ? l10n.updateInstallNow
-                      : widget.update.mandatory
-                      ? l10n.updateNowAction
-                      : l10n.updateDownload,
-                ),
+                  if (_installFailed) ...<Widget>[
+                    Text(
+                      l10n.updateInstallFailed,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                  if (phase == UpdateDownloadPhase.readyToInstall)
+                    FilledButton(
+                      onPressed: _install,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadii.pillShape,
+                        ),
+                        textStyle: theme.textTheme.labelLarge,
+                      ),
+                      child: Text(l10n.updateInstallNow),
+                    )
+                  else if (phase == UpdateDownloadPhase.downloading)
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _manager.pause,
+                            icon: const Icon(AppIcons.pause, size: 16),
+                            label: Text(l10n.pause),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: _manager.cancel,
+                            child: Text(l10n.cancel),
+                          ),
+                        ),
+                      ],
+                    )
+                  else if (phase == UpdateDownloadPhase.paused ||
+                      phase == UpdateDownloadPhase.verifying)
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: phase == UpdateDownloadPhase.paused
+                                ? _manager.resume
+                                : null,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: AppRadii.pillShape,
+                              ),
+                            ),
+                            child: Text(l10n.updateResumeAction),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        OutlinedButton(
+                          onPressed: _manager.cancel,
+                          child: Text(l10n.cancel),
+                        ),
+                      ],
+                    )
+                  else ...<Widget>[
+                    FilledButton(
+                      onPressed: _startOrResume,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadii.pillShape,
+                        ),
+                        textStyle: theme.textTheme.labelLarge,
+                      ),
+                      child: Text(
+                        phase == UpdateDownloadPhase.failed
+                            ? l10n.updateRetryAction
+                            : widget.update.mandatory
+                            ? l10n.updateNowAction
+                            : l10n.updateDownload,
+                      ),
+                    ),
+                    if (phase == UpdateDownloadPhase.failed) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xs),
+                      TextButton(
+                        onPressed: _openPage,
+                        child: Text(l10n.updateOpenPage),
+                      ),
+                    ],
+                  ],
+                  if (!widget.update.mandatory) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xs),
+                    TextButton(
+                      // Closing the card leaves any running download alone.
+                      onPressed: () => Navigator.of(
+                        context,
+                      ).pop<AppUpdateOutcome>(AppUpdateOutcome.later),
+                      child: Text(l10n.updateLaterAction),
+                    ),
+                  ],
+                ],
               ),
-              if (!widget.update.mandatory) ...<Widget>[
-                const SizedBox(height: AppSpacing.xs),
-                TextButton(
-                  onPressed: _downloading
-                      ? null
-                      : () =>
-                            Navigator.of(context)
-                                .pop<AppUpdateOutcome>(AppUpdateOutcome.later),
-                  child: Text(l10n.updateLaterAction),
-                ),
-              ],
-              if (_failed) ...<Widget>[
-                TextButton(
-                  onPressed: _startDownload,
-                  child: Text(l10n.updateOpenPage),
-                ),
-              ],
-            ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _NotesBlock extends StatelessWidget {
+  const _NotesBlock({
+    required this.title,
+    required this.lines,
+    required this.accent,
+  });
+
+  final String title;
+  final List<String> lines;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(
+          title,
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: accent,
           ),
         ),
-      ),
+        const SizedBox(height: AppSpacing.xs),
+        for (final String line in lines)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    line,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

@@ -5431,6 +5431,180 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'المشاهدة متاحة كضيف.'**
   String get guestViewOnly;
+
+  /// No description provided for @settingsWhatsNew.
+  ///
+  /// In ar, this message translates to:
+  /// **'ما الجديد'**
+  String get settingsWhatsNew;
+
+  /// No description provided for @updateSectionTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'التحديثات'**
+  String get updateSectionTitle;
+
+  /// No description provided for @updateRemindersToggle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تذكير بالتحديثات'**
+  String get updateRemindersToggle;
+
+  /// No description provided for @updateAvailableVersion.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإصدار {version} متاح'**
+  String updateAvailableVersion(String version);
+
+  /// No description provided for @updateAutoUpdate.
+  ///
+  /// In ar, this message translates to:
+  /// **'التحديث التلقائي'**
+  String get updateAutoUpdate;
+
+  /// No description provided for @updateAutoUpdateWifiOnly.
+  ///
+  /// In ar, this message translates to:
+  /// **'التنزيل عبر الواي فاي فقط'**
+  String get updateAutoUpdateWifiOnly;
+
+  /// No description provided for @updateNotesNew.
+  ///
+  /// In ar, this message translates to:
+  /// **'جديد'**
+  String get updateNotesNew;
+
+  /// No description provided for @updateNotesFixes.
+  ///
+  /// In ar, this message translates to:
+  /// **'إصلاحات'**
+  String get updateNotesFixes;
+
+  /// No description provided for @updateResumeAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'استئناف'**
+  String get updateResumeAction;
+
+  /// No description provided for @updateRetryAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'إعادة المحاولة'**
+  String get updateRetryAction;
+
+  /// No description provided for @updateVerifying.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ التحقق من التنزيل...'**
+  String get updateVerifying;
+
+  /// No description provided for @updateReadyNotificationTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'التحديث جاهز للتثبيت'**
+  String get updateReadyNotificationTitle;
+
+  /// No description provided for @updateDownloadReadyBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم تنزيل أنيلورد {version} وهو جاهز للتثبيت.'**
+  String updateDownloadReadyBody(String version);
+
+  /// No description provided for @updatePermissionNeeded.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسمح بتثبيت التطبيقات لإكمال التحديث.'**
+  String get updatePermissionNeeded;
+
+  /// No description provided for @updateInstallFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر التحقق من ملف التحديث. اضغط إعادة المحاولة لتنزيله من جديد.'**
+  String get updateInstallFailed;
+
+  /// No description provided for @updateChecking.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ التحقق من التحديثات...'**
+  String get updateChecking;
+
+  /// No description provided for @whatsNewTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ما الجديد'**
+  String get whatsNewTitle;
+
+  /// No description provided for @whatsNewTryNow.
+  ///
+  /// In ar, this message translates to:
+  /// **'جرّبها الآن'**
+  String get whatsNewTryNow;
+
+  /// No description provided for @whatsNewReleaseLog.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجل الإصدارات'**
+  String get whatsNewReleaseLog;
+
+  /// No description provided for @whatsNewInstalled.
+  ///
+  /// In ar, this message translates to:
+  /// **'المثبَّت'**
+  String get whatsNewInstalled;
+
+  /// No description provided for @whatsNewNotifyTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'إشعارات أذكى'**
+  String get whatsNewNotifyTitle;
+
+  /// No description provided for @whatsNewNotifyDesc.
+  ///
+  /// In ar, this message translates to:
+  /// **'قنوات منفصلة للحلقات الجديدة ومكتبتي والتحديثات والتنزيل. إشعارات مكتبتي بغلاف كبير وأولوية أعلى.'**
+  String get whatsNewNotifyDesc;
+
+  /// No description provided for @whatsNewUpdateTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تحديثات داخل التطبيق'**
+  String get whatsNewUpdateTitle;
+
+  /// No description provided for @whatsNewUpdateDesc.
+  ///
+  /// In ar, this message translates to:
+  /// **'نافذة التحديث تعرض الجديد والإصلاحات، وتنزّل في الخلفية وتتحقق من الملف وتثبّته بموافقتك.'**
+  String get whatsNewUpdateDesc;
+
+  /// No description provided for @whatsNewDownloadTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تنزيلات أكثر موثوقية'**
+  String get whatsNewDownloadTitle;
+
+  /// No description provided for @whatsNewDownloadDesc.
+  ///
+  /// In ar, this message translates to:
+  /// **'التنزيل يستأنف بعد الإيقاف، ويظهر تقدمه في الإشعارات، ويتوقف بهدوء عند الإلغاء.'**
+  String get whatsNewDownloadDesc;
+
+  /// No description provided for @whatsNewWhatsNewTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ما الجديد وسجل الإصدارات'**
+  String get whatsNewWhatsNewTitle;
+
+  /// No description provided for @whatsNewWhatsNewDesc.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسحب بطاقات كل إصدار، وجرّب كل ميزة من بطاقتها، واقرأ السجل الكامل دون إنترنت.'**
+  String get whatsNewWhatsNewDesc;
+
+  /// No description provided for @whatsNewDismiss.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابدأ استخدام التطبيق'**
+  String get whatsNewDismiss;
 }
 
 class _AppLocalizationsDelegate
