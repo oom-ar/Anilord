@@ -700,6 +700,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     final Color fastColor = theme.brightness == Brightness.dark
         ? AppColors.successOnDark
         : AppColors.successOnLight;
+    final AppNumbers numbers = appNumbersOf(context);
     return Wrap(
       spacing: AppSpacing.xs,
       runSpacing: AppSpacing.xxs,
@@ -710,6 +711,17 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text(option.label),
+                if (option.bytes != null) ...<Widget>[
+                  const SizedBox(width: 4),
+                  Text(
+                    '${option.approximate ? '~' : ''}'
+                    '${formatFileSize(l10n, numbers, option.bytes!)}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ],
                 if (identical(option, fastest))
                   Padding(
                     padding: const EdgeInsetsDirectional.only(
@@ -766,13 +778,14 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
   ) {
     if (_multiple) return const SizedBox.shrink();
     final AppNumbers numbers = appNumbersOf(context);
-    final String size = total == null
+    final String rawSize = total == null
         ? ''
         : formatFileSize(l10n, numbers, total);
+    final bool approximate = _approximateFor(_episodes.first) ?? false;
+    final String size = rawSize.isEmpty
+        ? ''
+        : '${approximate ? '~' : ''}$rawSize';
     final String clock = formatClock(duration, numbers);
-    final String? suffix = _approximateFor(_episodes.first) ?? false
-        ? l10n.downloadApproximate
-        : null;
     return Skeletonizer(
       enabled:
           _probing.values.any((bool active) => active) &&
@@ -782,7 +795,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
         children: <Widget>[
           if (size.isNotEmpty) ...<Widget>[
             Text(
-              suffix == null ? size : '$size $suffix',
+              size,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),

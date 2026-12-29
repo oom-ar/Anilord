@@ -25,6 +25,7 @@ class _FakeSource implements AnimeSource {
   final Map<int, List<LatestEpisode>> pages;
   final List<int> requestedPages = <int>[];
   Completer<void>? gate;
+  Object? error;
 
   @override
   FilterCapabilities get filterCapabilities => const FilterCapabilities.none();
@@ -33,6 +34,7 @@ class _FakeSource implements AnimeSource {
   Future<PagedResult<LatestEpisode>> getLatestEpisodes(int page) async {
     requestedPages.add(page);
     if (gate != null) await gate!.future;
+    if (error != null) throw error!;
     final List<LatestEpisode> items = pages[page] ?? const <LatestEpisode>[];
     return PagedResult(items: items, hasNextPage: pages.containsKey(page + 1));
   }
@@ -83,7 +85,7 @@ void main() {
   );
 
   test(
-    'first source renders, second merges, global date sort keeps undated last',
+    'first source renders, second merges, undated source keeps its order in alternation',
     () async {
       final _FakeSource a = _FakeSource('a', <int, List<LatestEpisode>>{
         0: <LatestEpisode>[
@@ -118,7 +120,7 @@ void main() {
       expect(b.requestedPages, <int>[0]);
       b.gate!.complete();
       await done.future;
-      expect(snapshots.last, <String>['b1', 'a1', 'a2']);
+      expect(snapshots.last, <String>['a1', 'b1', 'a2']);
     },
   );
 
@@ -174,6 +176,137 @@ void main() {
     await first.future.timeout(const Duration(seconds: 2));
     expect(seen, <String>['g1']);
     bad.gate!.complete();
+  });
+
+
+  test('two dated sources merge by real release date newest first', () async {
+    final _FakeSource a = _FakeSource('a', <int, List<LatestEpisode>>{
+      0: <LatestEpisode>[
+        _item('a', 'a1', 1, DateTime(2026, 12, 20, 8)),
+        _item('a', 'a2', 2, DateTime(2026, 12, 20, 12)),
+      ],
+    });
+    final _FakeSource b = _FakeSource('b', <int, List<LatestEpisode>>{
+      0: <LatestEpisode>[
+        _item('b', 'b1', 1, DateTime(2026, 12, 20, 10)),
+        _item('b', 'b2', 2, DateTime(2026, 12, 20, 14)),
+      ],
+    });
+    final AnimeRepository repository = AnimeRepository(
+      sources: <AnimeSource>[a, b],
+      network: fastNetwork(),
+      cache: ContentCache(directory: null),
+    );
+    final PagedResult<LatestEpisode> result = await repository
+        .latestEpisodes()
+        .timeout(const Duration(seconds: 2));
+    expect(
+      result.items.map((LatestEpisode e) => e.animeTitle).toList(),
+      <String>['b2', 'a2', 'b1', 'a1'],
+    );
+  });
+
+  test(
+    'undated source keeps original order and alternates with dated source',
+    () async {
+      final _FakeSource dated = _FakeSource('dated', <int, List<LatestEpisode>>{
+        0: <LatestEpisode>[
+          _item('dated', 'd1', 1, DateTime(2026, 12, 20, 8)),
+          _item('dated', 'd3', 3, DateTime(2026, 12, 20, 14)),
+          _item('dated', 'd2', 2, DateTime(2026, 12, 20, 10)),
+        ],
+      });
+      final _FakeSource undated = _FakeSource('undated', <int, List<LatestEpisode>>{
+        0: <LatestEpisode>[
+          _item('undated', 'u2', 2, null),
+          _item('undated', 'u1', 1, null),
+          _item('undated', 'u3', 3, null),
+        ],
+      });
+      final AnimeRepository repository = AnimeRepository(
+        sources: <AnimeSource>[dated, undated],
+        network: fastNetwork(),
+        cache: ContentCache(directory: null),
+      );
+      final PagedResult<LatestEpisode> result = await repository
+          .latestEpisodes()
+          .timeout(const Duration(seconds: 2));
+      // Dated side is chronological; undated side keeps the source order.
+      expect(
+        result.items.map((LatestEpisode e) => e.animeTitle).toList(),
+        <String>['d3', 'u2', 'd2', 'u1', 'd1', 'u3'],
+      );
+      expect(result.items[1].releasedAt, isNull);
+      expect(result.items[3].releasedAt, isNull);
+    },
+  );
+
+  test(
+    'each source pages independently without duplicates or earlier jumps',
+    () async {
+      final _FakeSource dated = _FakeSource('dated', <int, List<LatestEpisode>>{
+        0: <LatestEpisode>[
+          _item('dated', 'd1', 1, DateTime(2026, 12, 20, 8)),
+          _item('dated', 'd2', 2, DateTime(2026, 12, 20, 6)),
+        ],
+        1: <LatestEpisode>[
+          _item('dated', 'd2', 2, DateTime(2026, 12, 20, 6)),
+          _item('dated', 'd3', 3, DateTime(2026, 12, 20, 4)),
+        ],
+      });
+      final _FakeSource undated = _FakeSource('undated', <int, List<LatestEpisode>>{
+        0: <LatestEpisode>[
+          _item('undated', 'u1', 1, null),
+          _item('undated', 'u2', 2, null),
+        ],
+        1: <LatestEpisode>[
+          _item('undated', 'u2', 2, null),
+          _item('undated', 'u3', 3, null),
+        ],
+      });
+      final AnimeRepository repository = AnimeRepository(
+        sources: <AnimeSource>[dated, undated],
+        network: fastNetwork(),
+        cache: ContentCache(directory: null),
+      );
+      final PagedResult<LatestEpisode> first = await repository
+          .latestEpisodes()
+          .timeout(const Duration(seconds: 2));
+      expect(
+        first.items.map((LatestEpisode e) => e.animeTitle).toList(),
+        <String>['d1', 'u1', 'd2', 'u2'],
+      );
+      final PagedResult<LatestEpisode> second = await repository
+          .nextLatestEpisodes()
+          .timeout(const Duration(seconds: 2));
+      expect(
+        second.items.map((LatestEpisode e) => e.animeTitle).toList(),
+        <String>['d1', 'u1', 'd2', 'u2', 'd3', 'u3'],
+      );
+      expect(dated.requestedPages, <int>[0, 1]);
+      expect(undated.requestedPages, <int>[0, 1]);
+      expect(second.hasNextPage, isFalse);
+    },
+  );
+
+  test('a source that throws never removes the other source items', () async {
+    final _FakeSource bad = _FakeSource('bad', <int, List<LatestEpisode>>{});
+    bad.error = StateError('offline');
+    final _FakeSource good = _FakeSource('good', <int, List<LatestEpisode>>{
+      0: <LatestEpisode>[_item('good', 'g1', 1, null)],
+    });
+    final AnimeRepository repository = AnimeRepository(
+      sources: <AnimeSource>[bad, good],
+      network: fastNetwork(),
+      cache: ContentCache(directory: null),
+    );
+    final PagedResult<LatestEpisode> result = await repository
+        .latestEpisodes()
+        .timeout(const Duration(seconds: 2));
+    expect(
+      result.items.map((LatestEpisode e) => e.animeTitle).toList(),
+      <String>['g1'],
+    );
   });
 
   test('previous-session cache serves latest without a request', () async {

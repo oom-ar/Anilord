@@ -39,6 +39,7 @@ class VideoStream {
     this.headers = const <String, String>{},
     this.subtitles = const <VideoSubtitle>[],
     this.unresolved = false,
+    this.bandwidthBps = 0,
   });
 
   final String url;
@@ -50,6 +51,10 @@ class VideoStream {
   /// Headers the media host requires (referer, origin, user agent).
   final Map<String, String> headers;
   final List<VideoSubtitle> subtitles;
+
+  /// Bitrate in bits per second published by the master playlist for this
+  /// rendition, `0` when the source did not publish one.
+  final int bandwidthBps;
 
   /// True when [url] is the link the source declared (a mirror page or an
   /// intermediate link) and it must be extracted and verified before playing
@@ -117,6 +122,7 @@ class VideoStream {
     'headers': headers,
     'subtitles': [for (final subtitle in subtitles) subtitle.toJson()],
     'unresolved': unresolved,
+    'bandwidthBps': bandwidthBps,
   };
 
   static VideoStream fromJson(Map<String, Object?> json) => VideoStream(
@@ -135,6 +141,7 @@ class VideoStream {
         if (item is Map) VideoSubtitle.fromJson(item.cast<String, Object?>()),
     ],
     unresolved: json['unresolved'] as bool? ?? false,
+    bandwidthBps: (json['bandwidthBps'] as num?)?.toInt() ?? 0,
   );
 
   @override
@@ -144,6 +151,7 @@ class VideoStream {
       other.quality == quality &&
       other.format == format &&
       other.unresolved == unresolved &&
+      other.bandwidthBps == bandwidthBps &&
       mapEquals(other.headers, headers) &&
       listEquals(other.subtitles, subtitles);
 
@@ -153,6 +161,7 @@ class VideoStream {
     quality,
     format,
     unresolved,
+    bandwidthBps,
     Object.hashAllUnordered(headers.entries.map((e) => e.key + e.value)),
     Object.hashAll(subtitles),
   );

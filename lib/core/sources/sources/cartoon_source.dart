@@ -33,8 +33,11 @@ class CartoonSource implements AnimeSource {
     this._dio, {
     List<String> bases = defaultBases,
     Map<String, String> headers = const <String, String>{},
-  }) : _bases = bases.isEmpty ? defaultBases : List<String>.of(bases),
-       _headers = Map<String, String>.unmodifiable(headers);
+  }) :        _bases = bases.isEmpty ? defaultBases : List<String>.of(bases),
+       _headers = Map<String, String>.unmodifiable(<String, String>{
+         'X-Cartoony-Client': 'web-frontend-v1',
+         ...headers,
+       });
 
   static const String _id = 'cartoon-sp';
   static const String _prefix = 'csp';
@@ -57,6 +60,8 @@ class CartoonSource implements AnimeSource {
 
   List<Map<String, dynamic>>? _shows;
   Future<List<Map<String, dynamic>>>? _pending;
+  List<Map<String, dynamic>>? _recentRows;
+  Future<List<Map<String, dynamic>>>? _recentPending;
   final Map<String, String> _qualities = <String, String>{};
 
   /// Host that answered the last request; its referer is required by the
@@ -97,9 +102,7 @@ class CartoonSource implements AnimeSource {
 
   @override
   Future<PagedResult<LatestEpisode>> getLatestEpisodes(int page) async {
-    if (page > 0) return const PagedResult.empty();
-    final raw = await _request('/api/sp/recentEpisodes');
-    final List<Map<String, dynamic>> rows = _asList(raw);
+    final List<Map<String, dynamic>> rows = await _recent();
     if (rows.isEmpty) return const PagedResult.empty();
 
     // The show listing carries genres, rating and type the recent feed lacks;
@@ -121,6 +124,7 @@ class CartoonSource implements AnimeSource {
     }
 
     final items = <LatestEpisode>[];
+    final Set<String> seen = <String>{};
     for (final map in rows) {
       final showId =
           map.integer('tv_series_id') ??
@@ -138,6 +142,8 @@ class CartoonSource implements AnimeSource {
           map.str('episode_id') ??
           '';
       final animeId = _encodeId(showId);
+      final String dedupeKey = '$animeId|$episodeId';
+      if (episodeId.isNotEmpty && !seen.add(dedupeKey)) continue;
       final AnimeSummary? summary = summaries[showId];
       final String? rawCover =
           map.str('cover_full_path') ??
@@ -147,13 +153,16 @@ class CartoonSource implements AnimeSource {
       final String cover =
           _mediaUrl(rawCover, 'thumbnails') ?? summary?.coverUrl ?? '';
       final bool isMovie =
-          map.integer('is_movie') == 1 ||
+          _isMovieFlag(map['is_movie']) ||
+          _isMovieFlag(map['isMovie']) ||
           summary?.type == AnimeType.movie ||
           detectAnimeType(title: title) == AnimeType.movie;
       final int? declared =
           map.integer('number') ??
           map.integer('episode_number') ??
           map.integer('order_id');
+      final String? episodeTitle =
+          map.str('pref') ?? map.str('episode_name') ?? map.str('title');
       items.add(
         LatestEpisode(
           animeRef: AnimeRef(sourceId: id, key: animeId, path: animeId),
@@ -166,25 +175,53 @@ class CartoonSource implements AnimeSource {
           ),
           episodeNumber: resolveEpisodeNumber(
             declared: declared,
-            title:
-                map.str('pref') ?? map.str('episode_name') ?? map.str('title'),
+            title: episodeTitle,
             key: episodeId,
             fallbackIndex: items.length + 1,
           ),
           coverUrl: cover,
-          genres: <String>[
+          genres: <String>{
             ...?summary?.genres,
             ..._splitGenres(map.str('tags')),
-          ],
+            ..._splitGenresList(map['tags']),
+          }.toList(growable: false),
           rating: _normalizeRating(map.dbl('rating')) ?? summary?.rating,
           releasedAt: _parseDate(
-            map['created_at'] ?? map['publish_date'] ?? map['date'],
+            map['created_at'] ??
+                map['publish_date'] ??
+                map['date'] ??
+                map['updated_at'],
           ),
           isMovie: isMovie,
         ),
       );
     }
-    return PagedResult(items: items, hasNextPage: false);
+    final int start = page * _pageSize;
+    if (start >= items.length) {
+      return const PagedResult.empty();
+    }
+    final int end = (start + _pageSize).clamp(0, items.length);
+    return PagedResult(
+      items: items.sublist(start, end),
+      hasNextPage: end < items.length,
+    );
+  }
+
+  /// The recent-episodes list fetched once and paged locally, so this source
+  /// keeps its own cursor independent from the other catalogues.
+  Future<List<Map<String, dynamic>>> _recent() {
+    final List<Map<String, dynamic>>? cached = _recentRows;
+    if (cached != null) return Future<List<Map<String, dynamic>>>.value(cached);
+    final Future<List<Map<String, dynamic>>>? pending = _recentPending;
+    if (pending != null) return pending;
+    final Future<List<Map<String, dynamic>>> future = _request(
+      '/api/sp/recentEpisodes',
+    ).then(_asList);
+    _recentPending = future;
+    return future.whenComplete(() => _recentPending = null).then((rows) {
+      _recentRows = rows;
+      return rows;
+    });
   }
 
   @override
@@ -304,6 +341,7 @@ class CartoonSource implements AnimeSource {
     }
 
     final episodes = <Episode>[];
+    final Map<String, int> seasonOrder = <String, int>{};
     for (final map in rows) {
       final episodeId =
           map.str('id') ??
@@ -315,6 +353,8 @@ class CartoonSource implements AnimeSource {
       final title = season != null && rawTitle != null
           ? '$season · $rawTitle'
           : rawTitle;
+      final String seasonKey = season ?? '';
+      seasonOrder.putIfAbsent(seasonKey, () => seasonOrder.length);
       final String? thumbnail =
           _mediaUrl(
             map.str('cover_full_path') ??
@@ -353,12 +393,45 @@ class CartoonSource implements AnimeSource {
         ),
       );
     }
+    int seasonRank(Episode episode) {
+      final String? label = episode.title?.split(' · ').first;
+      final int? ordinal = label == null ? null : _seasonOrdinal(label);
+      if (ordinal != null) return ordinal;
+      final int? sourceKeyRank = seasonOrder[label ?? ''];
+      return sourceKeyRank == null ? 1000 : 1000 + sourceKeyRank;
+    }
+
     episodes.sort((a, b) {
-      final byNumber = a.number.compareTo(b.number);
+      final int bySeason = seasonRank(a).compareTo(seasonRank(b));
+      if (bySeason != 0) return bySeason;
+      final int byNumber = a.number.compareTo(b.number);
       if (byNumber != 0) return byNumber;
       return a.ref.key.compareTo(b.ref.key);
     });
     return episodes;
+  }
+
+  /// Orders the Arabic season label the source publishes ("الجزء الأول" …).
+  static int? _seasonOrdinal(String label) {
+    final String text = label.replaceAll('أ', 'ا').replaceAll('إ', 'ا');
+    const List<String> ordinals = <String>[
+      'الاول',
+      'الثاني',
+      'الثالث',
+      'الرابع',
+      'الخامس',
+      'السادس',
+      'السابع',
+      'الثامن',
+      'التاسع',
+      'العاشر',
+      'الحادي عشر',
+      'الثاني عشر',
+    ];
+    for (int index = 0; index < ordinals.length; index++) {
+      if (text.contains(ordinals[index])) return index + 1;
+    }
+    return null;
   }
 
   @override
@@ -379,27 +452,39 @@ class CartoonSource implements AnimeSource {
 
     final headers = <String, String>{
       ..._headers,
+      'User-Agent': _headers['User-Agent'] ??
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+              '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
       'Referer': '$_lastBase/',
       'Origin': _lastBase,
       'Accept': 'application/vnd.apple.mpegurl, application/x-mpegURL, */*',
     };
-    if (link.contains('.m3u8')) {
-      final variants = await _playlistVariants(link);
-      if (variants.isNotEmpty) {
-        final streams = <VideoStream>[
-          for (final variant in variants)
-            VideoStream(
-              url: variant.url,
-              quality: variant.quality,
-              format: VideoFormat.hls,
-              headers: headers,
-            ),
-        ]..sort((a, b) => b.qualityRank.compareTo(a.qualityRank));
-        return <VideoServer>[
-          for (final stream in streams)
-            VideoServer(streams: <VideoStream>[stream]),
-        ];
-      }
+    // The link can be a master playlist with or without an `.m3u8` suffix;
+    // always read it and keep every real rendition it publishes.
+    final variants = await _playlistVariants(
+      link,
+      fallbackQuality: _qualityForId(showId),
+    );
+    if (variants.isNotEmpty) {
+      final List<VideoStream> streams = <VideoStream>[
+        for (final variant in variants)
+          VideoStream(
+            url: variant.url,
+            quality: variant.quality,
+            format: VideoFormat.hls,
+            headers: headers,
+            bandwidthBps: variant.bandwidth,
+          ),
+      ]..sort((a, b) {
+        final int byQuality = b.qualityRank.compareTo(a.qualityRank);
+        return byQuality != 0
+            ? byQuality
+            : b.bandwidthBps.compareTo(a.bandwidthBps);
+      });
+      return <VideoServer>[
+        for (final stream in streams)
+          VideoServer(streams: <VideoStream>[stream]),
+      ];
     }
 
     return <VideoServer>[
@@ -408,7 +493,7 @@ class CartoonSource implements AnimeSource {
           VideoStream(
             url: link,
             quality: _qualityForId(showId),
-            format: VideoFormat.hls,
+            format: VideoFormat.fromUrl(link),
             headers: headers,
           ),
         ],
@@ -417,55 +502,103 @@ class CartoonSource implements AnimeSource {
   }
 
   /// Reads the quality ladder published by the stream host.
-  Future<List<({String quality, String url})>> _playlistVariants(
-    String playlistUrl,
-  ) async {
+  Future<List<({String quality, String url, int bandwidth})>>
+  _playlistVariants(
+    String playlistUrl, {
+    String? fallbackQuality,
+  }) async {
     try {
       final response = await _dio.get<String>(
         playlistUrl,
         options: Options(
-                    responseType: ResponseType.plain,
+          responseType: ResponseType.plain,
           headers: <String, String>{
             ..._headers,
             'Referer': '$_lastBase/',
-            'Accept': '*/*',
+            'Origin': _lastBase,
+            'Accept':
+                'application/vnd.apple.mpegurl, application/x-mpegURL, */*',
           },
         ),
       );
       final text = response.data;
       if (response.statusCode != 200 ||
           text == null ||
+          !text.contains('#EXTM3U') ||
           !text.contains('#EXT-X-STREAM-INF')) {
-        return const <({String quality, String url})>[];
+        return const <({String quality, String url, int bandwidth})>[];
       }
       final base = Uri.tryParse(playlistUrl);
-      if (base == null) return const <({String quality, String url})>[];
+      if (base == null) {
+        return const <({String quality, String url, int bandwidth})>[];
+      }
 
-      final variants = <({String quality, String url})>[];
+      final variants = <({String quality, String url, int bandwidth})>[];
+      final Set<String> seen = <String>{};
       String? pending;
       for (final rawLine in text.split('\n')) {
         final line = rawLine.trim();
         if (line.isEmpty) continue;
         if (line.startsWith('#EXT-X-STREAM-INF')) {
-          pending = _qualityLabel(line);
+          pending = line;
         } else if (!line.startsWith('#') && pending != null) {
-          variants.add((quality: pending, url: base.resolve(line).toString()));
+          final tag = pending;
           pending = null;
+          final String url = base.resolve(line).toString();
+          final int bandwidth = _bandwidthOf(tag);
+          final String quality = _qualityLabel(
+            tag,
+            fallback: _qualityForPath(url) ?? fallbackQuality,
+          );
+          if (!seen.add('$quality|$url')) continue;
+          variants.add((quality: quality, url: url, bandwidth: bandwidth));
         }
       }
       return variants;
     } on Object catch (error) {
       _log('ladder', error);
-      return const <({String quality, String url})>[];
+      return const <({String quality, String url, int bandwidth})>[];
     }
   }
 
-  String _qualityLabel(String tag) {
-    final name = RegExp(r'NAME="([^"]+)"').firstMatch(tag)?.group(1);
-    if (name != null && name.trim().isNotEmpty) return name.trim();
-    final height = RegExp(r'RESOLUTION=\d+x(\d+)').firstMatch(tag)?.group(1);
-    if (height != null) return '${height}p';
-    return 'HD';
+  static int _bandwidthOf(String tag) {
+    final String? raw = RegExp(
+      r'BANDWIDTH=(\d+)',
+    ).firstMatch(tag)?.group(1);
+    return int.tryParse(raw ?? '') ?? 0;
+  }
+
+  static String? _qualityForPath(String url) {
+    final String lower = Uri.tryParse(url)?.path.toLowerCase() ?? '';
+    final RegExpMatch? match = RegExp(
+      r'(\d{3,4})p',
+    ).firstMatch(lower);
+    if (match == null) return null;
+    final int height = int.tryParse(match.group(1)!) ?? 0;
+    return height >= 144 ? '${height}p' : null;
+  }
+
+  String _qualityLabel(String tag, {String? fallback}) {
+    final String? resolution = RegExp(
+      r'RESOLUTION=\d+x(\d+)',
+      caseSensitive: false,
+    ).firstMatch(tag)?.group(1);
+    final int height = int.tryParse(resolution ?? '') ?? 0;
+    if (height > 0) return '${height}p';
+    final String? name = RegExp(
+      r'NAME="([^"]+)"',
+    ).firstMatch(tag)?.group(1)?.trim();
+    if (name != null && name.isNotEmpty) {
+      final String normalized = normalizedQualityLabel(name);
+      if (normalized.isNotEmpty) return normalized;
+    }
+    final int bandwidth = _bandwidthOf(tag);
+    if (bandwidth > 0) {
+      return '${(bandwidth / 1000).round()} kbps';
+    }
+    final String? real = fallback?.trim();
+    if (real != null && real.isNotEmpty && real != '—') return real;
+    return 'auto';
   }
 
   Future<List<Map<String, dynamic>>> _catalogue() {
@@ -557,8 +690,9 @@ class CartoonSource implements AnimeSource {
   void _registerQualities(List<Map<String, dynamic>> shows) {
     for (final Map<String, dynamic> show in shows) {
       final int? showId = show.integer('id');
-      final String? quality = show.str('quality');
-      if (showId != null && quality != null) {
+      final String? raw = show.str('quality');
+      final String quality = raw?.trim() ?? '';
+      if (showId != null && quality.isNotEmpty && quality != '—') {
         _qualities['$showId'] = quality;
       }
     }
@@ -576,7 +710,13 @@ class CartoonSource implements AnimeSource {
     return shows;
   }
 
-  String _qualityForId(int showId) => _qualities['$showId'] ?? '—';
+  /// The quality the catalogue itself declares for the show, or `auto` when
+  /// it declares none. Never invents a resolution.
+  String _qualityForId(int showId) {
+    final String raw = (_qualities['$showId'] ?? '').trim();
+    if (raw.isEmpty || raw == '—') return 'auto';
+    return raw;
+  }
 
   Future<Object?> _request(String path, {Map<String, dynamic>? body}) async {
     Object? failure;
@@ -590,6 +730,7 @@ class CartoonSource implements AnimeSource {
             responseType: ResponseType.plain,
             contentType: body == null ? null : Headers.jsonContentType,
             headers: <String, String>{
+              'X-Cartoony-Client': 'web-frontend-v1',
               ..._headers,
               'Referer': '$base/',
               'Accept': 'application/json, text/plain, */*',
@@ -712,12 +853,14 @@ class CartoonSource implements AnimeSource {
   String _titleOf(Map<String, dynamic> show) => show.str('name') ?? '';
 
   List<String> _genresOf(Map<String, dynamic> show) {
-    final values = <String>[
+    final List<String> values = <String>[
       show.str('planet_name') ?? '',
       show.str('tags') ?? '',
+      ..._splitGenresList(show['tags']),
+      ..._splitGenresList(show['planets']),
     ];
     return values
-        .expand((value) => value.split(','))
+        .expand((value) => value.split(RegExp(r'[,،|/]')))
         .map((value) => value.trim())
         .where((value) => value.isNotEmpty)
         .toSet()
@@ -744,6 +887,25 @@ class CartoonSource implements AnimeSource {
         .map((String item) => item.trim())
         .where((String item) => item.isNotEmpty)
         .toList(growable: false);
+  }
+
+  static List<String> _splitGenresList(Object? raw) {
+    if (raw is! List) return const <String>[];
+    return <String>[
+      for (final Object? item in raw)
+        if (item != null && item.toString().trim().isNotEmpty)
+          item.toString().trim(),
+    ];
+  }
+
+  static bool _isMovieFlag(Object? raw) {
+    if (raw is bool) return raw;
+    if (raw is num) return raw.toInt() == 1;
+    if (raw is String) {
+      final String value = raw.trim().toLowerCase();
+      return value == '1' || value == 'true';
+    }
+    return false;
   }
 
   static double? _normalizeRating(double? rating) {
@@ -786,7 +948,10 @@ class CartoonSource implements AnimeSource {
     final showId = show.integer('id');
     final animeId = showId == null ? '' : _encodeId(showId);
     final title = _titleOf(show);
-    final bool isMovie = show.integer('is_movie') == 1;
+    final bool isMovie =
+        _isMovieFlag(show['is_movie']) ||
+        _isMovieFlag(show['isMovie']) ||
+        detectAnimeType(title: title) == AnimeType.movie;
     final double? rating = _normalizeRating(show.dbl('rating'));
     final yearText = show.str('release_year') ?? '';
     final year = yearText.length >= 4

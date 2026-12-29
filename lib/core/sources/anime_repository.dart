@@ -1304,27 +1304,82 @@ class _Feed<T extends Object> {
     return output;
   }
 
+  /// Merges the latest feeds without inventing a date for a source that does
+  /// not publish one.
+  ///
+  /// When every source dates all of its items, the result is one global
+  /// newest-first order. If any source is undated, its original order is kept
+  /// and the sources are interleaved round by round; a dated source is sorted
+  /// by its own dates first, so its sequence stays chronological while the
+  /// undated sequence keeps the order the catalogue gave it.
   List<T> _sortByDate() {
     final dateOf = this.dateOf!;
-    final List<T> interleaved = _interleave();
-    final entries = <({int position, T item})>[];
-    var position = 0;
-    for (final T item in interleaved) {
-      entries.add((position: position++, item: item));
-    }
-    entries.sort((a, b) {
-      final DateTime? left = dateOf(a.item);
-      final DateTime? right = dateOf(b.item);
-      if (left != null && right != null) {
-        final int byDate = right.compareTo(left);
-        if (byDate != 0) return byDate;
-      } else if (left != null) {
-        return -1;
-      } else if (right != null) {
-        return 1;
+    final List<({int source, List<T> items})> streams =
+        <({int source, List<T> items})>[];
+    bool hasUndated = false;
+    for (int sourceIndex = 0;
+        sourceIndex < _repository.sources.length;
+        sourceIndex++) {
+      final List<T>? list = _lists[_repository.sources[sourceIndex].id];
+      if (list == null || list.isEmpty) continue;
+      final bool allDated = list.every((T item) => dateOf(item) != null);
+      if (!allDated) {
+        hasUndated = true;
+        streams.add((source: sourceIndex, items: list));
+        continue;
       }
-      return a.position.compareTo(b.position);
-    });
-    return <T>[for (final entry in entries) entry.item];
+      final List<({int screenOrder, T item})> indexed =
+          <({int screenOrder, T item})>[
+            for (int i = 0; i < list.length; i++)
+              (screenOrder: i, item: list[i]),
+          ]..sort((a, b) {
+            final int byDate = dateOf(b.item)!.compareTo(dateOf(a.item)!);
+            return byDate != 0
+                ? byDate
+                : a.screenOrder.compareTo(b.screenOrder);
+          });
+      streams.add((
+        source: sourceIndex,
+        items: <T>[for (final entry in indexed) entry.item],
+      ));
+    }
+    if (streams.isEmpty) return <T>[];
+    if (!hasUndated) {
+      final List<({int source, int position, T item})> merged =
+          <({int source, int position, T item})>[];
+      for (final stream in streams) {
+        for (int position = 0; position < stream.items.length; position++) {
+          merged.add((
+            source: stream.source,
+            position: position,
+            item: stream.items[position],
+          ));
+        }
+      }
+      merged.sort((a, b) {
+        final int byDate = dateOf(b.item)!.compareTo(dateOf(a.item)!);
+        if (byDate != 0) return byDate;
+        final int bySource = a.source.compareTo(b.source);
+        return bySource != 0
+            ? bySource
+            : a.position.compareTo(b.position);
+      });
+      return <T>[for (final entry in merged) entry.item];
+    }
+    // At least one source has no dates: interleave its original order with
+    // the dated streams without inventing timestamps for it.
+    final List<T> output = <T>[];
+    int index = 0;
+    bool added = true;
+    while (added) {
+      added = false;
+      for (final stream in streams) {
+        if (index >= stream.items.length) continue;
+        output.add(stream.items[index]);
+        added = true;
+      }
+      index++;
+    }
+    return output;
   }
 }

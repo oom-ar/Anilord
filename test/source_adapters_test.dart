@@ -7,6 +7,7 @@ import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/sources/models/enums.dart';
 import 'package:anilord/core/sources/models/latest_episode.dart';
+import 'package:anilord/core/sources/models/video_stream.dart';
 import 'package:anilord/core/sources/sources/cartoon_source.dart';
 import 'package:anilord/core/sources/sources/catalogue_source.dart';
 import 'package:anilord/core/sources/support/search_index.dart';
@@ -60,6 +61,31 @@ CatalogueSource _catalogueSource() {
   final SearchIndexClient index = SearchIndexClient(dio, firestore);
   return CatalogueSource(index, firestore, VideoExtraction(dio));
 }
+
+
+class _HeaderAdapter implements HttpClientAdapter {
+  _HeaderAdapter(this.handle);
+
+  final ResponseBody Function(RequestOptions options) handle;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => handle(options);
+
+  @override
+  void close({bool force = false}) {}
+}
+
+ResponseBody _jsonBody(Object body) => ResponseBody.fromString(
+  jsonEncode(body),
+  200,
+  headers: <String, List<String>>{
+    Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+  },
+);
 
 void main() {
   group('Catalogue adapter parsing', () {
@@ -208,6 +234,95 @@ void main() {
       expect(latest.items.single.episodeNumber, 4);
     });
   });
+
+
+    test(
+      'master playlist expands to every real quality with its bandwidth',
+      () async {
+        final List<String> seenHeaders = <String>[];
+        final Dio dio = Dio(BaseOptions(baseUrl: 'https://fixture.test'));
+        dio.httpClientAdapter = _HeaderAdapter((RequestOptions options) {
+          seenHeaders.add(
+            options.headers.entries
+                .where((e) => e.key.toLowerCase() == 'x-cartoony-client')
+                .map((e) => e.value.toString())
+                .join(),
+          );
+          if (options.uri.path == '/api/sp/episode/link') {
+            return _jsonBody(<String, Object?>{
+              'link': 'https://cdn.test/master/playlist',
+            });
+          }
+          if (options.uri.path == '/master/playlist') {
+            return ResponseBody.fromString(
+              '#EXTM3U\n'
+              '#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080\n'
+              '1080p/playlist.m3u8\n'
+              '#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720\n'
+              '720p/playlist.m3u8\n'
+              '#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\n'
+              '360p/playlist.m3u8\n',
+              200,
+            );
+          }
+          return ResponseBody.fromString('', 404);
+        });
+        final CartoonSource source = CartoonSource(
+          dio,
+          bases: const <String>['https://fixture.test'],
+        );
+        final List<VideoServer> servers = await source.getServers(
+          const EpisodeRef(
+            sourceId: 'cartoon-sp',
+            animeKey: 'csp:8',
+            key: 'e1',
+          ),
+        );
+        expect(servers, hasLength(3));
+        expect(
+          servers.map((s) => s.best!.quality).toList(),
+          <String>['1080p', '720p', '360p'],
+        );
+        expect(servers.first.best!.bandwidthBps, 5000000);
+        expect(
+          servers.first.best!.url,
+          'https://cdn.test/master/1080p/playlist.m3u8',
+        );
+        expect(seenHeaders, contains('web-frontend-v1'));
+      },
+    );
+
+    test('single quality keeps the real published label, never a dash', () async {
+      final Dio dio = Dio(BaseOptions(baseUrl: 'https://fixture.test'));
+      dio.httpClientAdapter = _HeaderAdapter((RequestOptions options) {
+        if (options.uri.path == '/api/sp/episode/link') {
+          return _jsonBody(<String, Object?>{
+            'link': 'https://cdn.test/only/playlist.m3u8',
+          });
+        }
+        if (options.uri.path == '/only/playlist.m3u8') {
+          return ResponseBody.fromString(
+            '#EXTM3U\n#EXT-X-TARGETDURATION:6\n'
+            '#EXTINF:6.0,\nseg1.ts\n#EXT-X-ENDLIST\n',
+            200,
+          );
+        }
+        return ResponseBody.fromString('', 404);
+      });
+      final CartoonSource source = CartoonSource(
+        dio,
+        bases: const <String>['https://fixture.test'],
+      );
+      final List<VideoServer> servers = await source.getServers(
+        const EpisodeRef(
+          sourceId: 'cartoon-sp',
+          animeKey: 'csp:8',
+          key: 'e1',
+        ),
+      );
+      expect(servers.single.best!.quality, 'auto');
+      expect(servers.single.best!.quality, isNot('—'));
+    });
 
   test('content kind mapping matches the required catalogue ids', () {
     expect(

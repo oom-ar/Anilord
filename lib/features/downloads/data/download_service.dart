@@ -1472,6 +1472,7 @@ class HttpDownloadService implements DownloadService {
                 headers: stream.headers,
                 subtitles: stream.subtitles,
                 unresolved: stream.unresolved,
+                bandwidthBps: stream.bandwidthBps,
               ),
           ],
         ),

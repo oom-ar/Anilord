@@ -167,29 +167,53 @@ class DownloadProbe {
       return DownloadEstimate.empty;
     }
 
-    final Map<int, ProbedQuality> byHeight = <int, ProbedQuality>{};
-    final Map<int, ResolvedStream> speedTargets = <int, ResolvedStream>{};
+    final Map<String, ProbedQuality> byKey = <String, ProbedQuality>{};
+    final Map<String, ResolvedStream> speedTargets =
+        <String, ResolvedStream>{};
     final List<ResolvedStream> hls = <ResolvedStream>[];
+    final List<({String key, ResolvedStream stream})> lengthTargets =
+        <({String key, ResolvedStream stream})>[];
     for (final ResolvedServer server in servers) {
       for (final ResolvedStream stream in server.streams) {
         final int height = stream.qualityRank;
         final bool isHls = stream.isHls || stream.format == VideoFormat.hls;
         if (height <= 0) {
-          if (isHls && hls.length < 6) hls.add(stream);
+          if (isHls) {
+            if (hls.length < 12) hls.add(stream);
+          } else {
+            final String label = _realLabel(stream.quality);
+            final String key = 'q$label';
+            if (!byKey.containsKey(key)) {
+              final int? bytes = stream.length > 0 ? stream.length : null;
+              byKey[key] = ProbedQuality(
+                height: 0,
+                label: label,
+                bytes: bytes,
+              );
+              speedTargets[key] = stream;
+              if (bytes == null) {
+                lengthTargets.add((key: key, stream: stream));
+              }
+            }
+          }
           continue;
         }
-        final ProbedQuality? existing = byHeight[height];
+        final String key = 'h$height';
+        final ProbedQuality? existing = byKey[key];
         final int? bytes = !isHls && stream.length > 0 ? stream.length : null;
         if (existing == null) {
-          byHeight[height] = ProbedQuality(
+          byKey[key] = ProbedQuality(
             height: height,
             label: '${height}p',
             bytes: bytes,
           );
-          speedTargets[height] = stream;
+          speedTargets[key] = stream;
+          if (!isHls && bytes == null) {
+            lengthTargets.add((key: key, stream: stream));
+          }
         } else if (bytes != null &&
             (existing.bytes == null || bytes > existing.bytes!)) {
-          byHeight[height] = ProbedQuality(
+          byKey[key] = ProbedQuality(
             height: height,
             label: existing.label,
             bytes: bytes,
@@ -197,10 +221,44 @@ class DownloadProbe {
             entryTag: existing.entryTag,
             speedBps: existing.speedBps,
           );
-          speedTargets[height] = stream;
+          speedTargets[key] = stream;
         }
         if (isHls) hls.add(stream);
       }
+    }
+
+    // Size fallback for a plain file whose HEAD did not publish a length:
+    // one tiny ranged GET with the same headers the download uses.
+    if (lengthTargets.isNotEmpty) {
+      int cursor = 0;
+      Future<void> lengthWorker() async {
+        while (true) {
+          final int index = cursor++;
+          if (index >= lengthTargets.length) return;
+          final ({String key, ResolvedStream stream}) target =
+              lengthTargets[index];
+          final int length = await _rangeLength(
+            Uri.tryParse(target.stream.url),
+            target.stream.headers,
+          );
+          if (length <= 0) continue;
+          final ProbedQuality? existing = byKey[target.key];
+          if (existing == null) continue;
+          byKey[target.key] = ProbedQuality(
+            height: existing.height,
+            label: existing.label,
+            bytes: length,
+            approximate: existing.approximate,
+            entryTag: existing.entryTag,
+            speedBps: existing.speedBps,
+          );
+        }
+      }
+
+      await Future.wait(<Future<void>>[
+        for (int i = 0; i < math.min(4, lengthTargets.length); i++)
+          lengthWorker(),
+      ]);
     }
 
     Duration? duration = episode.duration;
@@ -220,32 +278,35 @@ class DownloadProbe {
           final int height = facts.height > 0
               ? facts.height
               : stream.qualityRank;
-          if (height <= 0) continue;
-          final ProbedQuality? existing = byHeight[height];
+          final String label = height > 0
+              ? '${height}p'
+              : _realLabel(stream.quality);
+          final String key = height > 0 ? 'h$height' : 'q$label';
           final int? bytes = facts.bytes;
-          if (bytes == null) continue;
+          final ProbedQuality? existing = byKey[key];
           if (existing == null) {
-            byHeight[height] = ProbedQuality(
+            byKey[key] = ProbedQuality(
               height: height,
-              label: '${height}p',
+              label: label,
               bytes: bytes,
-              approximate: true,
+              approximate: bytes != null,
               speedBps: facts.speedBps,
             );
-          } else if (existing.bytes == null || bytes > existing.bytes!) {
-            byHeight[height] = ProbedQuality(
+          } else if (bytes != null &&
+              (existing.bytes == null || bytes > existing.bytes!)) {
+            byKey[key] = ProbedQuality(
               height: height,
               label: existing.label,
               bytes: bytes,
-              approximate: existing.approximate && facts.approximate,
+              approximate: facts.approximate,
               entryTag: existing.entryTag,
               speedBps: facts.speedBps > existing.speedBps
                   ? facts.speedBps
                   : existing.speedBps,
             );
           } else if (facts.speedBps > existing.speedBps) {
-            byHeight[height] = ProbedQuality(
-              height: height,
+            byKey[key] = ProbedQuality(
+              height: existing.height,
               label: existing.label,
               bytes: existing.bytes,
               approximate: existing.approximate,
@@ -263,9 +324,9 @@ class DownloadProbe {
     }
 
     // Sample a small piece of each remaining file to mark the fastest one.
-    final List<int> toSample = <int>[
-      for (final MapEntry<int, ResolvedStream> entry in speedTargets.entries)
-        if ((byHeight[entry.key]?.speedBps ?? 0) <= 0) entry.key,
+    final List<String> toSample = <String>[
+      for (final MapEntry<String, ResolvedStream> entry in speedTargets.entries)
+        if ((byKey[entry.key]?.speedBps ?? 0) <= 0) entry.key,
     ];
     if (toSample.isNotEmpty) {
       const int speedWorkers = 4;
@@ -274,16 +335,16 @@ class DownloadProbe {
         while (true) {
           final int index = cursor++;
           if (index >= toSample.length) return;
-          final int height = toSample[index];
-          final ResolvedStream target = speedTargets[height]!;
+          final String key = toSample[index];
+          final ResolvedStream target = speedTargets[key]!;
           final int bps = await _sampleSpeed(
             Uri.tryParse(target.url),
             target.headers,
           );
           if (bps <= 0) continue;
-          final ProbedQuality? existing = byHeight[height];
+          final ProbedQuality? existing = byKey[key];
           if (existing == null) continue;
-          byHeight[height] = ProbedQuality(
+          byKey[key] = ProbedQuality(
             height: existing.height,
             label: existing.label,
             bytes: existing.bytes,
@@ -300,10 +361,18 @@ class DownloadProbe {
       ]);
     }
 
-    final List<ProbedQuality> qualities = byHeight.values.toList(
-      growable: false,
-    )..sort((ProbedQuality a, ProbedQuality b) => b.height.compareTo(a.height));
+    final List<ProbedQuality> qualities = byKey.values.toList(growable: false)
+      ..sort((ProbedQuality a, ProbedQuality b) {
+        final int byHeight = b.height.compareTo(a.height);
+        return byHeight != 0 ? byHeight : a.label.compareTo(b.label);
+      });
     return DownloadEstimate(qualities: qualities, duration: duration);
+  }
+
+  static String _realLabel(String raw) {
+    final String clean = raw.trim();
+    if (clean.isEmpty || clean == '—') return 'auto';
+    return clean;
   }
 
   Future<DownloadEstimate> _buildDeclared(Episode episode) async {
@@ -430,7 +499,7 @@ class DownloadProbe {
       String text = await _text(source, stream.headers);
       Uri base = source;
       int height = stream.qualityRank;
-      int bandwidth = 0;
+      int bandwidth = stream.bandwidthBps;
       if (text.contains('#EXT-X-STREAM-INF')) {
         final List<HlsVariant> variants = parseHlsVariants(text, source);
         final HlsVariant? variant = pickHlsVariant(
@@ -462,6 +531,44 @@ class DownloadProbe {
       );
     } on Object {
       return null;
+    }
+  }
+
+  /// Reads the total length of a file from a tiny ranged request's
+  /// `Content-Range` or `Content-Length`, using the download headers.
+  Future<int> _rangeLength(Uri? uri, Map<String, String> headers) async {
+    if (uri == null || !uri.hasScheme) return 0;
+    try {
+      final Response<void> response = await _dio.get<void>(
+        uri.toString(),
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: <String, String>{
+            ...headers,
+            HttpHeaders.rangeHeader: 'bytes=0-0',
+          },
+          receiveTimeout: const Duration(seconds: 6),
+          sendTimeout: const Duration(seconds: 6),
+          validateStatus: (int? status) => status != null && status < 400,
+        ),
+      );
+      final String? range = response.headers.value('content-range');
+      if (range != null) {
+        final RegExpMatch? total = RegExp(r'/(\d+)\s*$').firstMatch(range);
+        final int? value = int.tryParse(total?.group(1) ?? '');
+        if (value != null && value > 0) return value;
+      }
+      if (response.statusCode == 200) {
+        final int value =
+            int.tryParse(
+              response.headers.value(Headers.contentLengthHeader) ?? '',
+            ) ??
+            0;
+        if (value > 0) return value;
+      }
+      return 0;
+    } on Object {
+      return 0;
     }
   }
 

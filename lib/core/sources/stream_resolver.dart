@@ -25,6 +25,7 @@ class ResolvedStream {
     this.supportsRanges = false,
     this.etag = '',
     this.unresolved = false,
+    this.bandwidthBps = 0,
   });
 
   final String url;
@@ -39,6 +40,10 @@ class ResolvedStream {
   /// The `ETag` the server publishes for this file, empty when it sends none.
   /// A resumed transfer compares it so two different files are never merged.
   final String etag;
+
+  /// Bitrate in bits per second published by the master playlist for this
+  /// rendition, `0` when unknown.
+  final int bandwidthBps;
 
   /// True when the entry is a declared source link that was not extracted or
   /// probed yet; the player and the downloader resolve it on selection.
@@ -69,6 +74,7 @@ class ResolvedStream {
     supportsRanges: supportsRanges,
     etag: etag,
     unresolved: unresolved,
+    bandwidthBps: bandwidthBps,
   );
 }
 
@@ -251,6 +257,7 @@ class StreamResolver {
                     headers: stream.headers,
                     subtitles: stream.subtitles,
                     unresolved: stream.unresolved,
+                    bandwidthBps: stream.bandwidthBps,
                   ),
               ],
             ),
@@ -425,6 +432,7 @@ class StreamResolver {
             length: best.length,
             supportsRanges: best.supportsRanges,
             etag: best.etag,
+            bandwidthBps: best.bandwidthBps,
           );
           timings[index] = watch.elapsedMilliseconds;
         }
@@ -475,6 +483,7 @@ class StreamResolver {
                   headers: stream.headers,
                   subtitles: stream.subtitles,
                   unresolved: stream.unresolved,
+                  bandwidthBps: stream.bandwidthBps,
                 ),
             ],
           ),
@@ -682,6 +691,7 @@ class StreamResolver {
         ],
         contentType: type.isEmpty ? 'application/vnd.apple.mpegurl' : type,
         etag: response.headers.value('etag')?.trim() ?? '',
+        bandwidthBps: stream.bandwidthBps,
       );
     } on Object catch (error) {
       _log('playlist', error);
@@ -821,6 +831,7 @@ class StreamResolver {
       length: length,
       supportsRanges: supportsRanges,
       etag: response.headers.value('etag')?.trim() ?? '',
+      bandwidthBps: stream.bandwidthBps,
     );
   }
 
