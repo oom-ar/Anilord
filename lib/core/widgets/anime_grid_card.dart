@@ -1,5 +1,6 @@
 import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
+import 'package:anilord/core/sources/models/enums.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_surfaces.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
@@ -78,14 +79,15 @@ class _AnimeGridCardState extends State<AnimeGridCard> {
                         cacheHeight: (240 * ratio).round(),
                       ),
                     ),
-                    PositionedDirectional(
-                      top: AppSpacing.xs,
-                      start: AppSpacing.xs,
-                      child: AnimeStatusPill(
-                        status: anime.status,
-                        compact: true,
+                    if (anime.status != AnimeStatus.unknown)
+                      PositionedDirectional(
+                        top: AppSpacing.xs,
+                        start: AppSpacing.xs,
+                        child: AnimeStatusPill(
+                          status: anime.status,
+                          compact: true,
+                        ),
                       ),
-                    ),
                     PositionedDirectional(
                       top: AppSpacing.xs,
                       end: AppSpacing.xs,

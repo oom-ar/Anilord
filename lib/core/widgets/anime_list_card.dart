@@ -293,9 +293,12 @@ class _AnimeListCardState extends ConsumerState<AnimeListCard> {
         if (anime != null && !isAvailableSourceId(anime.ref.sourceId)) {
           return const UnavailableBadge();
         }
-        return AnimeStatusPill(
-          status: widget.badge.status ?? AnimeStatus.unknown,
-        );
+        final AnimeStatus status =
+            widget.badge.status ?? AnimeStatus.unknown;
+        if (status == AnimeStatus.unknown) {
+          return const SizedBox.shrink();
+        }
+        return AnimeStatusPill(status: status);
     }
   }
 }
