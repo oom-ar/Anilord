@@ -113,6 +113,13 @@ class SourceConfig {
     sources: <String, SourceOverride>{
       'catalogue': SourceOverride(),
       'cartoon-sp': SourceOverride(baseUrl: 'https://cartoony.net'),
+      'arabic-toons': SourceOverride(
+        baseUrl: 'https://www.arabic-toons.com',
+        headers: <String, String>{'Accept-Language': 'ar,en;q=0.8'},
+        userAgent:
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+            '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      ),
     },
   );
 

@@ -1647,6 +1647,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get contentDubbed => 'أنمي مدبلج';
 
   @override
+  String get contentToons => 'كرتون زمان';
+
+  @override
   String get contentUnavailable => 'غير متاح';
 
   @override

@@ -2972,6 +2972,12 @@ abstract class AppLocalizations {
   /// **'أنمي مدبلج'**
   String get contentDubbed;
 
+  /// No description provided for @contentToons.
+  ///
+  /// In ar, this message translates to:
+  /// **'كرتون زمان'**
+  String get contentToons;
+
   /// No description provided for @contentUnavailable.
   ///
   /// In ar, this message translates to:

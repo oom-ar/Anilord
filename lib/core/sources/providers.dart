@@ -15,6 +15,7 @@ import 'package:anilord/core/sources/models/episode.dart';
 import 'package:anilord/core/sources/models/latest_episode.dart';
 import 'package:anilord/core/sources/models/paged_result.dart';
 import 'package:anilord/core/sources/models/video_stream.dart';
+import 'package:anilord/core/sources/sources/arabic_toons_source.dart';
 import 'package:anilord/core/sources/sources/cartoon_source.dart';
 import 'package:anilord/core/sources/sources/catalogue_source.dart';
 import 'package:anilord/core/sources/support/search_index.dart';
@@ -53,6 +54,21 @@ AnimeRepository buildAnimeRepository({
       CartoonSource(
         SourceHttp.textClient(headers: headers),
         bases: bases,
+        headers: headers,
+      ),
+    );
+  }
+
+  if (config.isEnabled('arabic-toons')) {
+    final SourceOverride? override = config.overrideFor('arabic-toons');
+    final Map<String, String> headers = <String, String>{
+      ...?override?.headers,
+      if (override?.userAgent != null) 'User-Agent': override!.userAgent!,
+    };
+    sources.add(
+      ArabicToonsSource(
+        SourceHttp.textClient(headers: headers),
+        baseUrl: override?.baseUrl ?? ArabicToonsSource.defaultBase,
         headers: headers,
       ),
     );

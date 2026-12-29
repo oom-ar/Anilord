@@ -18,7 +18,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('content-type mapping after the removal', () {
-    test('three visible options map to the two remaining catalogues', () {
+    test('four visible options map to the three catalogues', () {
       expect(
         const ContentPreferences(kinds: <ContentKind>{ContentKind.anime})
             .sourceIds,
@@ -29,11 +29,17 @@ void main() {
             .sourceIds,
         <String>{'cartoon-sp'},
       );
+      expect(
+        const ContentPreferences(kinds: <ContentKind>{ContentKind.arabicToons})
+            .sourceIds,
+        <String>{'arabic-toons'},
+      );
       expect(const ContentPreferences.all().sourceIds, <String>{
         'catalogue',
         'cartoon-sp',
+        'arabic-toons',
       });
-      expect(ContentKind.values, hasLength(2));
+      expect(ContentKind.values, hasLength(3));
     });
 
     test('either selected kind enables only its own source', () {
@@ -50,6 +56,13 @@ void main() {
       );
       final AnimeRepositoryMeaning dubbedRepo = _build(dubbed);
       expect(dubbedRepo.ids, <String>['cartoon-sp']);
+
+      final SourceConfig toons = applyContentPreferences(
+        SourceConfig.bundled,
+        const ContentPreferences(kinds: <ContentKind>{ContentKind.arabicToons}),
+      );
+      final AnimeRepositoryMeaning toonsRepo = _build(toons);
+      expect(toonsRepo.ids, <String>['arabic-toons']);
     });
 
     test(
@@ -97,6 +110,7 @@ void main() {
       expect(SourceConfig.bundled.sources.keys.toSet(), <String>{
         'catalogue',
         'cartoon-sp',
+        'arabic-toons',
       });
       final SourceConfig legacy = SourceConfig.tryParse(
         jsonEncode(<String, Object?>{
@@ -108,7 +122,11 @@ void main() {
           },
         }),
       )!;
-      expect(_build(legacy).ids, <String>['catalogue', 'cartoon-sp']);
+      expect(_build(legacy).ids, <String>[
+        'catalogue',
+        'cartoon-sp',
+        'arabic-toons',
+      ]);
       // Even a remote kill switch cannot re-enable the removed source.
       final SourceConfig onlyRemoved = SourceConfig.tryParse(
         jsonEncode(<String, Object?>{
@@ -122,6 +140,7 @@ void main() {
     test('removed source ids are not available', () {
       expect(isAvailableSourceId('catalogue'), isTrue);
       expect(isAvailableSourceId('cartoon-sp'), isTrue);
+      expect(isAvailableSourceId('arabic-toons'), isTrue);
       expect(isAvailableSourceId(kRemovedSourceId), isFalse);
       expect(isAvailableSourceId('unknown'), isFalse);
       expect(isAvailableSourceId(null), isFalse);

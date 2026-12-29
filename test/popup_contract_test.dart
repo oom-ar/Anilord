@@ -333,9 +333,15 @@ void main() {
     expect(find.text('الكل'), findsOneWidget);
     expect(find.text('أنمي'), findsOneWidget);
     expect(find.text('أنمي مدبلج'), findsOneWidget);
+    expect(find.text('كرتون زمان'), findsOneWidget);
     for (final Element element in find.byType(Text).evaluate()) {
       final Text text = element.widget as Text;
-      if (<String>['الكل', 'أنمي', 'أنمي مدبلج'].contains(text.data)) {
+      if (<String>[
+        'الكل',
+        'أنمي',
+        'أنمي مدبلج',
+        'كرتون زمان',
+      ].contains(text.data)) {
         expect(text.maxLines, 1);
         expect(text.overflow, TextOverflow.ellipsis);
       }
@@ -344,6 +350,7 @@ void main() {
       'content-kind-all',
       'content-kind-anime',
       'content-kind-dubbed',
+      'content-kind-arabicToons',
     ]) {
       expect(
         tester.getSize(find.byKey(ValueKey<String>(key))).height,
@@ -356,6 +363,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('content-kind-dubbed')));
     await tester.pump();
     expect(selected, <ContentKind>{ContentKind.anime, ContentKind.dubbed});
+    await tester.tap(
+      find.byKey(const ValueKey<String>('content-kind-arabicToons')),
+    );
+    await tester.pump();
+    expect(selected, <ContentKind>{
+      ContentKind.anime,
+      ContentKind.dubbed,
+      ContentKind.arabicToons,
+    });
   });
 
   test('no popup is opened through a raw or opaque route in lib/', () {

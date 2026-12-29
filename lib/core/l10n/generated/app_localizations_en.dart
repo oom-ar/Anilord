@@ -1628,6 +1628,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contentDubbed => 'Dubbed anime';
 
   @override
+  String get contentToons => 'Classic cartoons';
+
+  @override
   String get contentUnavailable => 'Unavailable';
 
   @override

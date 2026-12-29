@@ -12,7 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// the mapping never leaves this file.
 enum ContentKind {
   anime(sourceId: 'catalogue'),
-  dubbed(sourceId: 'cartoon-sp');
+  dubbed(sourceId: 'cartoon-sp'),
+  arabicToons(sourceId: 'arabic-toons');
 
   const ContentKind({required this.sourceId});
 
@@ -21,7 +22,11 @@ enum ContentKind {
 
 /// The catalogue ids the app still ships. Records saved with any other id
 /// stay in the user's data, but are shown as no longer available.
-const Set<String> kAvailableSourceIds = <String>{'catalogue', 'cartoon-sp'};
+const Set<String> kAvailableSourceIds = <String>{
+  'catalogue',
+  'cartoon-sp',
+  'arabic-toons',
+};
 
 bool isAvailableSourceId(String? sourceId) =>
     sourceId != null && kAvailableSourceIds.contains(sourceId);
@@ -32,7 +37,11 @@ class ContentPreferences {
   const ContentPreferences({required this.kinds});
 
   const ContentPreferences.all()
-    : kinds = const <ContentKind>{ContentKind.anime, ContentKind.dubbed};
+    : kinds = const <ContentKind>{
+        ContentKind.anime,
+        ContentKind.dubbed,
+        ContentKind.arabicToons,
+      };
 
   final Set<ContentKind> kinds;
 

@@ -335,13 +335,20 @@ void main() {
           .sourceIds,
       <String>{'cartoon-sp'},
     );
+    expect(
+      const ContentPreferences(kinds: <ContentKind>{ContentKind.arabicToons})
+          .sourceIds,
+      <String>{'arabic-toons'},
+    );
     expect(const ContentPreferences.all().sourceIds, <String>{
       'catalogue',
       'cartoon-sp',
+      'arabic-toons',
     });
     expect(ContentKind.values.map((ContentKind k) => k.name).toSet(), <String>{
       'anime',
       'dubbed',
+      'arabicToons',
     });
     // A legacy saved value with the removed option falls back to «الكل».
     for (final Object? legacy in <Object?>[

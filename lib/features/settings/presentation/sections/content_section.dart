@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 String _kindLabel(AppLocalizations l10n, ContentKind kind) => switch (kind) {
   ContentKind.anime => l10n.contentAnime,
   ContentKind.dubbed => l10n.contentDubbed,
+  ContentKind.arabicToons => l10n.contentToons,
 };
 
 /// The chosen kinds as the row value: «الكل» or the names, joined.

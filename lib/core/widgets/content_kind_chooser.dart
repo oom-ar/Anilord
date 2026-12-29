@@ -62,10 +62,12 @@ class ContentKindChooser extends StatelessWidget {
             label: switch (kind) {
               ContentKind.anime => l10n.contentAnime,
               ContentKind.dubbed => l10n.contentDubbed,
+              ContentKind.arabicToons => l10n.contentToons,
             },
             icon: switch (kind) {
               ContentKind.anime => AppIcons.television,
               ContentKind.dubbed => AppIcons.translate,
+              ContentKind.arabicToons => AppIcons.sparkle,
             },
             selected: !_all && selected.contains(kind),
             onTap: () => _tapKind(kind),
