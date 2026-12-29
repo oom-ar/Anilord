@@ -29,6 +29,7 @@ import 'package:anilord/features/downloads/presentation/widgets/download_options
 import 'package:anilord/features/library/data/library_providers.dart';
 import 'package:anilord/features/library/domain/watch_progress.dart';
 import 'package:anilord/features/player/data/screenshot_service.dart';
+import 'package:anilord/features/player/data/seek_preview_service.dart';
 import 'package:anilord/features/player/domain/playback_rules.dart';
 import 'package:anilord/features/player/domain/playback_ui_state.dart';
 import 'package:anilord/features/player/domain/player_anime_options.dart';
@@ -158,6 +159,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   int _streamIndex = 0;
   bool get _switching => _uiState.status == PlaybackUiStatus.switching;
   bool _offline = false;
+  String? _localPath;
+  final SeekPreviewService _seekPreviewService = SeekPreviewService();
   bool _completed = false;
   Stopwatch? _openStopwatch;
   DateTime? _openAt;
@@ -770,8 +773,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     });
 
     _serversReady = false;
-    final Future<List<ResolvedServer>> resolving =
-        _resolving ??= _beginResolve();
+    _localPath = null;
+    _seekPreviewService.clear();
+    final Future<List<ResolvedServer>> resolving = _resolving ??=
+        _beginResolve();
     // Keep the error for the await below even when the download plays first.
     unawaited(resolving.then<void>((_) {}, onError: (Object _) {}));
 
@@ -784,6 +789,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (path != null && path.isNotEmpty) {
         try {
           _offline = true;
+          _localPath = path;
           _prepareFresh();
           _resetStreamHeaders();
           _openAttempted = true;
@@ -1015,15 +1021,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       final ServerScore scoreB = book.scoreFor(keys[b]);
       final int byRate = scoreB.successRate.compareTo(scoreA.successRate);
       if (byRate != 0) return byRate;
-      final int byStart = scoreA.averageStartMs.compareTo(scoreB.averageStartMs);
+      final int byStart = scoreA.averageStartMs.compareTo(
+        scoreB.averageStartMs,
+      );
       return byStart != 0 ? byStart : a.compareTo(b);
     });
     final List<VideoServer> ranked = <VideoServer>[
       for (final int index in order) servers[index],
     ];
     _serverKeys = <String>[
-      for (int i = 0; i < ranked.length; i++)
-        '${_serverMapKey(ranked[i])}#$i',
+      for (int i = 0; i < ranked.length; i++) '${_serverMapKey(ranked[i])}#$i',
     ];
     return ranked;
   }
@@ -1986,7 +1993,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _sheetOpen = false;
     if (mounted) _restorePlayerChrome();
   }
-
 
   // ------------------------------------------------------------ per anime
 
@@ -3302,8 +3308,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     ];
     final List<VideoServer> ranked = _rankServers(fetched);
     final List<String> rankedKeys = <String>[
-      for (int i = 0; i < ranked.length; i++)
-        '${_serverMapKey(ranked[i])}#$i',
+      for (int i = 0; i < ranked.length; i++) '${_serverMapKey(ranked[i])}#$i',
     ];
     int target = -1;
     if (_qualityAsServer && quality.isNotEmpty) {
@@ -3494,7 +3499,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }) {
     return resolveFloatingPrompt(
       surfaceVisible: !_locked && !_inPip && !_sheetOpen && _errorKind == null,
-      nextEpisodeVisible: next != null &&
+      nextEpisodeVisible:
+          next != null &&
           shouldShowNextCard(
             position: _position,
             duration: _duration,
@@ -3651,6 +3657,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   introEndSeconds: introEnd,
                   onSeek: _seekTo,
                   bubbleBuilder: _format,
+                  previewEnabled: _prefs.seekPreview,
+                  previewLoader: _localPath == null
+                      ? null
+                      : (Duration value) => _seekPreviewService.frameAt(
+                          path: _localPath!,
+                          position: value,
+                        ),
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),
@@ -4351,6 +4364,8 @@ class _SeekBar extends StatefulWidget {
     required this.bubbleBuilder,
     this.introStartSeconds,
     this.introEndSeconds,
+    this.previewEnabled = false,
+    this.previewLoader,
   });
 
   final Duration position;
@@ -4362,6 +4377,12 @@ class _SeekBar extends StatefulWidget {
   final int? introStartSeconds;
   final int? introEndSeconds;
 
+  /// True when the user allows the frame preview in the player settings.
+  final bool previewEnabled;
+
+  /// Loads a frame for a position. `null` for streams: time only.
+  final Future<Uint8List?> Function(Duration value)? previewLoader;
+
   @override
   State<_SeekBar> createState() => _SeekBarState();
 }
@@ -4369,11 +4390,45 @@ class _SeekBar extends StatefulWidget {
 class _SeekBarState extends State<_SeekBar> {
   bool _dragging = false;
   double _fraction = 0;
+  Uint8List? _previewBytes;
+  Timer? _previewTimer;
+  int _previewRequest = 0;
 
   double get _progress {
     if (widget.duration.inMilliseconds <= 0) return 0;
     return (widget.position.inMilliseconds / widget.duration.inMilliseconds)
         .clamp(0.0, 1.0);
+  }
+
+  @override
+  void dispose() {
+    _previewTimer?.cancel();
+    super.dispose();
+  }
+
+  /// Debounces frame extraction while the finger moves and drops answers
+  /// that arrive for an older position.
+  void _requestPreview(Duration at) {
+    final Future<Uint8List?> Function(Duration)? loader = widget.previewLoader;
+    if (!widget.previewEnabled || loader == null) {
+      _previewTimer?.cancel();
+      _previewRequest++;
+      _previewBytes = null;
+      return;
+    }
+    _previewTimer?.cancel();
+    final int request = ++_previewRequest;
+    _previewTimer = Timer(const Duration(milliseconds: 90), () async {
+      final Uint8List? bytes = await loader(at);
+      if (!mounted || request != _previewRequest) return;
+      setState(() => _previewBytes = bytes);
+    });
+  }
+
+  void _clearPreview() {
+    _previewTimer?.cancel();
+    _previewRequest++;
+    _previewBytes = null;
   }
 
   void _update(Offset local, double width) {
@@ -4382,11 +4437,79 @@ class _SeekBarState extends State<_SeekBar> {
       _dragging = true;
       _fraction = fraction;
     });
+    final Duration at = Duration(
+      milliseconds: (widget.duration.inMilliseconds * fraction).round(),
+    );
+    _requestPreview(at);
+  }
+
+  /// The bubble above the thumb: a frame and the time when a frame exists,
+  /// otherwise the time alone. It stays inside the bar's width at all times.
+  Widget _seekPreview({
+    required BuildContext context,
+    required double width,
+    required double value,
+    required Duration shown,
+  }) {
+    final ThemeData theme = Theme.of(context);
+    final Uint8List? bytes = _previewBytes;
+    final bool hasImage =
+        bytes != null && widget.previewEnabled && widget.previewLoader != null;
+    final double safeWidth = width < (hasImage ? 132.0 : 64.0)
+        ? width
+        : (hasImage ? 132.0 : 64.0);
+    final double maxLeft = width - safeWidth;
+    final double left = (value * width - safeWidth / 2).clamp(
+      0.0,
+      maxLeft < 0 ? 0.0 : maxLeft,
+    );
+    return Positioned(
+      bottom: 28,
+      left: left,
+      width: safeWidth,
+      child: IgnorePointer(
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.78),
+            borderRadius: AppRadii.smallShape,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (hasImage)
+                Image.memory(
+                  bytes,
+                  width: safeWidth,
+                  height: (safeWidth * 9 / 16).clamp(40.0, 76.0),
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  errorBuilder: (BuildContext _, Object _, StackTrace? _) =>
+                      const SizedBox.shrink(),
+                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Text(
+                  widget.bubbleBuilder(shown),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double width = constraints.maxWidth;
@@ -4425,18 +4548,25 @@ class _SeekBarState extends State<_SeekBar> {
               _update(details.localPosition, width),
           onHorizontalDragEnd: (DragEndDetails details) {
             seek();
+            _clearPreview();
+            setState(() => _dragging = false);
+          },
+          onHorizontalDragCancel: () {
+            _clearPreview();
             setState(() => _dragging = false);
           },
           onTapDown: (TapDownDetails details) =>
               _update(details.localPosition, width),
           onTapUp: (TapUpDetails details) {
             seek();
+            _clearPreview();
             setState(() => _dragging = false);
           },
           child: SizedBox(
             height: 32,
             child: Stack(
               alignment: Alignment.center,
+              clipBehavior: Clip.none,
               children: <Widget>[
                 Align(
                   alignment: Alignment.centerLeft,
@@ -4512,28 +4642,11 @@ class _SeekBarState extends State<_SeekBar> {
                   ),
                 ),
                 if (_dragging)
-                  Positioned(
-                    bottom: 26,
-                    left: (value * width - 30).clamp(0.0, width - 60),
-                    child: Container(
-                      width: 60,
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.7),
-                        borderRadius: AppRadii.smallShape,
-                      ),
-                      child: Text(
-                        widget.bubbleBuilder(shown),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                    ),
+                  _seekPreview(
+                    context: context,
+                    width: width,
+                    value: value,
+                    shown: shown,
                   ),
               ],
             ),

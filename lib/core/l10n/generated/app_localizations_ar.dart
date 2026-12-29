@@ -818,6 +818,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsGestures => 'الإيماءات';
 
   @override
+  String get settingsSeekPreview => 'معاينة اللقطة عند السحب';
+
+  @override
   String get settingsAutoPlayNext => 'التشغيل التلقائي للحلقة التالية';
 
   @override

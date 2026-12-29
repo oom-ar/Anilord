@@ -131,15 +131,27 @@ Future<void> _startMany(
   final DownloadCoordinator coordinator = container.read(
     downloadCoordinatorProvider,
   );
+  // Queue every episode that can start; one failed episode never blocks the
+  // rest of the selection. The first failure is reported after the loop.
+  Object? firstError;
+  StackTrace? firstStack;
   for (final Episode episode in episodes) {
     final String key = episode.ref.opaque;
-    await coordinator.startChosen(
-      anime: anime,
-      episode: episode,
-      quality: qualityByRef[key] ?? coordinator.preferences.quality,
-      fileName: namesByRef[key],
-      allowMobileOnce: allowMobileOnce,
-    );
+    try {
+      await coordinator.startChosen(
+        anime: anime,
+        episode: episode,
+        quality: qualityByRef[key] ?? coordinator.preferences.quality,
+        fileName: namesByRef[key],
+        allowMobileOnce: allowMobileOnce,
+      );
+    } on Object catch (error, stack) {
+      firstError ??= error;
+      firstStack ??= stack;
+    }
+  }
+  if (firstError != null) {
+    Error.throwWithStackTrace(firstError, firstStack!);
   }
 }
 
@@ -154,23 +166,33 @@ Future<void> _startManyDetailed(
   final DownloadCoordinator coordinator = container.read(
     downloadCoordinatorProvider,
   );
+  Object? firstError;
+  StackTrace? firstStack;
   for (final Episode episode in episodes) {
     final String key = episode.ref.opaque;
     final DownloadChoice? choice = choices[key];
     if (choice == null) continue;
-    await coordinator.startChosen(
-      anime: anime,
-      episode: episode,
-      quality: DownloadQuality.values.firstWhere(
-        (DownloadQuality value) => value.height == choice.height,
-        orElse: () => prefs.quality,
-      ),
-      fileName: choice.fileName,
-      qualityLabel: choice.label,
-      chosenHeight: choice.height,
-      entryTag: choice.entryTag,
-      allowMobileOnce: allowMobileOnce,
-    );
+    try {
+      await coordinator.startChosen(
+        anime: anime,
+        episode: episode,
+        quality: DownloadQuality.values.firstWhere(
+          (DownloadQuality value) => value.height == choice.height,
+          orElse: () => prefs.quality,
+        ),
+        fileName: choice.fileName,
+        qualityLabel: choice.label,
+        chosenHeight: choice.height,
+        entryTag: choice.entryTag,
+        allowMobileOnce: allowMobileOnce,
+      );
+    } on Object catch (error, stack) {
+      firstError ??= error;
+      firstStack ??= stack;
+    }
+  }
+  if (firstError != null) {
+    Error.throwWithStackTrace(firstError, firstStack!);
   }
 }
 

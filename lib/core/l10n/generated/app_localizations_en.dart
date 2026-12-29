@@ -802,6 +802,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsGestures => 'Gestures';
 
   @override
+  String get settingsSeekPreview => 'Seek preview while dragging';
+
+  @override
   String get settingsAutoPlayNext => 'Auto-play next episode';
 
   @override

@@ -387,6 +387,7 @@
   "settingsSeekDuration": "Double-tap seek",
   "secondsShort": "{seconds}s",
   "settingsGestures": "Gestures",
+  "settingsSeekPreview": "Seek preview while dragging",
   "settingsAutoPlayNext": "Auto-play next episode",
   "settingsSkipIntro": "Skip intro button",
   "settingsResume": "Resume from last position",

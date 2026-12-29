@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -15,6 +17,7 @@ import android.os.Environment
 import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import javax.crypto.Cipher
@@ -142,6 +145,12 @@ class MainActivity : FlutterActivity() {
                     "publishImage" -> publishImage(
                         call.argument<String>("path"),
                         call.argument<String>("displayName"),
+                        result
+                    )
+                    "frameAt" -> frameAt(
+                        call.argument<String>("path"),
+                        call.argument<Number>("timeMs")?.toLong() ?: 0L,
+                        call.argument<Number>("width")?.toInt() ?: 176,
                         result
                     )
                     "batteryLevel" -> result.success(batteryLevel())
@@ -468,6 +477,52 @@ class MainActivity : FlutterActivity() {
 
     /// Total RAM in MiB and whether Android marks this a low-RAM device, used
     /// to choose the player's buffer profile.
+    /// Extracts one JPEG frame from a downloaded file at the requested position.
+    /// The work runs on its own thread so dragging the seek bar never blocks the
+    /// main thread or the playback engine.
+    private fun frameAt(path: String?, timeMs: Long, width: Int, result: MethodChannel.Result) {
+        if (path.isNullOrBlank()) {
+            result.success(null)
+            return
+        }
+        Thread {
+            var retriever: MediaMetadataRetriever? = null
+            val bytes: ByteArray? = try {
+                if (!File(path).exists()) {
+                    null
+                } else {
+                    retriever = MediaMetadataRetriever()
+                    retriever.setDataSource(path)
+                    val frame = retriever.getFrameAtTime(
+                        timeMs.coerceAtLeast(0L) * 1000L,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                    )
+                    if (frame == null) {
+                        null
+                    } else {
+                        val targetWidth = width.coerceIn(96, 480)
+                        val height = (frame.height.toFloat() * targetWidth / frame.width)
+                            .toInt().coerceAtLeast(1)
+                        val scaled = Bitmap.createScaledBitmap(frame, targetWidth, height, true)
+                        val out = ByteArrayOutputStream()
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 70, out)
+                        if (scaled !== frame) scaled.recycle()
+                        frame.recycle()
+                        out.toByteArray()
+                    }
+                }
+            } catch (error: Throwable) {
+                null
+            } finally {
+                try {
+                    retriever?.release()
+                } catch (_: Throwable) {
+                }
+            }
+            runOnUiThread { result.success(bytes) }
+        }.start()
+    }
+
     private fun deviceMemory(): Map<String, Any> {
         return try {
             val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

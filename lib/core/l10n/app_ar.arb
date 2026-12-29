@@ -394,6 +394,7 @@
     }
   },
   "settingsGestures": "الإيماءات",
+  "settingsSeekPreview": "معاينة اللقطة عند السحب",
   "settingsAutoPlayNext": "التشغيل التلقائي للحلقة التالية",
   "settingsSkipIntro": "زر تخطّي المقدمة",
   "settingsResume": "الاستئناف من آخر موضع",

@@ -56,6 +56,7 @@ class PlayerPreferences {
     this.dialogueBoost = false,
     this.backgroundAudio = false,
     this.nightWarmth = 0,
+    this.seekPreview = true,
   });
 
   /// Preferred quality, `null` for the highest available.
@@ -93,6 +94,10 @@ class PlayerPreferences {
   /// Warm night filter strength: 0 off, 1 strongest.
   final double nightWarmth;
 
+  /// Shows a frame from the downloaded file above the seek bar while dragging.
+  /// Streams have no position thumbnails and always show the time alone.
+  final bool seekPreview;
+
   double get subtitleFontSize => switch (subtitleSize) {
     0 => 22,
     2 => 38,
@@ -127,6 +132,7 @@ class PlayerPreferences {
     bool? dialogueBoost,
     bool? backgroundAudio,
     double? nightWarmth,
+    bool? seekPreview,
   }) {
     return PlayerPreferences(
       quality: quality ?? this.quality,
@@ -150,12 +156,12 @@ class PlayerPreferences {
       dialogueBoost: dialogueBoost ?? this.dialogueBoost,
       backgroundAudio: backgroundAudio ?? this.backgroundAudio,
       nightWarmth: nightWarmth ?? this.nightWarmth,
+      seekPreview: seekPreview ?? this.seekPreview,
     );
   }
 
   /// Stores a quality choice, keeping `null` for the highest available.
-  PlayerPreferences withQuality(String? quality) =>
-      copyWith(quality: quality);
+  PlayerPreferences withQuality(String? quality) => copyWith(quality: quality);
 
   PlayerPreferences withFallbackQuality(String? quality) =>
       copyWith(fallbackQuality: quality);
@@ -182,6 +188,7 @@ class PlayerPreferences {
     'dialogueBoost': dialogueBoost,
     'backgroundAudio': backgroundAudio,
     'nightWarmth': nightWarmth,
+    'seekPreview': seekPreview,
   };
 
   static PlayerPreferences fromJson(Map<String, Object?> json) {
@@ -223,6 +230,7 @@ class PlayerPreferences {
         0.0,
         1.0,
       ),
+      seekPreview: json['seekPreview'] as bool? ?? true,
     );
   }
 }

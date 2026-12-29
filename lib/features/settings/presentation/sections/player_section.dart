@@ -157,6 +157,13 @@ class PlayerSection extends ConsumerWidget {
               controller.update(prefs.copyWith(gestures: value)),
         ),
         SettingsSwitchRow(
+          icon: AppIcons.imageSquare,
+          title: l10n.settingsSeekPreview,
+          value: prefs.seekPreview,
+          onChanged: (bool value) =>
+              controller.update(prefs.copyWith(seekPreview: value)),
+        ),
+        SettingsSwitchRow(
           icon: AppIcons.clockCounterClockwise,
           title: l10n.gestureDoubleTap,
           value: prefs.doubleTapSeek,

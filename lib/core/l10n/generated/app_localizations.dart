@@ -1490,6 +1490,12 @@ abstract class AppLocalizations {
   /// **'الإيماءات'**
   String get settingsGestures;
 
+  /// No description provided for @settingsSeekPreview.
+  ///
+  /// In ar, this message translates to:
+  /// **'معاينة اللقطة عند السحب'**
+  String get settingsSeekPreview;
+
   /// No description provided for @settingsAutoPlayNext.
   ///
   /// In ar, this message translates to:

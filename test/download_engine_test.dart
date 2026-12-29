@@ -197,10 +197,7 @@ Future<void> _serveRange(
   if (maxBytes != null && count > maxBytes) count = maxBytes;
   request.response.statusCode = partial ? HttpStatus.partialContent : 200;
   request.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
-  request.response.headers.set(
-    HttpHeaders.contentTypeHeader,
-    'video/mp4',
-  );
+  request.response.headers.set(HttpHeaders.contentTypeHeader, 'video/mp4');
   if (partial) {
     request.response.headers.set(
       HttpHeaders.contentRangeHeader,
@@ -216,17 +213,20 @@ Future<void> _serveRange(
   final IOSink sink = request.response;
   int written = 0;
   try {
-    for (int offset = start; offset <= end && written < count; offset += chunk) {
-      final int until = min(
-        end + 1,
-        min(offset + chunk, start + count),
-      );
+    for (
+      int offset = start;
+      offset <= end && written < count;
+      offset += chunk
+    ) {
+      final int until = min(end + 1, min(offset + chunk, start + count));
       sink.add(body.sublist(offset, until));
       written += until - offset;
       await sink.flush();
       if (delay > Duration.zero) await Future<void>.delayed(delay);
       if (random != null && maxJitterMs > 0) {
-        await Future<void>.delayed(Duration(milliseconds: random.nextInt(maxJitterMs + 1)));
+        await Future<void>.delayed(
+          Duration(milliseconds: random.nextInt(maxJitterMs + 1)),
+        );
       }
     }
     await sink.close();
@@ -251,10 +251,11 @@ Future<void> _serveGated(
   }
   final List<String> parts = rangeHeader.substring('bytes='.length).split('-');
   final int start = int.parse(parts[0]).clamp(0, body.length - 1);
-  final int end = (parts.length > 1 && parts[1].isNotEmpty
-          ? int.parse(parts[1])
-          : body.length - 1)
-      .clamp(start, body.length - 1);
+  final int end =
+      (parts.length > 1 && parts[1].isNotEmpty
+              ? int.parse(parts[1])
+              : body.length - 1)
+          .clamp(start, body.length - 1);
   request.response.statusCode = HttpStatus.partialContent;
   request.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
   request.response.headers.set(HttpHeaders.contentTypeHeader, 'video/mp4');
@@ -278,10 +279,7 @@ Future<void> _serveGated(
 }
 
 class _DeclaredSource implements AnimeSource, DeclaredStreamSource {
-  _DeclaredSource({
-    required this.entries,
-    required this.onExpand,
-  });
+  _DeclaredSource({required this.entries, required this.onExpand});
 
   final List<VideoStream> entries;
   final Future<List<VideoStream>> Function(EpisodeRef, VideoStream) onExpand;
@@ -315,34 +313,28 @@ class _DeclaredSource implements AnimeSource, DeclaredStreamSource {
   ) => throw UnimplementedError();
 
   @override
-  Future<AnimeDetails> getDetails(AnimeRef ref) =>
-      throw UnimplementedError();
+  Future<AnimeDetails> getDetails(AnimeRef ref) => throw UnimplementedError();
 
   @override
-  Future<List<Episode>> getEpisodes(AnimeRef ref) =>
-      throw UnimplementedError();
+  Future<List<Episode>> getEpisodes(AnimeRef ref) => throw UnimplementedError();
 
   @override
-  Future<List<VideoServer>> getServers(EpisodeRef ref) async =>
-      <VideoServer>[
-        for (final VideoStream entry in entries)
-          VideoServer(
-            streams: <VideoStream>[
-              VideoStream(
-                url: entry.url,
-                quality: entry.quality,
-                format: entry.format,
-                unresolved: true,
-              ),
-            ],
+  Future<List<VideoServer>> getServers(EpisodeRef ref) async => <VideoServer>[
+    for (final VideoStream entry in entries)
+      VideoServer(
+        streams: <VideoStream>[
+          VideoStream(
+            url: entry.url,
+            quality: entry.quality,
+            format: entry.format,
+            unresolved: true,
           ),
-      ];
+        ],
+      ),
+  ];
 
   @override
-  Future<List<VideoStream>> expandDeclared(
-    EpisodeRef ref,
-    VideoStream stream,
-  ) {
+  Future<List<VideoStream>> expandDeclared(EpisodeRef ref, VideoStream stream) {
     expanded.add(stream.url);
     return onExpand(ref, stream);
   }
@@ -462,54 +454,50 @@ void main() {
   }
 
   group('DOWN-01 split correctness', () {
-    test(
-      '8 MB split with 4 workers equals the source byte for byte, with random timing',
-      () async {
-        final Uint8List body = makeMp4(8 * 1024 * 1024);
-        final Random random = Random(11);
-        final _TestServer http = await server((HttpRequest request) {
-          return _serveRange(
-            request,
-            body,
-            delay: const Duration(milliseconds: 1),
-            chunk: 64 * 1024,
-            random: random,
-            maxJitterMs: 2,
-          );
-        });
-        final HttpDownloadService service = buildService(
-          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
-              <ResolvedServer>[
-                ResolvedServer(
-                  streams: <ResolvedStream>[
-                    stream('${http.base}/video.mp4', length: body.length),
-                  ],
-                ),
-              ],
+    test('8 MB split with 4 workers equals the source byte for byte, with random timing', () async {
+      final Uint8List body = makeMp4(8 * 1024 * 1024);
+      final Random random = Random(11);
+      final _TestServer http = await server((HttpRequest request) {
+        return _serveRange(
+          request,
+          body,
+          delay: const Duration(milliseconds: 1),
+          chunk: 64 * 1024,
+          random: random,
+          maxJitterMs: 2,
         );
-        addTearDown(service.dispose);
-        final Episode ep = episode('split-1');
-        final String id = downloadIdFor(ep.ref);
-        await service.start(anime: anime(), episode: ep);
-        await waitFor(
-          () => find(service, id)?.status == DownloadStatus.completed,
-          reason: 'split completion',
-        );
-        final DownloadItem done = find(service, id)!;
-        final Uint8List out = await File(done.localPath!).readAsBytes();
-        expect(out.length, body.length);
-        expect(checksum(out), checksum(body));
-        expect(done.ranges.length, 4);
-        for (final DownloadRange range in done.ranges) {
-          expect(range.done, range.length);
-        }
-        expect(
-          http.ranges.where((String r) => r.startsWith('bytes=')).length,
-          greaterThanOrEqualTo(4),
-        );
-      },
-      timeout: const Timeout(Duration(seconds: 40)),
-    );
+      });
+      final HttpDownloadService service = buildService(
+        resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+            <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream('${http.base}/video.mp4', length: body.length),
+                ],
+              ),
+            ],
+      );
+      addTearDown(service.dispose);
+      final Episode ep = episode('split-1');
+      final String id = downloadIdFor(ep.ref);
+      await service.start(anime: anime(), episode: ep);
+      await waitFor(
+        () => find(service, id)?.status == DownloadStatus.completed,
+        reason: 'split completion',
+      );
+      final DownloadItem done = find(service, id)!;
+      final Uint8List out = await File(done.localPath!).readAsBytes();
+      expect(out.length, body.length);
+      expect(checksum(out), checksum(body));
+      expect(done.ranges.length, 4);
+      for (final DownloadRange range in done.ranges) {
+        expect(range.done, range.length);
+      }
+      expect(
+        http.ranges.where((String r) => r.startsWith('bytes=')).length,
+        greaterThanOrEqualTo(4),
+      );
+    }, timeout: const Timeout(Duration(seconds: 40)));
   });
 
   group('DOWN-01/DOWN-02 kill, resume and range bookkeeping', () {
@@ -594,15 +582,16 @@ void main() {
         final Uint8List out = await File(find(resumed, id)!.localPath!)
             .readAsBytes();
         expect(checksum(out), checksum(body));
-        final List<String> secondHalf = http.ranges.skip(firstHalfRanges).toList();
+        final List<String> secondHalf = http.ranges
+            .skip(firstHalfRanges)
+            .toList();
         for (final MapEntry<int, int> entry in partialSizes.entries) {
           final DownloadRange range = layout[entry.key];
           if (entry.value >= range.length) continue;
           final int expectedStart = range.start + entry.value;
           expect(
             secondHalf.any(
-              (String header) =>
-                  header == 'bytes=$expectedStart-${range.end}',
+              (String header) => header == 'bytes=$expectedStart-${range.end}',
             ),
             isTrue,
             reason: 'range ${entry.key} should resume at $expectedStart',
@@ -617,132 +606,123 @@ void main() {
       timeout: const Timeout(Duration(seconds: 40)),
     );
 
-    test(
-      'hard stop with no cleanup resumes from the part files and matches the source',
-      () async {
-        final Uint8List body = makeMp4(4 * 1024 * 1024, salt: 5);
-        final Completer<void> never = Completer<void>();
-        final _TestServer slow = await server((HttpRequest request) {
-          return _serveGated(
-            request,
-            body,
-            headBytes: 256 * 1024,
-            gate: never.future.timeout(
-              const Duration(seconds: 2),
-              onTimeout: () {},
-            ),
-          );
-        });
-        final Episode ep = episode('hard-stop');
-        final String id = downloadIdFor(ep.ref);
-        final HttpDownloadService first = buildService(
-          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
-              <ResolvedServer>[
-                ResolvedServer(
-                  streams: <ResolvedStream>[
-                    stream('${slow.base}/v.mp4', length: body.length),
-                  ],
-                ),
-              ],
+    test('hard stop with no cleanup resumes from the part files and matches the source', () async {
+      final Uint8List body = makeMp4(4 * 1024 * 1024, salt: 5);
+      final Completer<void> never = Completer<void>();
+      final _TestServer slow = await server((HttpRequest request) {
+        return _serveGated(
+          request,
+          body,
+          headBytes: 256 * 1024,
+          gate: never.future.timeout(
+            const Duration(seconds: 2),
+            onTimeout: () {},
+          ),
         );
-        await first.start(anime: anime(), episode: ep);
-        await waitFor(() {
-          for (int i = 0; i < 2; i++) {
-            final File part = File('${store.folderFor(id).path}/video.part.$i');
-            if (!part.existsSync() || part.lengthSync() < 64 * 1024) {
-              return false;
-            }
+      });
+      final Episode ep = episode('hard-stop');
+      final String id = downloadIdFor(ep.ref);
+      final HttpDownloadService first = buildService(
+        resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+            <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream('${slow.base}/v.mp4', length: body.length),
+                ],
+              ),
+            ],
+      );
+      await first.start(anime: anime(), episode: ep);
+      await waitFor(() {
+        for (int i = 0; i < 2; i++) {
+          final File part = File('${store.folderFor(id).path}/video.part.$i');
+          if (!part.existsSync() || part.lengthSync() < 64 * 1024) {
+            return false;
           }
-          return true;
-        }, reason: 'partial data before hard stop');
-        // Simulate process death: no pause state write, no cleanup.
-        first.dispose();
-        await Future<void>.delayed(const Duration(milliseconds: 120));
-        final _TestServer fast = await server((HttpRequest request) {
-          return _serveRange(request, body);
-        });
-        final DownloadStore nextStore = DownloadStore(box, dir);
-        store = nextStore;
-        final HttpDownloadService second = buildService(
-          withStore: nextStore,
-          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
-              <ResolvedServer>[
-                ResolvedServer(
-                  streams: <ResolvedStream>[
-                    stream('${fast.base}/v.mp4', length: body.length),
-                  ],
-                ),
-              ],
-        );
-        addTearDown(second.dispose);
-        await second.begin();
-        await waitFor(
-          () => find(second, id)?.status == DownloadStatus.completed,
-          reason: 'hard-stop resume completion',
-        );
-        final Uint8List out = await File(find(second, id)!.localPath!)
-            .readAsBytes();
-        expect(checksum(out), checksum(body));
-        final DownloadItem done = find(second, id)!;
-        expect(done.ranges.every((DownloadRange r) => r.isComplete), isTrue);
-      },
-      timeout: const Timeout(Duration(seconds: 40)),
-    );
+        }
+        return true;
+      }, reason: 'partial data before hard stop');
+      // Simulate process death: no pause state write, no cleanup.
+      first.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      final _TestServer fast = await server((HttpRequest request) {
+        return _serveRange(request, body);
+      });
+      final DownloadStore nextStore = DownloadStore(box, dir);
+      store = nextStore;
+      final HttpDownloadService second = buildService(
+        withStore: nextStore,
+        resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+            <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream('${fast.base}/v.mp4', length: body.length),
+                ],
+              ),
+            ],
+      );
+      addTearDown(second.dispose);
+      await second.begin();
+      await waitFor(
+        () => find(second, id)?.status == DownloadStatus.completed,
+        reason: 'hard-stop resume completion',
+      );
+      final Uint8List out = await File(find(second, id)!.localPath!)
+          .readAsBytes();
+      expect(checksum(out), checksum(body));
+      final DownloadItem done = find(second, id)!;
+      expect(done.ranges.every((DownloadRange r) => r.isComplete), isTrue);
+    }, timeout: const Timeout(Duration(seconds: 40)));
 
-    test(
-      'a preallocated full-length part full of zeros is never accepted as complete',
-      () async {
-        final Uint8List body = makeMp4(4 * 1024 * 1024, salt: 9);
-        final Episode ep = episode('prealloc');
-        final String id = downloadIdFor(ep.ref);
-        final DownloadItem queued = newDownloadItem(
-          anime: anime(),
-          episode: ep,
-          quality: '720p',
-        ).copyWith(
-          status: DownloadStatus.downloading,
-          totalBytes: body.length,
-          downloadedBytes: body.length,
-          progress: 1,
-        );
-        await store.put(queued);
-        final Directory folder = store.folderFor(id);
-        await folder.create(recursive: true);
-        // Old buggy engine: full-length preallocated file with zeros.
-        await File('${folder.path}/video.part').writeAsBytes(
-          Uint8List(body.length),
-          flush: true,
-        );
-        final _TestServer http = await server((HttpRequest request) {
-          return _serveRange(request, body);
-        });
-        final DownloadStore nextStore = DownloadStore(box, dir);
-        store = nextStore;
-        final HttpDownloadService service = buildService(
-          withStore: nextStore,
-          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
-              <ResolvedServer>[
-                ResolvedServer(
-                  streams: <ResolvedStream>[
-                    stream('${http.base}/v.mp4', length: body.length),
-                  ],
-                ),
-              ],
-        );
-        addTearDown(service.dispose);
-        await service.begin();
-        await waitFor(
-          () => find(service, id)?.status == DownloadStatus.completed,
-          reason: 'preallocated re-download',
-        );
-        final Uint8List out = await File(find(service, id)!.localPath!)
-            .readAsBytes();
-        expect(out.length, body.length);
-        expect(checksum(out), checksum(body));
-        expect(checksum(out), isNot(checksum(Uint8List(body.length))));
-      },
-      timeout: const Timeout(Duration(seconds: 40)),
-    );
+    test('a preallocated full-length part full of zeros is never accepted as complete', () async {
+      final Uint8List body = makeMp4(4 * 1024 * 1024, salt: 9);
+      final Episode ep = episode('prealloc');
+      final String id = downloadIdFor(ep.ref);
+      final DownloadItem queued =
+          newDownloadItem(
+            anime: anime(),
+            episode: ep,
+            quality: '720p',
+          ).copyWith(
+            status: DownloadStatus.downloading,
+            totalBytes: body.length,
+            downloadedBytes: body.length,
+            progress: 1,
+          );
+      await store.put(queued);
+      final Directory folder = store.folderFor(id);
+      await folder.create(recursive: true);
+      // Old buggy engine: full-length preallocated file with zeros.
+      await File('${folder.path}/video.part')
+          .writeAsBytes(Uint8List(body.length), flush: true);
+      final _TestServer http = await server((HttpRequest request) {
+        return _serveRange(request, body);
+      });
+      final DownloadStore nextStore = DownloadStore(box, dir);
+      store = nextStore;
+      final HttpDownloadService service = buildService(
+        withStore: nextStore,
+        resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+            <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream('${http.base}/v.mp4', length: body.length),
+                ],
+              ),
+            ],
+      );
+      addTearDown(service.dispose);
+      await service.begin();
+      await waitFor(
+        () => find(service, id)?.status == DownloadStatus.completed,
+        reason: 'preallocated re-download',
+      );
+      final Uint8List out = await File(find(service, id)!.localPath!)
+          .readAsBytes();
+      expect(out.length, body.length);
+      expect(checksum(out), checksum(body));
+      expect(checksum(out), isNot(checksum(Uint8List(body.length))));
+    }, timeout: const Timeout(Duration(seconds: 40)));
   });
 
   group('server without range support', () {
@@ -757,14 +737,16 @@ void main() {
         });
         final _TestServer http = await server((HttpRequest request) async {
           final String? range = request.headers.value(HttpHeaders.rangeHeader);
-          final bool isRangeProbe =
-              range != null && range.startsWith('bytes=');
+          final bool isRangeProbe = range != null && range.startsWith('bytes=');
           if (!isRangeProbe && !heldFirstStream) {
             // Hold the first full transfer after some bytes so the pause always
             // happens while the file is partial, independent of machine speed.
             heldFirstStream = true;
             request.response.statusCode = HttpStatus.ok;
-            request.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+            request.response.headers.set(
+              HttpHeaders.acceptRangesHeader,
+              'bytes',
+            );
             request.response.headers.set(
               HttpHeaders.contentTypeHeader,
               'video/mp4',
@@ -839,128 +821,131 @@ void main() {
   });
 
   group('DOWN-03 HLS segments', () {
-    test(
-      'truncated segment is discarded, complete segment is kept, merge is ordered',
-      () async {
-        final List<Uint8List> segments = <Uint8List>[
-          Uint8List.fromList(<int>[0x47, ...List<int>.generate(64 * 1024, (int i) => (i + 1) & 0xff)]),
-          Uint8List.fromList(<int>[0x47, ...List<int>.generate(64 * 1024, (int i) => (i + 3) & 0xff)]),
-          Uint8List.fromList(<int>[0x47, ...List<int>.generate(64 * 1024, (int i) => (i + 5) & 0xff)]),
-        ];
-        bool slowMiddle = true;
-        final _TestServer http = await server((HttpRequest request) async {
-          final String path = request.uri.path;
-          if (path == '/media.m3u8') {
-            final String playlist = <String>[
-              '#EXTM3U',
-              '#EXT-X-VERSION:3',
-              '#EXT-X-TARGETDURATION:2',
-              '#EXTINF:2,',
-              'seg0.ts',
-              '#EXTINF:2,',
-              'seg1.ts',
-              '#EXTINF:2,',
-              'seg2.ts',
-              '#EXT-X-ENDLIST',
-            ].join('\n');
-            request.response.headers.set(
-              HttpHeaders.contentTypeHeader,
-              'application/vnd.apple.mpegurl',
-            );
-            request.response.write(playlist);
-            await request.response.close();
-            return;
-          }
-          final int index = int.parse(
-            RegExp(r'seg(\d+)\.ts').firstMatch(path)!.group(1)!,
+    test('truncated segment is discarded, complete segment is kept, merge is ordered', () async {
+      final List<Uint8List> segments = <Uint8List>[
+        Uint8List.fromList(<int>[
+          0x47,
+          ...List<int>.generate(64 * 1024, (int i) => (i + 1) & 0xff),
+        ]),
+        Uint8List.fromList(<int>[
+          0x47,
+          ...List<int>.generate(64 * 1024, (int i) => (i + 3) & 0xff),
+        ]),
+        Uint8List.fromList(<int>[
+          0x47,
+          ...List<int>.generate(64 * 1024, (int i) => (i + 5) & 0xff),
+        ]),
+      ];
+      bool slowMiddle = true;
+      final _TestServer http = await server((HttpRequest request) async {
+        final String path = request.uri.path;
+        if (path == '/media.m3u8') {
+          final String playlist = <String>[
+            '#EXTM3U',
+            '#EXT-X-VERSION:3',
+            '#EXT-X-TARGETDURATION:2',
+            '#EXTINF:2,',
+            'seg0.ts',
+            '#EXTINF:2,',
+            'seg1.ts',
+            '#EXTINF:2,',
+            'seg2.ts',
+            '#EXT-X-ENDLIST',
+          ].join('\n');
+          request.response.headers.set(
+            HttpHeaders.contentTypeHeader,
+            'application/vnd.apple.mpegurl',
           );
-          if (index == 1 && slowMiddle) {
-            request.response.statusCode = 200;
-            request.response.headers.set(
-              HttpHeaders.contentLengthHeader,
-              segments[index].length.toString(),
-            );
-            // Send only the first half, then wait to be paused/killed.
-            request.response.add(segments[index].sublist(0, 16 * 1024));
-            await request.response.flush();
-            await Future<void>.delayed(const Duration(seconds: 2));
-            try {
-              request.response.add(segments[index].sublist(16 * 1024));
-              await request.response.close();
-            } on Object {
-              // Paused request.
-            }
-            return;
-          }
-          if (index == 2 && slowMiddle) {
-            await Future<void>.delayed(const Duration(milliseconds: 400));
-          }
+          request.response.write(playlist);
+          await request.response.close();
+          return;
+        }
+        final int index = int.parse(
+          RegExp(r'seg(\d+)\.ts').firstMatch(path)!.group(1)!,
+        );
+        if (index == 1 && slowMiddle) {
           request.response.statusCode = 200;
           request.response.headers.set(
             HttpHeaders.contentLengthHeader,
             segments[index].length.toString(),
           );
-          request.response.add(segments[index]);
-          await request.response.close();
-        });
-        final Episode ep = episode('hls');
-        final String id = downloadIdFor(ep.ref);
-        final HttpDownloadService service = buildService(
-          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
-              <ResolvedServer>[
-                ResolvedServer(
-                  streams: <ResolvedStream>[
-                    stream(
-                      '${http.base}/media.m3u8',
-                      length: 0,
-                      ranges: false,
-                      format: VideoFormat.hls,
-                    ),
-                  ],
-                ),
-              ],
-        );
-        addTearDown(service.dispose);
-        await service.start(anime: anime(), episode: ep);
-        await waitFor(() {
-          final DownloadItem? item = find(service, id);
-          return item != null && item.completedSegments.contains(0);
-        }, reason: 'first complete HLS segment');
-        await service.pause(id);
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        final DownloadItem paused = find(service, id)!;
-        expect(paused.status, DownloadStatus.paused);
-        final Directory folder = store.folderFor(id);
-        expect(File('${folder.path}/seg_00000.ts').existsSync(), isTrue);
-        expect(File('${folder.path}/seg_00001.ts').existsSync(), isFalse);
-        expect(File('${folder.path}/seg_00001.ts.tmp').existsSync(), isFalse);
-        // Simulate a hard kill leaving a truncated temp and an untracked final
-        // segment; both must be discarded on resume.
-        await File(
-          '${folder.path}/seg_00002.ts.tmp',
-        ).writeAsBytes(segments[2].sublist(0, 100), flush: true);
-        await File(
-          '${folder.path}/seg_00001.ts',
-        ).writeAsBytes(segments[1].sublist(0, 100), flush: true);
-        slowMiddle = false;
-        await service.resume(id);
-        await waitFor(
-          () => find(service, id)?.status == DownloadStatus.completed,
-          reason: 'HLS completion',
-        );
-        final DownloadItem done = find(service, id)!;
-        expect(done.completedSegments, <int>[0, 1, 2]);
-        final Uint8List out = await File(done.localPath!).readAsBytes();
-        final BytesBuilder expected = BytesBuilder();
-        for (final Uint8List segment in segments) {
-          expected.add(segment);
+          // Send only the first half, then wait to be paused/killed.
+          request.response.add(segments[index].sublist(0, 16 * 1024));
+          await request.response.flush();
+          await Future<void>.delayed(const Duration(seconds: 2));
+          try {
+            request.response.add(segments[index].sublist(16 * 1024));
+            await request.response.close();
+          } on Object {
+            // Paused request.
+          }
+          return;
         }
-        expect(done.localPath!.endsWith('.ts'), isTrue);
-        expect(checksum(out), checksum(expected.takeBytes()));
-        expect(File('${folder.path}/seg_00002.ts.tmp').existsSync(), isFalse);
-      },
-      timeout: const Timeout(Duration(seconds: 40)),
-    );
+        if (index == 2 && slowMiddle) {
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+        }
+        request.response.statusCode = 200;
+        request.response.headers.set(
+          HttpHeaders.contentLengthHeader,
+          segments[index].length.toString(),
+        );
+        request.response.add(segments[index]);
+        await request.response.close();
+      });
+      final Episode ep = episode('hls');
+      final String id = downloadIdFor(ep.ref);
+      final HttpDownloadService service = buildService(
+        resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+            <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream(
+                    '${http.base}/media.m3u8',
+                    length: 0,
+                    ranges: false,
+                    format: VideoFormat.hls,
+                  ),
+                ],
+              ),
+            ],
+      );
+      addTearDown(service.dispose);
+      await service.start(anime: anime(), episode: ep);
+      await waitFor(() {
+        final DownloadItem? item = find(service, id);
+        return item != null && item.completedSegments.contains(0);
+      }, reason: 'first complete HLS segment');
+      await service.pause(id);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final DownloadItem paused = find(service, id)!;
+      expect(paused.status, DownloadStatus.paused);
+      final Directory folder = store.folderFor(id);
+      expect(File('${folder.path}/seg_00000.ts').existsSync(), isTrue);
+      expect(File('${folder.path}/seg_00001.ts').existsSync(), isFalse);
+      expect(File('${folder.path}/seg_00001.ts.tmp').existsSync(), isFalse);
+      // Simulate a hard kill leaving a truncated temp and an untracked final
+      // segment; both must be discarded on resume.
+      await File('${folder.path}/seg_00002.ts.tmp')
+          .writeAsBytes(segments[2].sublist(0, 100), flush: true);
+      await File('${folder.path}/seg_00001.ts')
+          .writeAsBytes(segments[1].sublist(0, 100), flush: true);
+      slowMiddle = false;
+      await service.resume(id);
+      await waitFor(
+        () => find(service, id)?.status == DownloadStatus.completed,
+        reason: 'HLS completion',
+      );
+      final DownloadItem done = find(service, id)!;
+      expect(done.completedSegments, <int>[0, 1, 2]);
+      final Uint8List out = await File(done.localPath!).readAsBytes();
+      final BytesBuilder expected = BytesBuilder();
+      for (final Uint8List segment in segments) {
+        expected.add(segment);
+      }
+      expect(done.localPath!.endsWith('.ts'), isTrue);
+      expect(checksum(out), checksum(expected.takeBytes()));
+      expect(File('${folder.path}/seg_00002.ts.tmp').existsSync(), isFalse);
+    }, timeout: const Timeout(Duration(seconds: 40)));
   });
 
   group('DOWN-06 expired links', () {
@@ -985,12 +970,7 @@ void main() {
           // Range 0 (and the 0-0 probe) starts; serve only N bytes, then
           // close early so the next request sees the expired 403.
           final int serve = min(expiry, end - start + 1);
-          await _serveRange(
-            request,
-            body,
-            maxBytes: serve,
-            chunk: 32 * 1024,
-          );
+          await _serveRange(request, body, maxBytes: serve, chunk: 32 * 1024);
         });
         final _TestServer fresh = await server((HttpRequest request) {
           return _serveRange(request, body);
@@ -1026,9 +1006,7 @@ void main() {
         expect(checksum(out), checksum(body));
         // Range 0 continued after the bytes already stored on the old link.
         expect(
-          fresh.ranges.any(
-            (String r) => r.startsWith('bytes=$expiry-'),
-          ),
+          fresh.ranges.any((String r) => r.startsWith('bytes=$expiry-')),
           isTrue,
           reason: 'completed range bytes must be kept, got ${fresh.ranges}',
         );
@@ -1094,7 +1072,10 @@ void main() {
         expect(checksum(out), isNot(checksum(oldBody)));
         expect(done.totalBytes, newBody.length);
         expect(
-          done.ranges.fold<int>(0, (int sum, DownloadRange r) => sum + r.length),
+          done.ranges.fold<int>(
+            0,
+            (int sum, DownloadRange r) => sum + r.length,
+          ),
           newBody.length,
         );
       },
@@ -1103,89 +1084,89 @@ void main() {
   });
 
   group('manual server/quality selection for downloads', () {
-    test(
-      'declared source uses fallback only at selection and downloads that entry',
-      () async {
-        final Uint8List high = makeMp4(1024 * 1024, salt: 41);
-        final Uint8List low = makeMp4(1024 * 1024, salt: 43);
-        final _TestServer http = await server((HttpRequest request) async {
-          if (request.method == 'HEAD') {
-            final List<int> body = request.uri.path == '/one.mp4' ? high : low;
-            request.response.statusCode = 200;
-            request.response.headers
-                .set(HttpHeaders.contentTypeHeader, 'video/mp4');
-            request.response.headers
-                .set(HttpHeaders.acceptRangesHeader, 'bytes');
-            request.response.headers
-                .set(HttpHeaders.contentLengthHeader, body.length.toString());
-            await request.response.close();
-            return;
-          }
-          await _serveRange(
-            request,
-            request.uri.path == '/one.mp4' ? high : low,
+    test('declared source uses fallback only at selection and downloads that entry', () async {
+      final Uint8List high = makeMp4(1024 * 1024, salt: 41);
+      final Uint8List low = makeMp4(1024 * 1024, salt: 43);
+      final _TestServer http = await server((HttpRequest request) async {
+        if (request.method == 'HEAD') {
+          final List<int> body = request.uri.path == '/one.mp4' ? high : low;
+          request.response.statusCode = 200;
+          request.response.headers.set(
+            HttpHeaders.contentTypeHeader,
+            'video/mp4',
           );
-        });
-        final _DeclaredSource source = _DeclaredSource(
-          entries: <VideoStream>[
-            VideoStream(
-              url: '${http.base}/one.mp4',
-              quality: '1080p',
-              format: VideoFormat.mp4,
-            ),
-            VideoStream(
-              url: '${http.base}/two.mp4',
-              quality: '480p',
-              format: VideoFormat.mp4,
-            ),
-          ],
-          onExpand: (EpisodeRef ref, VideoStream stream) async => <VideoStream>[
-            VideoStream(
-              url: stream.url,
-              quality: stream.quality,
-              format: VideoFormat.mp4,
-            ),
-          ],
-        );
-        final AnimeRepository repository = AnimeRepository(
-          sources: <AnimeSource>[source],
-        );
-        final HttpDownloadService service = HttpDownloadService(
-          store: store,
-          repository: () => repository,
-          preferences: _prefs,
-          localize: () => _ar,
-          mediaLibrary: const _FakeMediaLibrary(),
-        );
-        addTearDown(service.dispose);
-        const Episode ep = Episode(
-          ref: EpisodeRef(sourceId: 'catalogue', animeKey: 'a', key: 'declared-fallback'),
-          number: 1,
-        );
-        const AnimeSummary declaredAnime = AnimeSummary(
-          ref: AnimeRef(sourceId: 'catalogue', key: 'a'),
-          title: 'Anime',
-          coverUrl: '',
-        );
-        final String id = downloadIdFor(ep.ref);
-        await service.start(anime: declaredAnime, episode: ep);
-        await waitFor(
-          () => find(service, id)?.status == DownloadStatus.completed,
-          timeout: const Duration(seconds: 30),
-          reason: 'declared fallback completion',
-        );
-        final DownloadItem done = find(service, id)!;
-        expect(done.quality, '480p');
-        expect(done.height, 480);
-        final Uint8List out = await File(done.localPath!).readAsBytes();
-        expect(checksum(out), checksum(low));
-        // Only the chosen entry was expanded and fetched.
-        expect(source.expanded, <String>['${http.base}/two.mp4']);
-        expect(http.paths.toSet(), contains('/two.mp4'));
-        expect(http.paths, isNot(contains('/one.mp4')));
-      },
-      timeout: const Timeout(Duration(seconds: 40)),
-    );
+          request.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+          request.response.headers.set(
+            HttpHeaders.contentLengthHeader,
+            body.length.toString(),
+          );
+          await request.response.close();
+          return;
+        }
+        await _serveRange(request, request.uri.path == '/one.mp4' ? high : low);
+      });
+      final _DeclaredSource source = _DeclaredSource(
+        entries: <VideoStream>[
+          VideoStream(
+            url: '${http.base}/one.mp4',
+            quality: '1080p',
+            format: VideoFormat.mp4,
+          ),
+          VideoStream(
+            url: '${http.base}/two.mp4',
+            quality: '480p',
+            format: VideoFormat.mp4,
+          ),
+        ],
+        onExpand: (EpisodeRef ref, VideoStream stream) async => <VideoStream>[
+          VideoStream(
+            url: stream.url,
+            quality: stream.quality,
+            format: VideoFormat.mp4,
+          ),
+        ],
+      );
+      final AnimeRepository repository = AnimeRepository(
+        sources: <AnimeSource>[source],
+      );
+      final HttpDownloadService service = HttpDownloadService(
+        store: store,
+        repository: () => repository,
+        preferences: _prefs,
+        localize: () => _ar,
+        mediaLibrary: const _FakeMediaLibrary(),
+      );
+      addTearDown(service.dispose);
+      const Episode ep = Episode(
+        ref: EpisodeRef(
+          sourceId: 'catalogue',
+          animeKey: 'a',
+          key: 'declared-fallback',
+        ),
+        number: 1,
+      );
+      const AnimeSummary declaredAnime = AnimeSummary(
+        ref: AnimeRef(sourceId: 'catalogue', key: 'a'),
+        title: 'Anime',
+        coverUrl: '',
+      );
+      final String id = downloadIdFor(ep.ref);
+      await service.start(anime: declaredAnime, episode: ep);
+      await waitFor(
+        () => find(service, id)?.status == DownloadStatus.completed,
+        timeout: const Duration(seconds: 30),
+        reason: 'declared fallback completion',
+      );
+      final DownloadItem done = find(service, id)!;
+      expect(done.quality, '480p');
+      expect(done.height, 480);
+      final Uint8List out = await File(done.localPath!).readAsBytes();
+      expect(checksum(out), checksum(low));
+      // Only the chosen entry was expanded and fetched.
+      expect(source.expanded, <String>['${http.base}/two.mp4']);
+      expect(http.paths.toSet(), contains('/two.mp4'));
+      expect(http.paths, isNot(contains('/one.mp4')));
+    }, timeout: const Timeout(Duration(seconds: 40)));
 
     test(
       'declared link refresh keeps the same entry and never switches quality',
@@ -1195,12 +1176,18 @@ void main() {
         final _TestServer expired = await server((HttpRequest request) async {
           if (request.method == 'HEAD') {
             request.response.statusCode = 200;
-            request.response.headers
-                .set(HttpHeaders.contentTypeHeader, 'video/mp4');
-            request.response.headers
-                .set(HttpHeaders.acceptRangesHeader, 'bytes');
-            request.response.headers
-                .set(HttpHeaders.contentLengthHeader, body.length.toString());
+            request.response.headers.set(
+              HttpHeaders.contentTypeHeader,
+              'video/mp4',
+            );
+            request.response.headers.set(
+              HttpHeaders.acceptRangesHeader,
+              'bytes',
+            );
+            request.response.headers.set(
+              HttpHeaders.contentLengthHeader,
+              body.length.toString(),
+            );
             await request.response.close();
             return;
           }
@@ -1235,12 +1222,18 @@ void main() {
         final _TestServer fresh = await server((HttpRequest request) async {
           if (request.method == 'HEAD') {
             request.response.statusCode = 200;
-            request.response.headers
-                .set(HttpHeaders.contentTypeHeader, 'video/mp4');
-            request.response.headers
-                .set(HttpHeaders.acceptRangesHeader, 'bytes');
-            request.response.headers
-                .set(HttpHeaders.contentLengthHeader, body.length.toString());
+            request.response.headers.set(
+              HttpHeaders.contentTypeHeader,
+              'video/mp4',
+            );
+            request.response.headers.set(
+              HttpHeaders.acceptRangesHeader,
+              'bytes',
+            );
+            request.response.headers.set(
+              HttpHeaders.contentLengthHeader,
+              body.length.toString(),
+            );
             await request.response.close();
             return;
           }
@@ -1285,7 +1278,11 @@ void main() {
         );
         addTearDown(service.dispose);
         const Episode ep = Episode(
-          ref: EpisodeRef(sourceId: 'catalogue', animeKey: 'a', key: 'declared-refresh'),
+          ref: EpisodeRef(
+            sourceId: 'catalogue',
+            animeKey: 'a',
+            key: 'declared-refresh',
+          ),
           number: 1,
         );
         const AnimeSummary declaredAnime = AnimeSummary(
@@ -1380,128 +1377,127 @@ void main() {
   });
 
   group('network transitions', () {
-    test(
-      'Wi-Fi-only and network loss pause into waitingForWifi and resume without burning retries',
-      () async {
-        final Uint8List body = makeMp4(4 * 1024 * 1024, salt: 31);
-        final Completer<void> release = Completer<void>();
-        bool gated = true;
-        final _TestServer http = await server((HttpRequest request) {
-          if (gated) {
-            return _serveGated(
-              request,
-              body,
-              headBytes: 256 * 1024,
-              gate: release.future,
-            );
+    test('Wi-Fi-only and network loss pause into waitingForWifi and resume without burning retries', () async {
+      final Uint8List body = makeMp4(4 * 1024 * 1024, salt: 31);
+      final Completer<void> release = Completer<void>();
+      bool gated = true;
+      final _TestServer http = await server((HttpRequest request) {
+        if (gated) {
+          return _serveGated(
+            request,
+            body,
+            headBytes: 256 * 1024,
+            gate: release.future,
+          );
+        }
+        return _serveRange(request, body, chunk: 64 * 1024);
+      });
+      final Episode ep = episode('network');
+      final String id = downloadIdFor(ep.ref);
+      final HttpDownloadService service = buildService(
+        preferences: _prefs(wifiOnly: true),
+        resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+            <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream('${http.base}/v.mp4', length: body.length),
+                ],
+              ),
+            ],
+      );
+      addTearDown(service.dispose);
+      await service.start(anime: anime(), episode: ep);
+      await waitFor(() {
+        for (int i = 0; i < 2; i++) {
+          final File part = File('${store.folderFor(id).path}/video.part.$i');
+          if (!part.existsSync() || part.lengthSync() < 64 * 1024) {
+            return false;
           }
-          return _serveRange(request, body, chunk: 64 * 1024);
-        });
-        final Episode ep = episode('network');
-        final String id = downloadIdFor(ep.ref);
-        final HttpDownloadService service = buildService(
-          preferences: _prefs(wifiOnly: true),
-          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
-              <ResolvedServer>[
-                ResolvedServer(
-                  streams: <ResolvedStream>[
-                    stream('${http.base}/v.mp4', length: body.length),
-                  ],
-                ),
-              ],
-        );
-        addTearDown(service.dispose);
-        await service.start(anime: anime(), episode: ep);
-        await waitFor(() {
-          for (int i = 0; i < 2; i++) {
-            final File part = File('${store.folderFor(id).path}/video.part.$i');
-            if (!part.existsSync() || part.lengthSync() < 64 * 1024) {
-              return false;
-            }
-          }
-          return true;
-        }, reason: 'partial download before network change');
-        service.debugSetNetwork(online: true, wifi: false);
-        await waitFor(
-          () => find(service, id)?.status == DownloadStatus.waitingForWifi,
-          reason: 'wifi-only pause',
-        );
-        expect(find(service, id)!.failureReason, isNull);
-        service.debugSetNetwork(online: false, wifi: false);
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-        expect(find(service, id)!.status, DownloadStatus.waitingForWifi);
-        expect(find(service, id)!.failureReason, isNull);
-        // Mobile returns, but Wi-Fi-only keeps it paused.
-        service.debugSetNetwork(online: true, wifi: false);
-        await Future<void>.delayed(const Duration(milliseconds: 150));
-        expect(find(service, id)!.status, DownloadStatus.waitingForWifi);
-        expect(find(service, id)!.failureReason, isNull);
-        release.complete();
-        gated = false;
-        service.debugSetNetwork(online: true, wifi: true);
-        await waitFor(
-          () => find(service, id)?.status == DownloadStatus.completed,
-          reason: 'network resume completion',
-        );
-        final Uint8List out = await File(find(service, id)!.localPath!)
-            .readAsBytes();
-        expect(checksum(out), checksum(body));
-      },
-      timeout: const Timeout(Duration(seconds: 40)),
-    );
+        }
+        return true;
+      }, reason: 'partial download before network change');
+      service.debugSetNetwork(online: true, wifi: false);
+      await waitFor(
+        () => find(service, id)?.status == DownloadStatus.waitingForWifi,
+        reason: 'wifi-only pause',
+      );
+      expect(find(service, id)!.failureReason, isNull);
+      service.debugSetNetwork(online: false, wifi: false);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(find(service, id)!.status, DownloadStatus.waitingForWifi);
+      expect(find(service, id)!.failureReason, isNull);
+      // Mobile returns, but Wi-Fi-only keeps it paused.
+      service.debugSetNetwork(online: true, wifi: false);
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(find(service, id)!.status, DownloadStatus.waitingForWifi);
+      expect(find(service, id)!.failureReason, isNull);
+      release.complete();
+      gated = false;
+      service.debugSetNetwork(online: true, wifi: true);
+      await waitFor(
+        () => find(service, id)?.status == DownloadStatus.completed,
+        reason: 'network resume completion',
+      );
+      final Uint8List out = await File(find(service, id)!.localPath!)
+          .readAsBytes();
+      expect(checksum(out), checksum(body));
+    }, timeout: const Timeout(Duration(seconds: 40)));
   });
 
   group('DOWN-05 notification actions after cold launch', () {
-    test('launch details action id is parsed and pending action is consumed', () async {
-      expect(
-        parseDownloadAction('pause:ep_1')?.action,
-        DownloadNotificationAction.pause,
-      );
-      expect(
-        parseDownloadAction('retry:ep_1')?.action,
-        DownloadNotificationAction.retry,
-      );
-      expect(parseDownloadAction('watch'), isNull);
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      await notificationTapBackground(
-        const NotificationResponse(
-          notificationResponseType:
-              NotificationResponseType.selectedNotificationAction,
-          actionId: 'cancel:ep_42',
-        ),
-      );
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(pendingDownloadActionKey), contains('ep_42'));
-      final DownloadNotificationIntent? pending =
-          await consumePendingDownloadAction();
-      expect(pending?.action, DownloadNotificationAction.cancel);
-      expect(pending?.downloadId, 'ep_42');
-
-      downloadNotificationIntent.value = null;
-      NotificationService.instance.debugConfigure(
-        ready: true,
-        enabled: true,
-        launch: () async => const NotificationAppLaunchDetails(
-          true,
-          notificationResponse: NotificationResponse(
+    test(
+      'launch details action id is parsed and pending action is consumed',
+      () async {
+        expect(
+          parseDownloadAction('pause:ep_1')?.action,
+          DownloadNotificationAction.pause,
+        );
+        expect(
+          parseDownloadAction('retry:ep_1')?.action,
+          DownloadNotificationAction.retry,
+        );
+        expect(parseDownloadAction('watch'), isNull);
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        await notificationTapBackground(
+          const NotificationResponse(
             notificationResponseType:
                 NotificationResponseType.selectedNotificationAction,
-            actionId: 'pause:ep_7',
+            actionId: 'cancel:ep_42',
           ),
-        ),
-      );
-      await NotificationService.instance.consumeLaunch();
-      final DownloadNotificationIntent? launched =
-          downloadNotificationIntent.value;
-      expect(launched?.action, DownloadNotificationAction.pause);
-      expect(launched?.downloadId, 'ep_7');
-      downloadNotificationIntent.value = null;
-      NotificationService.instance.debugConfigure(
-        ready: false,
-        enabled: false,
-        launch: null,
-      );
-    });
+        );
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString(pendingDownloadActionKey), contains('ep_42'));
+        final DownloadNotificationIntent? pending =
+            await consumePendingDownloadAction();
+        expect(pending?.action, DownloadNotificationAction.cancel);
+        expect(pending?.downloadId, 'ep_42');
+
+        downloadNotificationIntent.value = null;
+        NotificationService.instance.debugConfigure(
+          ready: true,
+          enabled: true,
+          launch: () async => const NotificationAppLaunchDetails(
+            true,
+            notificationResponse: NotificationResponse(
+              notificationResponseType:
+                  NotificationResponseType.selectedNotificationAction,
+              actionId: 'pause:ep_7',
+            ),
+          ),
+        );
+        await NotificationService.instance.consumeLaunch();
+        final DownloadNotificationIntent? launched =
+            downloadNotificationIntent.value;
+        expect(launched?.action, DownloadNotificationAction.pause);
+        expect(launched?.downloadId, 'ep_7');
+        downloadNotificationIntent.value = null;
+        NotificationService.instance.debugConfigure(
+          ready: false,
+          enabled: false,
+          launch: null,
+        );
+      },
+    );
 
     test('the launched action changes only the addressed task', () async {
       final DownloadItem a = DownloadItem(
@@ -1551,46 +1547,166 @@ void main() {
   });
 
   group('state machine and queue', () {
-    test('only legal transitions exist and the queue honours limit and order', () {
-      expect(canTransition(DownloadStatus.completed, DownloadStatus.downloading), isFalse);
-      expect(canTransition(DownloadStatus.cancelled, DownloadStatus.completed), isFalse);
-      expect(canTransition(DownloadStatus.failed, DownloadStatus.downloading), isFalse);
-      expect(canTransition(DownloadStatus.paused, DownloadStatus.completed), isFalse);
-      final List<DownloadItem> items = <DownloadItem>[
-        for (int i = 3; i >= 1; i--)
-          DownloadItem(
-            id: 'ep_$i',
-            anime: anime(),
-            episodeRef: episode('queue$i').ref,
-            episodeNumber: i,
-            episodeTitle: null,
-            quality: '720p',
-            status: DownloadStatus.queued,
-            createdAt: DateTime(2026, 1, 1, 0, i),
+    test(
+      'only legal transitions exist and the queue honours limit and order',
+      () {
+        expect(
+          canTransition(DownloadStatus.completed, DownloadStatus.downloading),
+          isFalse,
+        );
+        expect(
+          canTransition(DownloadStatus.cancelled, DownloadStatus.completed),
+          isFalse,
+        );
+        expect(
+          canTransition(DownloadStatus.failed, DownloadStatus.downloading),
+          isFalse,
+        );
+        expect(
+          canTransition(DownloadStatus.paused, DownloadStatus.completed),
+          isFalse,
+        );
+        final List<DownloadItem> items = <DownloadItem>[
+          for (int i = 3; i >= 1; i--)
+            DownloadItem(
+              id: 'ep_$i',
+              anime: anime(),
+              episodeRef: episode('queue$i').ref,
+              episodeNumber: i,
+              episodeTitle: null,
+              quality: '720p',
+              status: DownloadStatus.queued,
+              createdAt: DateTime(2026, 1, 1, 0, i),
+            ),
+        ];
+        expect(nextStartableIds(items, limit: 2), <String>['ep_1', 'ep_2']);
+        expect(
+          nextStartableIds(items, limit: 2, wifiOnly: true, onWifi: false),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'engine starts queued tasks in order and never exceeds the limit',
+      () async {
+        final Map<String, Completer<void>> gates = <String, Completer<void>>{
+          '/e1.mp4': Completer<void>(),
+          '/e2.mp4': Completer<void>(),
+          '/e3.mp4': Completer<void>(),
+        };
+        final List<String> started = <String>[];
+        final _TestServer http = await server((HttpRequest request) async {
+          started.add(request.uri.path);
+          await gates[request.uri.path]!.future;
+          final Uint8List body = makeMp4(64 * 1024);
+          request.response.headers.set(
+            HttpHeaders.contentLengthHeader,
+            body.length.toString(),
+          );
+          request.response.add(body);
+          await request.response.close();
+        });
+        final HttpDownloadService service = buildService(
+          preferences: _prefs(concurrent: 2),
+          resolver: (EpisodeRef ref, {bool refresh = false}) async {
+            final String key = ref.key;
+            return <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream(
+                    '${http.base}/$key.mp4',
+                    length: 64 * 1024,
+                    ranges: false,
+                  ),
+                ],
+              ),
+            ];
+          },
+        );
+        addTearDown(service.dispose);
+        await service.start(anime: anime(), episode: episode('e1', number: 1));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await service.start(anime: anime(), episode: episode('e2', number: 2));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await service.start(anime: anime(), episode: episode('e3', number: 3));
+        await waitFor(
+          () => started.length >= 2,
+          reason: 'two concurrent starts',
+        );
+        expect(started.take(2).toList(), <String>['/e1.mp4', '/e2.mp4']);
+        expect(
+          find(service, downloadIdFor(episode('e3').ref))!.status,
+          DownloadStatus.queued,
+        );
+        gates['/e1.mp4']!.complete();
+        gates['/e2.mp4']!.complete();
+        await waitFor(() => started.length >= 3, reason: 'third start');
+        expect(started[2], '/e3.mp4');
+        gates['/e3.mp4']!.complete();
+        await waitFor(
+          () => service.items.every(
+            (DownloadItem i) => i.status == DownloadStatus.completed,
           ),
-      ];
-      expect(nextStartableIds(items, limit: 2), <String>['ep_1', 'ep_2']);
-      expect(
-        nextStartableIds(
-          items,
-          limit: 2,
-          wifiOnly: true,
-          onWifi: false,
-        ),
-        isEmpty,
+          reason: 'queue completion',
+        );
+      },
+    );
+
+    test('a failed task hands the queue to the next one', () async {
+      final Uint8List body = makeMp4(64 * 1024);
+      final _TestServer http = await server((HttpRequest request) async {
+        request.response.headers.set(
+          HttpHeaders.contentLengthHeader,
+          body.length.toString(),
+        );
+        request.response.add(body);
+        await request.response.close();
+      });
+      final HttpDownloadService service = buildService(
+        preferences: _prefs(concurrent: 1),
+        resolver: (EpisodeRef ref, {bool refresh = false}) async {
+          if (ref.key == 'bad') return const <ResolvedServer>[];
+          return <ResolvedServer>[
+            ResolvedServer(
+              streams: <ResolvedStream>[
+                stream(
+                  '${http.base}/${ref.key}.mp4',
+                  length: body.length,
+                  ranges: false,
+                ),
+              ],
+            ),
+          ];
+        },
+      );
+      addTearDown(service.dispose);
+      final Episode bad = episode('bad', number: 1);
+      final Episode good = episode('good', number: 2);
+      await service.start(anime: anime(), episode: bad);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await service.start(anime: anime(), episode: good);
+      await waitFor(
+        () =>
+            find(service, downloadIdFor(bad.ref))?.status ==
+                DownloadStatus.failed &&
+            find(service, downloadIdFor(good.ref))?.status ==
+                DownloadStatus.completed,
+        reason: 'failed task does not stop the queue',
       );
     });
 
-    test('engine starts queued tasks in order and never exceeds the limit', () async {
-      final Map<String, Completer<void>> gates = <String, Completer<void>>{
-        '/e1.mp4': Completer<void>(),
-        '/e2.mp4': Completer<void>(),
-        '/e3.mp4': Completer<void>(),
-      };
+    test('cancelling the running task starts the next one at once', () async {
+      final Completer<void> firstGate = Completer<void>();
+      final Completer<void> secondGate = Completer<void>();
       final List<String> started = <String>[];
       final _TestServer http = await server((HttpRequest request) async {
         started.add(request.uri.path);
-        await gates[request.uri.path]!.future;
+        if (request.uri.path == '/c1.mp4') {
+          await firstGate.future;
+        } else {
+          await secondGate.future;
+        }
         final Uint8List body = makeMp4(64 * 1024);
         request.response.headers.set(
           HttpHeaders.contentLengthHeader,
@@ -1600,110 +1716,168 @@ void main() {
         await request.response.close();
       });
       final HttpDownloadService service = buildService(
-        preferences: _prefs(concurrent: 2),
-        resolver: (EpisodeRef ref, {bool refresh = false}) async {
-          final String key = ref.key;
-          return <ResolvedServer>[
-            ResolvedServer(
-              streams: <ResolvedStream>[
-                stream(
-                  '${http.base}/$key.mp4',
-                  length: 64 * 1024,
-                  ranges: false,
-                ),
-              ],
-            ),
-          ];
-        },
+        preferences: _prefs(concurrent: 1),
+        resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+            <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream(
+                    '${http.base}/${ref.key}.mp4',
+                    length: 64 * 1024,
+                    ranges: false,
+                  ),
+                ],
+              ),
+            ],
       );
       addTearDown(service.dispose);
-      await service.start(anime: anime(), episode: episode('e1', number: 1));
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-      await service.start(anime: anime(), episode: episode('e2', number: 2));
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-      await service.start(anime: anime(), episode: episode('e3', number: 3));
-      await waitFor(() => started.length >= 2, reason: 'two concurrent starts');
-      expect(started.take(2).toList(), <String>['/e1.mp4', '/e2.mp4']);
-      expect(find(service, downloadIdFor(episode('e3').ref))!.status, DownloadStatus.queued);
-      gates['/e1.mp4']!.complete();
-      gates['/e2.mp4']!.complete();
-      await waitFor(() => started.length >= 3, reason: 'third start');
-      expect(started[2], '/e3.mp4');
-      gates['/e3.mp4']!.complete();
+      final Episode first = episode('c1', number: 1);
+      final Episode second = episode('c2', number: 2);
+      await service.start(anime: anime(), episode: first);
+      await waitFor(() => started.contains('/c1.mp4'), reason: 'first starts');
+      await service.start(anime: anime(), episode: second);
+      await service.cancel(downloadIdFor(first.ref));
       await waitFor(
-        () => service.items.every((DownloadItem i) => i.status == DownloadStatus.completed),
-        reason: 'queue completion',
+        () => started.contains('/c2.mp4'),
+        reason: 'next starts after cancel',
+      );
+      secondGate.complete();
+      firstGate.complete();
+      await waitFor(
+        () =>
+            find(service, downloadIdFor(second.ref))?.status ==
+            DownloadStatus.completed,
+        reason: 'second completes after cancel',
+      );
+    });
+
+    test('pausing the running task starts the next one at once', () async {
+      final Completer<void> firstGate = Completer<void>();
+      final Completer<void> secondGate = Completer<void>();
+      final List<String> started = <String>[];
+      final _TestServer http = await server((HttpRequest request) async {
+        started.add(request.uri.path);
+        if (request.uri.path == '/p1.mp4') {
+          await firstGate.future;
+        } else {
+          await secondGate.future;
+        }
+        final Uint8List body = makeMp4(64 * 1024);
+        request.response.headers.set(
+          HttpHeaders.contentLengthHeader,
+          body.length.toString(),
+        );
+        request.response.add(body);
+        await request.response.close();
+      });
+      final HttpDownloadService service = buildService(
+        preferences: _prefs(concurrent: 1),
+        resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+            <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream(
+                    '${http.base}/${ref.key}.mp4',
+                    length: 64 * 1024,
+                    ranges: false,
+                  ),
+                ],
+              ),
+            ],
+      );
+      addTearDown(service.dispose);
+      final Episode first = episode('p1', number: 1);
+      final Episode second = episode('p2', number: 2);
+      await service.start(anime: anime(), episode: first);
+      await waitFor(() => started.contains('/p1.mp4'), reason: 'first starts');
+      await service.start(anime: anime(), episode: second);
+      await service.pause(downloadIdFor(first.ref));
+      await waitFor(
+        () => started.contains('/p2.mp4'),
+        reason: 'next starts after pause',
+      );
+      secondGate.complete();
+      firstGate.complete();
+      await waitFor(
+        () =>
+            find(service, downloadIdFor(second.ref))?.status ==
+            DownloadStatus.completed,
+        reason: 'second completes after pause',
+      );
+      expect(
+        find(service, downloadIdFor(first.ref))?.status,
+        DownloadStatus.paused,
       );
     });
   });
 
   group('integrity check', () {
-    test('valid files pass; truncated and zero-filled files are flagged and kept', () async {
-      final Uint8List valid = makeMp4(256 * 1024);
-      final Episode ep1 = episode('valid');
-      final Episode ep2 = episode('truncated');
-      final Episode ep3 = episode('zero');
-      final File validFile = File('${dir.path}/valid.mp4');
-      final File truncatedFile = File('${dir.path}/truncated.mp4');
-      final File zeroFile = File('${dir.path}/zero.mp4');
-      await validFile.writeAsBytes(valid, flush: true);
-      await truncatedFile.writeAsBytes(valid.sublist(0, 1024), flush: true);
-      await zeroFile.writeAsBytes(Uint8List(valid.length), flush: true);
-      DownloadItem completed(
-        Episode ep,
-        File file,
-      ) => DownloadItem(
-        id: downloadIdFor(ep.ref),
-        anime: anime(),
-        episodeRef: ep.ref,
-        episodeNumber: ep.number,
-        episodeTitle: null,
-        quality: '720p',
-        status: DownloadStatus.completed,
-        localPath: file.path,
-        totalBytes: valid.length,
-        downloadedBytes: valid.length,
-        progress: 1,
-        payloadComplete: true,
-        createdAt: DateTime(2026, 1, 1),
-      );
-      final DownloadItem ok = completed(ep1, validFile);
-      final DownloadItem truncated = completed(ep2, truncatedFile);
-      final DownloadItem zero = completed(ep3, zeroFile);
-      await store.put(ok);
-      await store.put(truncated);
-      await store.put(zero);
+    test(
+      'valid files pass; truncated and zero-filled files are flagged and kept',
+      () async {
+        final Uint8List valid = makeMp4(256 * 1024);
+        final Episode ep1 = episode('valid');
+        final Episode ep2 = episode('truncated');
+        final Episode ep3 = episode('zero');
+        final File validFile = File('${dir.path}/valid.mp4');
+        final File truncatedFile = File('${dir.path}/truncated.mp4');
+        final File zeroFile = File('${dir.path}/zero.mp4');
+        await validFile.writeAsBytes(valid, flush: true);
+        await truncatedFile.writeAsBytes(valid.sublist(0, 1024), flush: true);
+        await zeroFile.writeAsBytes(Uint8List(valid.length), flush: true);
+        DownloadItem completed(Episode ep, File file) => DownloadItem(
+          id: downloadIdFor(ep.ref),
+          anime: anime(),
+          episodeRef: ep.ref,
+          episodeNumber: ep.number,
+          episodeTitle: null,
+          quality: '720p',
+          status: DownloadStatus.completed,
+          localPath: file.path,
+          totalBytes: valid.length,
+          downloadedBytes: valid.length,
+          progress: 1,
+          payloadComplete: true,
+          createdAt: DateTime(2026, 1, 1),
+        );
+        final DownloadItem ok = completed(ep1, validFile);
+        final DownloadItem truncated = completed(ep2, truncatedFile);
+        final DownloadItem zero = completed(ep3, zeroFile);
+        await store.put(ok);
+        await store.put(truncated);
+        await store.put(zero);
 
-      expect(await verifyCompletedDownload(ok), isTrue);
-      expect(await verifyCompletedDownload(truncated), isFalse);
-      expect(await verifyCompletedDownload(zero), isFalse);
+        expect(await verifyCompletedDownload(ok), isTrue);
+        expect(await verifyCompletedDownload(truncated), isFalse);
+        expect(await verifyCompletedDownload(zero), isFalse);
 
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      final DownloadStore nextStore = DownloadStore(box, dir);
-      store = nextStore;
-      final HttpDownloadService service = buildService(
-        withStore: nextStore,
-        resolver: (EpisodeRef ref, {bool refresh = false}) async =>
-            const <ResolvedServer>[],
-      );
-      addTearDown(service.dispose);
-      await service.restore();
-      expect(find(service, ok.id)!.status, DownloadStatus.completed);
-      final DownloadItem corruptTruncated = find(service, truncated.id)!;
-      final DownloadItem corruptZero = find(service, zero.id)!;
-      expect(corruptTruncated.status, DownloadStatus.failed);
-      expect(corruptTruncated.failureReason, DownloadFailureReason.corrupt);
-      expect(corruptTruncated.failure, _ar.downloadCorrupt);
-      expect(corruptTruncated.failure, 'الملف تالف');
-      expect(corruptZero.status, DownloadStatus.failed);
-      expect(corruptZero.failureReason, DownloadFailureReason.corrupt);
-      // The check must never delete user files.
-      expect(validFile.existsSync(), isTrue);
-      expect(truncatedFile.existsSync(), isTrue);
-      expect(zeroFile.existsSync(), isTrue);
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool(downloadIntegrityCheckKey), isTrue);
-    });
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final DownloadStore nextStore = DownloadStore(box, dir);
+        store = nextStore;
+        final HttpDownloadService service = buildService(
+          withStore: nextStore,
+          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+              const <ResolvedServer>[],
+        );
+        addTearDown(service.dispose);
+        await service.restore();
+        expect(find(service, ok.id)!.status, DownloadStatus.completed);
+        final DownloadItem corruptTruncated = find(service, truncated.id)!;
+        final DownloadItem corruptZero = find(service, zero.id)!;
+        expect(corruptTruncated.status, DownloadStatus.failed);
+        expect(corruptTruncated.failureReason, DownloadFailureReason.corrupt);
+        expect(corruptTruncated.failure, _ar.downloadCorrupt);
+        expect(corruptTruncated.failure, 'الملف تالف');
+        expect(corruptZero.status, DownloadStatus.failed);
+        expect(corruptZero.failureReason, DownloadFailureReason.corrupt);
+        // The check must never delete user files.
+        expect(validFile.existsSync(), isTrue);
+        expect(truncatedFile.existsSync(), isTrue);
+        expect(zeroFile.existsSync(), isTrue);
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        expect(prefs.getBool(downloadIntegrityCheckKey), isTrue);
+      },
+    );
   });
 
   group('link expiry and file identity', () {
@@ -1801,76 +1975,72 @@ void main() {
       timeout: const Timeout(Duration(seconds: 40)),
     );
 
-    test(
-      'a same-size file with a new ETag restarts from zero and never merges two files',
-      () async {
-        final Uint8List oldBody = makeMp4(8 * 1024 * 1024, salt: 65);
-        final Uint8List newBody = makeMp4(8 * 1024 * 1024, salt: 67);
-        expect(oldBody.length, newBody.length);
-        const int expiry = 512 * 1024;
-        final _TestServer expired = await server((HttpRequest request) async {
-          final String? range = request.headers.value(HttpHeaders.rangeHeader);
-          if (range == null || !range.startsWith('bytes=')) {
-            await _serveRange(request, oldBody, maxBytes: min(expiry, 32 * 1024));
-            return;
-          }
-          final int start = int.parse(
-            RegExp(r'bytes=(\d+)-').firstMatch(range)!.group(1)!,
-          );
-          final int end = int.parse(
-            RegExp(r'bytes=\d+-(\d+)').firstMatch(range)!.group(1)!,
-          );
-          if (start > 0) {
-            request.response.statusCode = 403;
-            await request.response.close();
-            return;
-          }
-          await _serveRange(
-            request,
-            oldBody,
-            maxBytes: min(expiry, end - start + 1),
-            chunk: 32 * 1024,
-          );
-        });
-        final _TestServer fresh = await server((HttpRequest request) {
-          return _serveRange(request, newBody);
-        });
-        final List<bool> refreshes = <bool>[];
-        final HttpDownloadService service = buildService(
-          resolver: (EpisodeRef ref, {bool refresh = false}) async {
-            refreshes.add(refresh);
-            return <ResolvedServer>[
-              ResolvedServer(
-                streams: <ResolvedStream>[
-                  stream(
-                    '${(refresh ? fresh : expired).base}/v.mp4',
-                    length: oldBody.length,
-                    etag: refresh ? '"v2"' : '"v1"',
-                  ),
-                ],
-              ),
-            ];
-          },
+    test('a same-size file with a new ETag restarts from zero and never merges two files', () async {
+      final Uint8List oldBody = makeMp4(8 * 1024 * 1024, salt: 65);
+      final Uint8List newBody = makeMp4(8 * 1024 * 1024, salt: 67);
+      expect(oldBody.length, newBody.length);
+      const int expiry = 512 * 1024;
+      final _TestServer expired = await server((HttpRequest request) async {
+        final String? range = request.headers.value(HttpHeaders.rangeHeader);
+        if (range == null || !range.startsWith('bytes=')) {
+          await _serveRange(request, oldBody, maxBytes: min(expiry, 32 * 1024));
+          return;
+        }
+        final int start = int.parse(
+          RegExp(r'bytes=(\d+)-').firstMatch(range)!.group(1)!,
         );
-        addTearDown(service.dispose);
-        final Episode ep = episode('etag-changed');
-        final String id = downloadIdFor(ep.ref);
-        await service.start(anime: anime(), episode: ep);
-        await waitFor(
-          () => find(service, id)?.status == DownloadStatus.completed,
-          timeout: const Duration(seconds: 35),
-          reason: 'ETag restart completion',
+        final int end = int.parse(
+          RegExp(r'bytes=\d+-(\d+)').firstMatch(range)!.group(1)!,
         );
-        final DownloadItem done = find(service, id)!;
-        expect(refreshes, contains(true));
-        expect(done.etag, '"v2"');
-        final Uint8List out = await File(done.localPath!).readAsBytes();
-        expect(out.length, newBody.length);
-        expect(checksum(out), checksum(newBody));
-        expect(checksum(out), isNot(checksum(oldBody)));
-      },
-      timeout: const Timeout(Duration(seconds: 45)),
-    );
+        if (start > 0) {
+          request.response.statusCode = 403;
+          await request.response.close();
+          return;
+        }
+        await _serveRange(
+          request,
+          oldBody,
+          maxBytes: min(expiry, end - start + 1),
+          chunk: 32 * 1024,
+        );
+      });
+      final _TestServer fresh = await server((HttpRequest request) {
+        return _serveRange(request, newBody);
+      });
+      final List<bool> refreshes = <bool>[];
+      final HttpDownloadService service = buildService(
+        resolver: (EpisodeRef ref, {bool refresh = false}) async {
+          refreshes.add(refresh);
+          return <ResolvedServer>[
+            ResolvedServer(
+              streams: <ResolvedStream>[
+                stream(
+                  '${(refresh ? fresh : expired).base}/v.mp4',
+                  length: oldBody.length,
+                  etag: refresh ? '"v2"' : '"v1"',
+                ),
+              ],
+            ),
+          ];
+        },
+      );
+      addTearDown(service.dispose);
+      final Episode ep = episode('etag-changed');
+      final String id = downloadIdFor(ep.ref);
+      await service.start(anime: anime(), episode: ep);
+      await waitFor(
+        () => find(service, id)?.status == DownloadStatus.completed,
+        timeout: const Duration(seconds: 35),
+        reason: 'ETag restart completion',
+      );
+      final DownloadItem done = find(service, id)!;
+      expect(refreshes, contains(true));
+      expect(done.etag, '"v2"');
+      final Uint8List out = await File(done.localPath!).readAsBytes();
+      expect(out.length, newBody.length);
+      expect(checksum(out), checksum(newBody));
+      expect(checksum(out), isNot(checksum(oldBody)));
+    }, timeout: const Timeout(Duration(seconds: 45)));
   });
 
   group('download settings apply immediately', () {
@@ -1926,7 +2096,10 @@ void main() {
         expect(started, <String>['/q1.mp4']);
         current = current.copyWith(concurrentDownloads: 2);
         service.applyPreferences(current);
-        await waitFor(() => started.length >= 2, reason: 'second start after setting');
+        await waitFor(
+          () => started.length >= 2,
+          reason: 'second start after setting',
+        );
         expect(started.take(2).toList(), <String>['/q1.mp4', '/q2.mp4']);
         for (final Completer<void> gate in gates.values) {
           if (!gate.isCompleted) gate.complete();
@@ -1980,7 +2153,8 @@ void main() {
         service.applyPreferences(current);
         await service.start(anime: anime(), episode: second);
         await waitFor(
-          () => find(service, secondId)?.status == DownloadStatus.waitingForWifi,
+          () =>
+              find(service, secondId)?.status == DownloadStatus.waitingForWifi,
           reason: 'waiting for Wi-Fi after setting',
         );
         current = current.copyWith(wifiOnly: false);
@@ -1995,81 +2169,74 @@ void main() {
   });
 
   group('smart download queue', () {
-    test(
-      'a library episode queued by the background check downloads when smart download is on',
-      () async {
-        final Uint8List body = makeMp4(256 * 1024, salt: 73);
-        final _TestServer http = await server((HttpRequest request) {
-          return _serveRange(request, body, ranges: false);
-        });
-        final Episode ep = episode('smart-ep', number: 4);
-        final String id = downloadIdFor(ep.ref);
-        SharedPreferences.setMockInitialValues(<String, Object>{
-          downloadIntegrityCheckKey: true,
-          StorageKeys.downloadSmartQueue: jsonEncode(<Map<String, Object?>>[
-            <String, Object?>{
-              'episodeId': ep.ref.opaque,
-              'title': 'Anime',
-              'episodeNumber': 4,
-              'coverUrl': '',
-              'isMovie': false,
-            },
-          ]),
-        });
-        final HttpDownloadService service = buildService(
-          preferences: _prefs().copyWith(smartDownload: true),
-          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
-              <ResolvedServer>[
-                ResolvedServer(
-                  streams: <ResolvedStream>[
-                    stream(
-                      '${http.base}/v.mp4',
-                      length: body.length,
-                      ranges: false,
-                    ),
-                  ],
-                ),
-              ],
-        );
-        addTearDown(service.dispose);
-        await service.checkSmartQueue();
-        await waitFor(
-          () => find(service, id)?.status == DownloadStatus.completed,
-          reason: 'smart download completion',
-        );
-        final DownloadItem done = find(service, id)!;
-        expect(done.episodeNumber, 4);
-        final SharedPreferences prefs = await SharedPreferences.getInstance();
-        expect(prefs.getString(StorageKeys.downloadSmartQueue), isNull);
-      },
-      timeout: const Timeout(Duration(seconds: 30)),
-    );
+    test('a library episode queued by the background check downloads when smart download is on', () async {
+      final Uint8List body = makeMp4(256 * 1024, salt: 73);
+      final _TestServer http = await server((HttpRequest request) {
+        return _serveRange(request, body, ranges: false);
+      });
+      final Episode ep = episode('smart-ep', number: 4);
+      final String id = downloadIdFor(ep.ref);
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        downloadIntegrityCheckKey: true,
+        StorageKeys.downloadSmartQueue: jsonEncode(<Map<String, Object?>>[
+          <String, Object?>{
+            'episodeId': ep.ref.opaque,
+            'title': 'Anime',
+            'episodeNumber': 4,
+            'coverUrl': '',
+            'isMovie': false,
+          },
+        ]),
+      });
+      final HttpDownloadService service = buildService(
+        preferences: _prefs().copyWith(smartDownload: true),
+        resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+            <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream(
+                    '${http.base}/v.mp4',
+                    length: body.length,
+                    ranges: false,
+                  ),
+                ],
+              ),
+            ],
+      );
+      addTearDown(service.dispose);
+      await service.checkSmartQueue();
+      await waitFor(
+        () => find(service, id)?.status == DownloadStatus.completed,
+        reason: 'smart download completion',
+      );
+      final DownloadItem done = find(service, id)!;
+      expect(done.episodeNumber, 4);
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(StorageKeys.downloadSmartQueue), isNull);
+    }, timeout: const Timeout(Duration(seconds: 30)));
 
-    test(
-      'the queue is discarded when smart download is off',
-      () async {
-        final Episode ep = episode('smart-off', number: 5);
-        SharedPreferences.setMockInitialValues(<String, Object>{
-          downloadIntegrityCheckKey: true,
-          StorageKeys.downloadSmartQueue: jsonEncode(<Map<String, Object?>>[
-            <String, Object?>{
-              'episodeId': ep.ref.opaque,
-              'title': 'Anime',
-              'episodeNumber': 5,
-            },
-          ]),
-        });
-        final HttpDownloadService service = buildService(
-          preferences: _prefs(),
-          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
-              const <ResolvedServer>[],
-        );
-        addTearDown(service.dispose);
-        await service.checkSmartQueue();
-        expect(service.items, isEmpty);
-        final SharedPreferences prefs = await SharedPreferences.getInstance();
-        expect(prefs.getString(StorageKeys.downloadSmartQueue), isNull);
-      },
-    );
+    test('the queue is discarded when smart download is off', () async {
+      final Episode ep = episode('smart-off', number: 5);
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        downloadIntegrityCheckKey: true,
+        StorageKeys.downloadSmartQueue: jsonEncode(<Map<String, Object?>>[
+          <String, Object?>{
+            'episodeId': ep.ref.opaque,
+            'title': 'Anime',
+            'episodeNumber': 5,
+          },
+        ]),
+      });
+      final HttpDownloadService service = buildService(
+        preferences: _prefs(),
+        resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+            const <ResolvedServer>[],
+      );
+      addTearDown(service.dispose);
+      await service.checkSmartQueue();
+      expect(service.items, isEmpty);
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(StorageKeys.downloadSmartQueue), isNull);
+    });
   });
 }

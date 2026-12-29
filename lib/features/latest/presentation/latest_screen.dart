@@ -546,7 +546,11 @@ class _LatestEpisodeCardState extends State<_LatestEpisodeCard> {
   @override
   void initState() {
     super.initState();
-    _isNew = widget.screen._markEntered(widget.slot.item.episodeRef.opaque);
+    // Only the first screenful plays the entrance motion. Later cards appear
+    // at once, so a long feed stays smooth after hundreds of items.
+    _isNew =
+        widget.index < 12 &&
+        widget.screen._markEntered(widget.slot.item.episodeRef.opaque);
     widget.screen._attachSlot(widget.slot);
   }
 

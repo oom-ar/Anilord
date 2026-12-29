@@ -115,6 +115,15 @@ class _TransferAbort {
   bool stopped = false;
 }
 
+/// Links resolved shortly before the previous task ends. They are kept for a
+/// very short time so a task that starts late never reuses an expired link.
+class _PrefetchedLinks {
+  const _PrefetchedLinks(this.servers, this.at);
+
+  final List<ResolvedServer> servers;
+  final DateTime at;
+}
+
 /// The preference key that makes the integrity check run exactly once after
 /// the update that introduced it.
 const String downloadIntegrityCheckKey = 'downloads.integrity.v1';
@@ -246,6 +255,13 @@ class HttpDownloadService implements DownloadService {
   bool _disposed = false;
   bool _pumping = false;
   final Set<String> _mobileAllowedOnce = <String>{};
+  final Map<String, _PrefetchedLinks> _prefetchedLinks =
+      <String, _PrefetchedLinks>{};
+  final Set<String> _prefetching = <String>{};
+
+  /// A prefetched link is used only when it is this young; anything older is
+  /// resolved again instead of risking an expired URL.
+  static const Duration _prefetchTtl = Duration(seconds: 45);
 
   @override
   List<DownloadItem> get items => _store.items;
@@ -612,13 +628,25 @@ class HttpDownloadService implements DownloadService {
     DownloadQuality? quality,
     Map<String, String>? fileNames,
   }) async {
+    // One rejected episode must never drop the episodes after it from the
+    // queue; the first failure is reported after the rest are queued.
+    Object? firstError;
+    StackTrace? firstStack;
     for (final Episode episode in episodes) {
-      await start(
-        anime: anime,
-        episode: episode,
-        quality: quality,
-        fileName: fileNames?[episode.ref.opaque],
-      );
+      try {
+        await start(
+          anime: anime,
+          episode: episode,
+          quality: quality,
+          fileName: fileNames?[episode.ref.opaque],
+        );
+      } on Object catch (error, stack) {
+        firstError ??= error;
+        firstStack ??= stack;
+      }
+    }
+    if (firstError != null) {
+      Error.throwWithStackTrace(firstError, firstStack!);
     }
   }
 
@@ -644,6 +672,9 @@ class HttpDownloadService implements DownloadService {
     );
     await _store.put(paused);
     _syncBackground();
+    // A free slot opens the moment a task is paused; do not wait for the
+    // cancelled transfer to finish unwinding before the next one starts.
+    unawaited(_pump());
     DiagnosticsLog.instance.event(
       'download',
       'paused ${paused.id} at=${(paused.progress * 100).round()}%',
@@ -696,9 +727,11 @@ class HttpDownloadService implements DownloadService {
     DiagnosticsLog.instance.event('download', 'cancel $id');
     _cancelToken(id);
     _networkPaused.remove(id);
+    _prefetchedLinks.remove(id);
     await _removeShared(id);
     await _store.deleteFiles(id);
     await _store.remove(id);
+    unawaited(_pump());
     await _notifications.clear(id);
     _syncBackground();
   }
@@ -708,9 +741,11 @@ class HttpDownloadService implements DownloadService {
     DiagnosticsLog.instance.event('download', 'delete $id');
     _cancelToken(id);
     _networkPaused.remove(id);
+    _prefetchedLinks.remove(id);
     await _removeShared(id);
     await _store.deleteFiles(id);
     await _store.remove(id);
+    unawaited(_pump());
     await _notifications.clear(id);
     _syncBackground();
   }
@@ -913,6 +948,55 @@ class HttpDownloadService implements DownloadService {
         percent: percent,
       ),
     );
+  }
+
+  /// Resolves the links of the next queued task shortly before the running
+  /// one finishes, so the hand-off is immediate. Only a live, non-expired URL
+  /// is used: [_takePrefetched] rejects anything older than [_prefetchTtl].
+  void _prefetchNextFor(String currentId) {
+    if (_disposed || !_online) return;
+    final List<DownloadItem> queued =
+        <DownloadItem>[
+          for (final DownloadItem item in items)
+            if (item.status == DownloadStatus.queued && item.id != currentId)
+              item,
+        ]..sort(
+          (DownloadItem a, DownloadItem b) => (a.createdAt ?? DateTime(2000))
+              .compareTo(b.createdAt ?? DateTime(2000)),
+        );
+    if (queued.isEmpty) return;
+    final DownloadItem next = queued.first;
+    final String key = next.episodeRef.opaque;
+    final _PrefetchedLinks? cached = _prefetchedLinks[key];
+    if (cached != null && DateTime.now().difference(cached.at) < _prefetchTtl) {
+      return;
+    }
+    if (!_prefetching.add(key)) return;
+    unawaited(() async {
+      try {
+        final List<ResolvedServer> servers = await _resolved(
+          next.episodeRef,
+          refresh: true,
+        );
+        final bool stillQueued =
+            _find(next.id)?.status == DownloadStatus.queued;
+        if (!_disposed && stillQueued && servers.isNotEmpty) {
+          _prefetchedLinks[key] = _PrefetchedLinks(servers, DateTime.now());
+        }
+      } on Object {
+        // Prefetch is a best effort; the task resolves normally when it starts.
+      } finally {
+        _prefetching.remove(key);
+      }
+    }());
+  }
+
+  List<ResolvedServer>? _takePrefetched(EpisodeRef ref) {
+    final String key = ref.opaque;
+    final _PrefetchedLinks? cached = _prefetchedLinks.remove(key);
+    if (cached == null) return null;
+    if (DateTime.now().difference(cached.at) > _prefetchTtl) return null;
+    return cached.servers;
   }
 
   Future<void> _pump() async {
@@ -1143,10 +1227,11 @@ class HttpDownloadService implements DownloadService {
     int refreshes = 0;
     while (true) {
       final DownloadItem current = _find(item.id) ?? item;
-      final List<ResolvedServer> servers = await _resolved(
-        current.episodeRef,
-        refresh: refreshed,
-      );
+      final List<ResolvedServer>? prefetched = refreshed
+          ? null
+          : _takePrefetched(current.episodeRef);
+      final List<ResolvedServer> servers =
+          prefetched ?? await _resolved(current.episodeRef, refresh: refreshed);
       if (servers.isEmpty) throw _Unsupported();
 
       final bool declared = servers.any(
@@ -1606,12 +1691,9 @@ class HttpDownloadService implements DownloadService {
     final DownloadItem current = _find(item.id) ?? item;
     final bool fileChanged = _etagChanged(current, stream);
     final bool restarted = fileChanged && current.downloadedBytes > 0;
-    final bool storedMatches = !fileChanged && _rangesMatch(
-      current.ranges,
-      layout,
-      current.totalBytes,
-      total,
-    );
+    final bool storedMatches =
+        !fileChanged &&
+        _rangesMatch(current.ranges, layout, current.totalBytes, total);
     if (!storedMatches) {
       await _deleteRangeParts(folder);
       _mutate(
@@ -2658,6 +2740,12 @@ class HttpDownloadService implements DownloadService {
         ranges: ranges,
       ),
     );
+
+    // Near the end, warm the next queued task's link so it starts at once.
+    if (fraction >= 0.85 ||
+        (total > 0 && total - downloaded <= 8 * 1024 * 1024)) {
+      _prefetchNextFor(item.id);
+    }
 
     if (!_prefs.notifications) return;
     final DateTime? lastNotify = _lastNotify[item.id];

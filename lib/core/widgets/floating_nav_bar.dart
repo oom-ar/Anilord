@@ -119,7 +119,7 @@ const List<({IconData icon, IconData activeIcon})> _destinations =
     ];
 
 /// The dock content: four equal touch targets. Selection is shown by the
-/// filled icon, the brand red and a 1.08 scale over 150ms, with no sliding
+/// filled icon, the brand red and a 1.08 scale over 220ms, with no sliding
 /// background pill and no overshoot.
 class NavBarContent extends StatelessWidget {
   const NavBarContent({
@@ -203,7 +203,9 @@ class _NavTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool reduceMotion =
         MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final Duration duration = reduceMotion ? Duration.zero : AppDurations.fast;
+    final Duration duration = reduceMotion
+        ? Duration.zero
+        : AppDurations.standard;
     return Semantics(
       button: true,
       selected: selected,
@@ -225,10 +227,18 @@ class _NavTab extends StatelessWidget {
                 duration: duration,
                 switchInCurve: AppCurves.standard,
                 switchOutCurve: AppCurves.standard,
-                transitionBuilder: (
-                  Widget child,
-                  Animation<double> animation,
-                ) => FadeTransition(opacity: animation, child: child),
+                transitionBuilder:
+                    (Widget child, Animation<double> animation) =>
+                        FadeTransition(
+                          opacity: animation,
+                          child: ScaleTransition(
+                            scale: Tween<double>(
+                              begin: 0.88,
+                              end: 1,
+                            ).animate(animation),
+                            child: child,
+                          ),
+                        ),
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: <Widget>[
