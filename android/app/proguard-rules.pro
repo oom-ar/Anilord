@@ -7,7 +7,6 @@
 -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
 -keep class com.anilord.app.** { *; }
 -keep class io.flutter.plugin.** { *; }
--keep class io.flutter.embedding.** { *; }
 
 # Firebase and Google Play services resolve components by class name.
 -keep class com.google.firebase.** { *; }
@@ -18,6 +17,9 @@
 # Image cropping UI is started by class name from the manifest.
 -keep class com.yalantis.ucrop.** { *; }
 -dontwarn com.yalantis.ucrop.**
+
+# Optional Play Core deferred-component classes the Flutter engine mentions.
+-dontwarn com.google.android.play.core.**
 
 # media_kit / libmpv reaches its native callbacks reflectively.
 -keep class com.alexmercerind.** { *; }
