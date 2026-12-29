@@ -36,6 +36,9 @@ abstract final class StorageKeys {
 
   static const String downloadPreferences = 'downloads.preferences';
 
+  /// New library episodes the background check queued for smart download.
+  static const String downloadSmartQueue = 'downloads.smartQueue';
+
   static const String notificationPreferences = 'notifications.preferences';
   static const String notificationSeenEpisodes = 'notifications.seenEpisodes';
   static const String notificationPrimed = 'notifications.primed';

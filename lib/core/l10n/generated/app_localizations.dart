@@ -5396,6 +5396,30 @@ abstract class AppLocalizations {
   /// **'هل تقصد: {query}؟'**
   String didYouMean(String query);
 
+  /// No description provided for @downloadFastest.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأسرع'**
+  String get downloadFastest;
+
+  /// No description provided for @downloadRestartedChanged.
+  ///
+  /// In ar, this message translates to:
+  /// **'تغيّر الملف على السيرفر، أُعيد التنزيل من البداية'**
+  String get downloadRestartedChanged;
+
+  /// No description provided for @settingsSmartDownload.
+  ///
+  /// In ar, this message translates to:
+  /// **'التنزيل الذكي'**
+  String get settingsSmartDownload;
+
+  /// No description provided for @settingsSmartDownloadFooter.
+  ///
+  /// In ar, this message translates to:
+  /// **'ينزّل الحلقات الجديدة لأعمال «مكتبتي» فقط'**
+  String get settingsSmartDownloadFooter;
+
   /// No description provided for @guestViewOnly.
   ///
   /// In ar, this message translates to:

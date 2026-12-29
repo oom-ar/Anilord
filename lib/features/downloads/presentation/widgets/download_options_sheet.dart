@@ -5,6 +5,7 @@ import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/sources/models/enums.dart';
 import 'package:anilord/core/sources/models/episode.dart';
+import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
@@ -55,6 +56,9 @@ typedef DownloadStarter = Future<void> Function(
   Map<String, String> namesByRef,
 );
 
+/// Guards against stacked sheets when a button is tapped twice quickly.
+bool _downloadOptionsOpen = false;
+
 /// The floating download options of one or more episodes: quality, size and
 /// length, an editable name, and one red button that queues the lot.
 Future<void> showDownloadOptionsSheet(
@@ -62,12 +66,13 @@ Future<void> showDownloadOptionsSheet(
   required AnimeSummary anime,
   required List<Episode> episodes,
 }) {
-  if (episodes.isEmpty) return Future<void>.value();
+  if (episodes.isEmpty || _downloadOptionsOpen) return Future<void>.value();
   final ProviderContainer container = ProviderScope.containerOf(
     context,
     listen: false,
   );
   final DownloadPreferences prefs = container.read(downloadPreferencesProvider);
+  _downloadOptionsOpen = true;
 
   return AppSheets.raw<void>(
     context,
@@ -112,7 +117,7 @@ Future<void> showDownloadOptionsSheet(
         allowMobileOnce: true,
       ),
     ),
-  );
+  ).whenComplete(() => _downloadOptionsOpen = false);
 }
 
 Future<void> _startMany(
@@ -334,14 +339,28 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
   }
 
   List<ProbedQuality> _availableOptions() {
-    final List<ProbedQuality> options = <ProbedQuality>[];
-    final Set<String> seen = <String>{};
+    final Map<String, ProbedQuality> byKey = <String, ProbedQuality>{};
     for (final DownloadEstimate estimate in _estimated.values) {
       for (final ProbedQuality quality in estimate.qualities) {
         final String key = '${quality.label}|${quality.height}';
-        if (seen.add(key)) options.add(quality);
+        final ProbedQuality? existing = byKey[key];
+        if (existing == null) {
+          byKey[key] = quality;
+        } else if (quality.speedBps > existing.speedBps) {
+          byKey[key] = ProbedQuality(
+            height: existing.height,
+            label: existing.label,
+            bytes: existing.bytes ?? quality.bytes,
+            approximate: existing.bytes == null
+                ? quality.approximate
+                : existing.approximate,
+            entryTag: existing.entryTag ?? quality.entryTag,
+            speedBps: quality.speedBps,
+          );
+        }
       }
     }
+    final List<ProbedQuality> options = byKey.values.toList(growable: false);
     if (options.isEmpty) return const <ProbedQuality>[];
     final List<int> order = <int>[for (int i = 0; i < options.length; i++) i];
     order.sort((int a, int b) {
@@ -671,13 +690,55 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     }
     final String? selectedLabel = _label;
     final int selectedHeight = _height ?? widget.defaultQuality.height;
+    ProbedQuality? fastest;
+    for (final ProbedQuality option in options) {
+      if (option.speedBps <= 0) continue;
+      if (fastest == null || option.speedBps > fastest.speedBps) {
+        fastest = option;
+      }
+    }
+    final Color fastColor = theme.brightness == Brightness.dark
+        ? AppColors.successOnDark
+        : AppColors.successOnLight;
     return Wrap(
       spacing: AppSpacing.xs,
       runSpacing: AppSpacing.xxs,
       children: <Widget>[
         for (final ProbedQuality option in options)
           ChoiceChip(
-            label: Text(option.label),
+            label: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(option.label),
+                if (identical(option, fastest))
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: AppSpacing.xxs,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: fastColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          l10n.downloadFastest,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
             selected: selectedLabel != null
                 ? option.label == selectedLabel
                 : option.height == selectedHeight,
@@ -738,7 +799,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
             ),
           if (size.isEmpty && clock.isEmpty)
             Text(
-              '${l10n.sizeMb('0.0')} • 0:00',
+              '—',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),

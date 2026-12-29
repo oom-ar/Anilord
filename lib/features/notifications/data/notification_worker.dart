@@ -13,6 +13,7 @@ import 'package:anilord/core/sources/config/source_config.dart';
 import 'package:anilord/core/sources/models/latest_episode.dart';
 import 'package:anilord/core/sources/models/paged_result.dart';
 import 'package:anilord/core/sources/providers.dart';
+import 'package:anilord/features/downloads/domain/download_preferences.dart';
 import 'package:anilord/features/notifications/data/notification_ids.dart';
 import 'package:anilord/features/notifications/data/notification_inbox.dart';
 import 'package:anilord/features/notifications/data/notification_run_store.dart';
@@ -669,6 +670,7 @@ abstract final class NotificationRunner {
     final Set<String> library = <String>{
       ...?preferences.getStringList(StorageKeys.libraryAlertIndex),
     };
+    final bool smart = _smartDownloadEnabled(preferences);
     // Library titles come first, then the rest; at most three individual
     // cards and one grouped summary for everything beyond them.
     final List<EpisodeAlert> ordered = <EpisodeAlert>[
@@ -709,6 +711,9 @@ abstract final class NotificationRunner {
       );
       if (!posted) continue;
       delivered.add(alert.episodeId);
+      if (inLibrary && smart) {
+        await _queueSmartDownload(preferences, alert);
+      }
       // The same episode reaches the in-app centre, so the bell is not empty
       // when the shade card was missed.
       await addToNotificationInbox(
@@ -738,6 +743,9 @@ abstract final class NotificationRunner {
       if (posted) {
         for (final EpisodeAlert alert in plan.digest) {
           delivered.add(alert.episodeId);
+          if (library.contains(alert.workId) && smart) {
+            await _queueSmartDownload(preferences, alert);
+          }
           await addToNotificationInbox(
             preferences,
             AppNotification(
@@ -758,6 +766,68 @@ abstract final class NotificationRunner {
       }
     }
     return delivered;
+  }
+
+  /// Whether the download settings ask for automatic downloads of new
+  /// episodes of «مكتبتي» titles.
+  static bool _smartDownloadEnabled(SharedPreferences preferences) {
+    final String? raw = preferences.getString(StorageKeys.downloadPreferences);
+    if (raw == null || raw.isEmpty) return false;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return DownloadPreferences.fromJson(<String, Object?>{
+          for (final MapEntry<Object?, Object?> entry in decoded.entries)
+            entry.key.toString(): entry.value,
+        }).smartDownload;
+      }
+    } on Object {
+      // Fall back to the default.
+    }
+    return false;
+  }
+
+  /// Saves one new library episode for the download engine. Only titles in
+  /// «مكتبتي» reach this path, and the queue is consumed by the engine, so an
+  /// episode is never queued twice.
+  static Future<void> _queueSmartDownload(
+    SharedPreferences preferences,
+    EpisodeAlert alert,
+  ) async {
+    final List<Map<String, Object?>> entries = <Map<String, Object?>>[];
+    final String? raw = preferences.getString(StorageKeys.downloadSmartQueue);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final Object? decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final Object? entry in decoded) {
+            if (entry is Map) entries.add(entry.cast<String, Object?>());
+          }
+        }
+      } on Object {
+        // A damaged queue is replaced.
+      }
+    }
+    if (entries.any(
+      (Map<String, Object?> entry) =>
+          entry['episodeId']?.toString() == alert.episodeId,
+    )) {
+      return;
+    }
+    entries.add(<String, Object?>{
+      'episodeId': alert.episodeId,
+      'title': alert.title,
+      'episodeNumber': alert.episodeNumber,
+      'coverUrl': alert.coverUrl,
+      'isMovie': alert.isMovie,
+    });
+    while (entries.length > 20) {
+      entries.removeAt(0);
+    }
+    await preferences.setString(
+      StorageKeys.downloadSmartQueue,
+      jsonEncode(entries),
+    );
   }
 
   /// The foreground store only sees the inbox rows after a merge, so the bell

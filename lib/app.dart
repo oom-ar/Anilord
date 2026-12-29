@@ -96,7 +96,9 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       // A launch that lasted for hours still gets the newest episodes, instead
       // of waiting for the next periodic background check.
       unawaited(
-        NotificationRunner.checkNow(ref.read(sharedPreferencesProvider)),
+        NotificationRunner.checkNow(ref.read(sharedPreferencesProvider)).then(
+          (_) => _processSmartDownloads(),
+        ),
       );
     },
     onPause: () {
@@ -209,6 +211,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       // An action pressed while the app was closed arrives before this
       // widget exists, so it is applied once the first frame is up.
       _applyDownloadIntent();
+      unawaited(_processSmartDownloads());
       // The cold-start Application handles the icon; keep the desired mode in
       // step for the next background switch.
       _iconScheduler.onThemeChanged(
@@ -224,6 +227,19 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
     notificationIntent.removeListener(_openNotification);
     downloadNotificationIntent.removeListener(_applyDownloadIntent);
     super.dispose();
+  }
+
+  /// Starts the smart downloads the background check queued for library
+  /// titles, once the download engine is ready.
+  Future<void> _processSmartDownloads() async {
+    try {
+      final DownloadService service = await ref.read(
+        downloadServiceProvider.future,
+      );
+      await service.checkSmartQueue();
+    } on Object {
+      // Smart downloads are retried on the next resume.
+    }
   }
 
   /// A notification button pauses, resumes or cancels the very task the

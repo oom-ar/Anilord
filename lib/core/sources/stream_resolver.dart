@@ -23,6 +23,7 @@ class ResolvedStream {
     this.contentType = '',
     this.length = 0,
     this.supportsRanges = false,
+    this.etag = '',
     this.unresolved = false,
   });
 
@@ -34,6 +35,10 @@ class ResolvedStream {
   final String contentType;
   final int length;
   final bool supportsRanges;
+
+  /// The `ETag` the server publishes for this file, empty when it sends none.
+  /// A resumed transfer compares it so two different files are never merged.
+  final String etag;
 
   /// True when the entry is a declared source link that was not extracted or
   /// probed yet; the player and the downloader resolve it on selection.
@@ -62,6 +67,7 @@ class ResolvedStream {
     contentType: contentType,
     length: length,
     supportsRanges: supportsRanges,
+    etag: etag,
     unresolved: unresolved,
   );
 }
@@ -418,6 +424,7 @@ class StreamResolver {
             contentType: best.contentType,
             length: best.length,
             supportsRanges: best.supportsRanges,
+            etag: best.etag,
           );
           timings[index] = watch.elapsedMilliseconds;
         }
@@ -674,6 +681,7 @@ class StreamResolver {
             VideoSubtitle(url: subtitle.url, language: subtitle.language),
         ],
         contentType: type.isEmpty ? 'application/vnd.apple.mpegurl' : type,
+        etag: response.headers.value('etag')?.trim() ?? '',
       );
     } on Object catch (error) {
       _log('playlist', error);
@@ -812,6 +820,7 @@ class StreamResolver {
       contentType: type,
       length: length,
       supportsRanges: supportsRanges,
+      etag: response.headers.value('etag')?.trim() ?? '',
     );
   }
 

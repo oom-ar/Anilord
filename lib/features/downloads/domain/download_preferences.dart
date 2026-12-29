@@ -43,6 +43,7 @@ class DownloadPreferences {
     this.showInGallery = true,
     this.notifications = true,
     this.autoResume = true,
+    this.smartDownload = false,
   });
 
   /// The preferred resolution; [fallbackQuality] is used when it is missing.
@@ -67,6 +68,9 @@ class DownloadPreferences {
   /// Whether queued work picks itself up again after a restart.
   final bool autoResume;
 
+  /// Automatically queues new episodes of titles in «مكتبتي» only.
+  final bool smartDownload;
+
   DownloadPreferences copyWith({
     DownloadQuality? quality,
     DownloadQuality? fallbackQuality,
@@ -77,6 +81,7 @@ class DownloadPreferences {
     bool? showInGallery,
     bool? notifications,
     bool? autoResume,
+    bool? smartDownload,
   }) {
     return DownloadPreferences(
       quality: quality ?? this.quality,
@@ -88,6 +93,7 @@ class DownloadPreferences {
       showInGallery: showInGallery ?? this.showInGallery,
       notifications: notifications ?? this.notifications,
       autoResume: autoResume ?? this.autoResume,
+      smartDownload: smartDownload ?? this.smartDownload,
     );
   }
 
@@ -101,6 +107,7 @@ class DownloadPreferences {
     'showInGallery': showInGallery,
     'notifications': notifications,
     'autoResume': autoResume,
+    'smartDownload': smartDownload,
   };
 
   static DownloadPreferences fromJson(Map<String, Object?> json) {
@@ -116,6 +123,7 @@ class DownloadPreferences {
       showInGallery: json['showInGallery'] as bool? ?? true,
       notifications: json['notifications'] as bool? ?? true,
       autoResume: json['autoResume'] as bool? ?? true,
+      smartDownload: json['smartDownload'] as bool? ?? false,
     );
   }
 }

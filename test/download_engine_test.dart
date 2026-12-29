@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/sources/anime_repository.dart';
 import 'package:anilord/core/sources/anime_source.dart';
@@ -404,6 +406,7 @@ void main() {
     required int length,
     bool ranges = true,
     VideoFormat format = VideoFormat.mp4,
+    String etag = '',
   }) => ResolvedStream(
     url: url,
     quality: '720p',
@@ -411,18 +414,20 @@ void main() {
     headers: const <String, String>{},
     length: length,
     supportsRanges: ranges,
+    etag: etag,
   );
 
   HttpDownloadService buildService({
     required DownloadResolver resolver,
     DownloadStore? withStore,
     DownloadPreferences? preferences,
+    DownloadPreferences Function()? preferencesReader,
     MediaLibrary media = const _FakeMediaLibrary(),
   }) {
     return HttpDownloadService(
       store: withStore ?? store,
       repository: () => throw UnimplementedError(),
-      preferences: () => preferences ?? _prefs(),
+      preferences: preferencesReader ?? () => preferences ?? _prefs(),
       localize: () => _ar,
       mediaLibrary: media,
       resolveOverride: resolver,
@@ -1699,5 +1704,372 @@ void main() {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool(downloadIntegrityCheckKey), isTrue);
     });
+  });
+
+  group('link expiry and file identity', () {
+    test(
+      '404 is re-extracted and the download completes on the new link',
+      () async {
+        final Uint8List body = makeMp4(8 * 1024 * 1024, salt: 61);
+        final _TestServer gone = await server((HttpRequest request) async {
+          request.response.statusCode = 404;
+          await request.response.close();
+        });
+        final _TestServer fresh = await server((HttpRequest request) {
+          return _serveRange(request, body);
+        });
+        final List<bool> refreshes = <bool>[];
+        final HttpDownloadService service = buildService(
+          resolver: (EpisodeRef ref, {bool refresh = false}) async {
+            refreshes.add(refresh);
+            return <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream(
+                    '${(refresh ? fresh : gone).base}/v.mp4',
+                    length: body.length,
+                  ),
+                ],
+              ),
+            ];
+          },
+        );
+        addTearDown(service.dispose);
+        final Episode ep = episode('expired-404');
+        final String id = downloadIdFor(ep.ref);
+        await service.start(anime: anime(), episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.completed,
+          timeout: const Duration(seconds: 35),
+          reason: '404 refresh completion',
+        );
+        expect(refreshes, contains(true));
+        expect(
+          checksum(await File(find(service, id)!.localPath!).readAsBytes()),
+          checksum(body),
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 40)),
+    );
+
+    test(
+      'an HTML answer is treated as an expired link and re-extracted',
+      () async {
+        final Uint8List body = makeMp4(2 * 1024 * 1024, salt: 63);
+        final _TestServer expired = await server((HttpRequest request) async {
+          request.response.headers.set(
+            HttpHeaders.contentTypeHeader,
+            'text/html',
+          );
+          request.response.write('<html><body>expired</body></html>');
+          await request.response.close();
+        });
+        final _TestServer fresh = await server((HttpRequest request) {
+          return _serveRange(request, body);
+        });
+        final List<bool> refreshes = <bool>[];
+        final HttpDownloadService service = buildService(
+          resolver: (EpisodeRef ref, {bool refresh = false}) async {
+            refreshes.add(refresh);
+            return <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream(
+                    '${(refresh ? fresh : expired).base}/v.mp4',
+                    length: body.length,
+                  ),
+                ],
+              ),
+            ];
+          },
+        );
+        addTearDown(service.dispose);
+        final Episode ep = episode('expired-html');
+        final String id = downloadIdFor(ep.ref);
+        await service.start(anime: anime(), episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.completed,
+          timeout: const Duration(seconds: 35),
+          reason: 'HTML refresh completion',
+        );
+        expect(refreshes, contains(true));
+        expect(
+          checksum(await File(find(service, id)!.localPath!).readAsBytes()),
+          checksum(body),
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 40)),
+    );
+
+    test(
+      'a same-size file with a new ETag restarts from zero and never merges two files',
+      () async {
+        final Uint8List oldBody = makeMp4(8 * 1024 * 1024, salt: 65);
+        final Uint8List newBody = makeMp4(8 * 1024 * 1024, salt: 67);
+        expect(oldBody.length, newBody.length);
+        const int expiry = 512 * 1024;
+        final _TestServer expired = await server((HttpRequest request) async {
+          final String? range = request.headers.value(HttpHeaders.rangeHeader);
+          if (range == null || !range.startsWith('bytes=')) {
+            await _serveRange(request, oldBody, maxBytes: min(expiry, 32 * 1024));
+            return;
+          }
+          final int start = int.parse(
+            RegExp(r'bytes=(\d+)-').firstMatch(range)!.group(1)!,
+          );
+          final int end = int.parse(
+            RegExp(r'bytes=\d+-(\d+)').firstMatch(range)!.group(1)!,
+          );
+          if (start > 0) {
+            request.response.statusCode = 403;
+            await request.response.close();
+            return;
+          }
+          await _serveRange(
+            request,
+            oldBody,
+            maxBytes: min(expiry, end - start + 1),
+            chunk: 32 * 1024,
+          );
+        });
+        final _TestServer fresh = await server((HttpRequest request) {
+          return _serveRange(request, newBody);
+        });
+        final List<bool> refreshes = <bool>[];
+        final HttpDownloadService service = buildService(
+          resolver: (EpisodeRef ref, {bool refresh = false}) async {
+            refreshes.add(refresh);
+            return <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream(
+                    '${(refresh ? fresh : expired).base}/v.mp4',
+                    length: oldBody.length,
+                    etag: refresh ? '"v2"' : '"v1"',
+                  ),
+                ],
+              ),
+            ];
+          },
+        );
+        addTearDown(service.dispose);
+        final Episode ep = episode('etag-changed');
+        final String id = downloadIdFor(ep.ref);
+        await service.start(anime: anime(), episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.completed,
+          timeout: const Duration(seconds: 35),
+          reason: 'ETag restart completion',
+        );
+        final DownloadItem done = find(service, id)!;
+        expect(refreshes, contains(true));
+        expect(done.etag, '"v2"');
+        final Uint8List out = await File(done.localPath!).readAsBytes();
+        expect(out.length, newBody.length);
+        expect(checksum(out), checksum(newBody));
+        expect(checksum(out), isNot(checksum(oldBody)));
+      },
+      timeout: const Timeout(Duration(seconds: 45)),
+    );
+  });
+
+  group('download settings apply immediately', () {
+    test(
+      'raising the concurrency limit starts the next queued episode at once',
+      () async {
+        final Map<String, Completer<void>> gates = <String, Completer<void>>{
+          '/q1.mp4': Completer<void>(),
+          '/q2.mp4': Completer<void>(),
+          '/q3.mp4': Completer<void>(),
+        };
+        final List<String> started = <String>[];
+        final _TestServer http = await server((HttpRequest request) async {
+          started.add(request.uri.path);
+          await gates[request.uri.path]!.future;
+          final Uint8List body = makeMp4(64 * 1024);
+          request.response.headers.set(
+            HttpHeaders.contentLengthHeader,
+            body.length.toString(),
+          );
+          request.response.add(body);
+          await request.response.close();
+        });
+        DownloadPreferences current = _prefs(concurrent: 1);
+        final HttpDownloadService service = buildService(
+          preferencesReader: () => current,
+          resolver: (EpisodeRef ref, {bool refresh = false}) async {
+            final String key = ref.key;
+            return <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream(
+                    '${http.base}/$key.mp4',
+                    length: 64 * 1024,
+                    ranges: false,
+                  ),
+                ],
+              ),
+            ];
+          },
+        );
+        addTearDown(() {
+          for (final Completer<void> gate in gates.values) {
+            if (!gate.isCompleted) gate.complete();
+          }
+          service.dispose();
+        });
+        await service.start(anime: anime(), episode: episode('q1', number: 1));
+        await waitFor(() => started.isNotEmpty, reason: 'first start');
+        await service.start(anime: anime(), episode: episode('q2', number: 2));
+        await service.start(anime: anime(), episode: episode('q3', number: 3));
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        expect(started, <String>['/q1.mp4']);
+        current = current.copyWith(concurrentDownloads: 2);
+        service.applyPreferences(current);
+        await waitFor(() => started.length >= 2, reason: 'second start after setting');
+        expect(started.take(2).toList(), <String>['/q1.mp4', '/q2.mp4']);
+        for (final Completer<void> gate in gates.values) {
+          if (!gate.isCompleted) gate.complete();
+        }
+        await waitFor(
+          () => service.items.every(
+            (DownloadItem i) => i.status == DownloadStatus.completed,
+          ),
+          reason: 'queue completion',
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 30)),
+    );
+
+    test(
+      'turning Wi-Fi-only on pauses running downloads and off resumes them',
+      () async {
+        final Uint8List body = makeMp4(256 * 1024, salt: 71);
+        final _TestServer http = await server((HttpRequest request) {
+          return _serveRange(request, body, ranges: false);
+        });
+        DownloadPreferences current = _prefs(wifiOnly: false);
+        final HttpDownloadService service = buildService(
+          preferencesReader: () => current,
+          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+              <ResolvedServer>[
+                ResolvedServer(
+                  streams: <ResolvedStream>[
+                    stream(
+                      '${http.base}/v.mp4',
+                      length: body.length,
+                      ranges: false,
+                    ),
+                  ],
+                ),
+              ],
+        );
+        addTearDown(service.dispose);
+        final Episode ep = episode('wifi-immediate');
+        final String id = downloadIdFor(ep.ref);
+        service.debugSetNetwork(online: true, wifi: false);
+        await service.start(anime: anime(), episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.completed,
+          reason: 'mobile download completion',
+        );
+        // A queued task now waits when the setting is switched on mid-flight.
+        final Episode second = episode('wifi-immediate-2');
+        final String secondId = downloadIdFor(second.ref);
+        current = current.copyWith(wifiOnly: true);
+        service.applyPreferences(current);
+        await service.start(anime: anime(), episode: second);
+        await waitFor(
+          () => find(service, secondId)?.status == DownloadStatus.waitingForWifi,
+          reason: 'waiting for Wi-Fi after setting',
+        );
+        current = current.copyWith(wifiOnly: false);
+        service.applyPreferences(current);
+        await waitFor(
+          () => find(service, secondId)?.status == DownloadStatus.completed,
+          reason: 'completion after setting off',
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 30)),
+    );
+  });
+
+  group('smart download queue', () {
+    test(
+      'a library episode queued by the background check downloads when smart download is on',
+      () async {
+        final Uint8List body = makeMp4(256 * 1024, salt: 73);
+        final _TestServer http = await server((HttpRequest request) {
+          return _serveRange(request, body, ranges: false);
+        });
+        final Episode ep = episode('smart-ep', number: 4);
+        final String id = downloadIdFor(ep.ref);
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          downloadIntegrityCheckKey: true,
+          StorageKeys.downloadSmartQueue: jsonEncode(<Map<String, Object?>>[
+            <String, Object?>{
+              'episodeId': ep.ref.opaque,
+              'title': 'Anime',
+              'episodeNumber': 4,
+              'coverUrl': '',
+              'isMovie': false,
+            },
+          ]),
+        });
+        final HttpDownloadService service = buildService(
+          preferences: _prefs().copyWith(smartDownload: true),
+          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+              <ResolvedServer>[
+                ResolvedServer(
+                  streams: <ResolvedStream>[
+                    stream(
+                      '${http.base}/v.mp4',
+                      length: body.length,
+                      ranges: false,
+                    ),
+                  ],
+                ),
+              ],
+        );
+        addTearDown(service.dispose);
+        await service.checkSmartQueue();
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.completed,
+          reason: 'smart download completion',
+        );
+        final DownloadItem done = find(service, id)!;
+        expect(done.episodeNumber, 4);
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString(StorageKeys.downloadSmartQueue), isNull);
+      },
+      timeout: const Timeout(Duration(seconds: 30)),
+    );
+
+    test(
+      'the queue is discarded when smart download is off',
+      () async {
+        final Episode ep = episode('smart-off', number: 5);
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          downloadIntegrityCheckKey: true,
+          StorageKeys.downloadSmartQueue: jsonEncode(<Map<String, Object?>>[
+            <String, Object?>{
+              'episodeId': ep.ref.opaque,
+              'title': 'Anime',
+              'episodeNumber': 5,
+            },
+          ]),
+        });
+        final HttpDownloadService service = buildService(
+          preferences: _prefs(),
+          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+              const <ResolvedServer>[],
+        );
+        addTearDown(service.dispose);
+        await service.checkSmartQueue();
+        expect(service.items, isEmpty);
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString(StorageKeys.downloadSmartQueue), isNull);
+      },
+    );
   });
 }

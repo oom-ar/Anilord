@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:anilord/core/sources/anime_repository.dart';
@@ -19,6 +20,7 @@ class ProbedQuality {
     this.bytes,
     this.approximate = false,
     this.entryTag,
+    this.speedBps = 0,
   });
 
   /// The vertical resolution, `0` when the source names no height.
@@ -35,6 +37,10 @@ class ProbedQuality {
   /// True when the size comes from a bitrate and the length, so it is a close
   /// estimate rather than the exact file size.
   final bool approximate;
+
+  /// Bytes per second from a small sample of the file, `0` when the sample
+  /// could not be measured. Used only to mark the fastest choice.
+  final int speedBps;
 }
 
 /// What the download popup shows before anything is queued.
@@ -162,6 +168,7 @@ class DownloadProbe {
     }
 
     final Map<int, ProbedQuality> byHeight = <int, ProbedQuality>{};
+    final Map<int, ResolvedStream> speedTargets = <int, ResolvedStream>{};
     final List<ResolvedStream> hls = <ResolvedStream>[];
     for (final ResolvedServer server in servers) {
       for (final ResolvedStream stream in server.streams) {
@@ -179,13 +186,18 @@ class DownloadProbe {
             label: '${height}p',
             bytes: bytes,
           );
+          speedTargets[height] = stream;
         } else if (bytes != null &&
             (existing.bytes == null || bytes > existing.bytes!)) {
           byHeight[height] = ProbedQuality(
             height: height,
             label: existing.label,
             bytes: bytes,
+            approximate: existing.approximate,
+            entryTag: existing.entryTag,
+            speedBps: existing.speedBps,
           );
+          speedTargets[height] = stream;
         }
         if (isHls) hls.add(stream);
       }
@@ -218,6 +230,7 @@ class DownloadProbe {
               label: '${height}p',
               bytes: bytes,
               approximate: true,
+              speedBps: facts.speedBps,
             );
           } else if (existing.bytes == null || bytes > existing.bytes!) {
             byHeight[height] = ProbedQuality(
@@ -225,6 +238,19 @@ class DownloadProbe {
               label: existing.label,
               bytes: bytes,
               approximate: existing.approximate && facts.approximate,
+              entryTag: existing.entryTag,
+              speedBps: facts.speedBps > existing.speedBps
+                  ? facts.speedBps
+                  : existing.speedBps,
+            );
+          } else if (facts.speedBps > existing.speedBps) {
+            byHeight[height] = ProbedQuality(
+              height: height,
+              label: existing.label,
+              bytes: existing.bytes,
+              approximate: existing.approximate,
+              entryTag: existing.entryTag,
+              speedBps: facts.speedBps,
             );
           }
         }
@@ -233,6 +259,44 @@ class DownloadProbe {
       await Future.wait(<Future<void>>[
         for (int index = 0; index < math.min(workers, hls.length); index++)
           worker(),
+      ]);
+    }
+
+    // Sample a small piece of each remaining file to mark the fastest one.
+    final List<int> toSample = <int>[
+      for (final MapEntry<int, ResolvedStream> entry in speedTargets.entries)
+        if ((byHeight[entry.key]?.speedBps ?? 0) <= 0) entry.key,
+    ];
+    if (toSample.isNotEmpty) {
+      const int speedWorkers = 4;
+      int cursor = 0;
+      Future<void> sampleWorker() async {
+        while (true) {
+          final int index = cursor++;
+          if (index >= toSample.length) return;
+          final int height = toSample[index];
+          final ResolvedStream target = speedTargets[height]!;
+          final int bps = await _sampleSpeed(
+            Uri.tryParse(target.url),
+            target.headers,
+          );
+          if (bps <= 0) continue;
+          final ProbedQuality? existing = byHeight[height];
+          if (existing == null) continue;
+          byHeight[height] = ProbedQuality(
+            height: existing.height,
+            label: existing.label,
+            bytes: existing.bytes,
+            approximate: existing.approximate,
+            entryTag: existing.entryTag,
+            speedBps: bps,
+          );
+        }
+      }
+
+      await Future.wait(<Future<void>>[
+        for (int i = 0; i < math.min(speedWorkers, toSample.length); i++)
+          sampleWorker(),
       ]);
     }
 
@@ -277,21 +341,30 @@ class DownloadProbe {
               ? stream.qualityRank
               : declared.qualityRank;
           int? bytes;
+          int speedBps = 0;
           final bool hls = stream.isHls || stream.format == VideoFormat.hls;
           if (!hls && stream.length > 0) {
             bytes = stream.length;
-          } else if (hls) {
+          }
+          if (hls) {
             final _HlsFacts? facts = await _hlsFacts(stream);
             if (facts != null) {
               duration ??= facts.duration;
               bytes = facts.bytes;
+              speedBps = facts.speedBps;
             }
+          } else {
+            speedBps = await _sampleSpeed(
+              Uri.tryParse(stream.url),
+              stream.headers,
+            );
           }
           qualities[index] = _DeclaredQuality(
             raw: declared.quality,
             height: height,
             bytes: bytes,
             entryTag: _entryTagOf(declared),
+            speedBps: speedBps,
           );
         } on Object {
           // An entry that cannot be resolved is not offered.
@@ -317,6 +390,7 @@ class DownloadProbe {
             bytes: working[i].bytes,
             approximate: working[i].bytes != null,
             entryTag: working[i].entryTag,
+            speedBps: working[i].speedBps,
           ),
       ],
       duration: duration,
@@ -375,14 +449,66 @@ class DownloadProbe {
       final int? bytes = bandwidth > 0 && duration > Duration.zero
           ? (bandwidth / 8 * duration.inSeconds).round()
           : null;
+      final Uri sample = media.segments.isNotEmpty
+          ? media.segments.first
+          : base;
+      final int speedBps = await _sampleSpeed(sample, stream.headers);
       return _HlsFacts(
         height: height,
         duration: duration,
         bytes: bytes,
         approximate: true,
+        speedBps: speedBps,
       );
     } on Object {
       return null;
+    }
+  }
+
+  /// Measures the throughput of a small ranged read with the same headers the
+  /// download uses. A refusal, a timeout or a tiny read returns `0`, so the
+  /// fastest mark is shown only when there is a real number behind it.
+  Future<int> _sampleSpeed(Uri? uri, Map<String, String> headers) async {
+    if (uri == null || !uri.hasScheme) return 0;
+    const int sampleBytes = 64 * 1024;
+    final Stopwatch clock = Stopwatch()..start();
+    try {
+      final Response<ResponseBody> response = await _dio.get<ResponseBody>(
+        uri.toString(),
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: <String, String>{
+            ...headers,
+            HttpHeaders.rangeHeader: 'bytes=0-${sampleBytes - 1}',
+          },
+          receiveTimeout: const Duration(seconds: 3),
+          sendTimeout: const Duration(seconds: 3),
+          validateStatus: (int? status) => status != null && status < 400,
+        ),
+      );
+      final int status = response.statusCode ?? 0;
+      final Stream<List<int>>? stream = response.data?.stream;
+      if (stream == null || (status != 200 && status != 206)) {
+        if (stream != null) {
+          try {
+            await stream.listen((_) {}).cancel();
+          } on Object {
+            // Closing a rejected sample is best effort.
+          }
+        }
+        return 0;
+      }
+      int bytes = 0;
+      await for (final List<int> chunk in stream) {
+        bytes += chunk.length;
+        if (bytes >= sampleBytes) break;
+      }
+      clock.stop();
+      final int micros = clock.elapsedMicroseconds;
+      if (bytes < 8 * 1024 || micros <= 0 || micros > 2500000) return 0;
+      return (bytes * 1000000 / micros).round();
+    } on Object {
+      return 0;
     }
   }
 
@@ -422,12 +548,14 @@ class _DeclaredQuality {
     required this.height,
     required this.bytes,
     required this.entryTag,
+    required this.speedBps,
   });
 
   final String raw;
   final int height;
   final int? bytes;
   final String entryTag;
+  final int speedBps;
 }
 
 @immutable
@@ -437,12 +565,14 @@ class _HlsFacts {
     required this.duration,
     required this.bytes,
     required this.approximate,
+    required this.speedBps,
   });
 
   final int height;
   final Duration duration;
   final int? bytes;
   final bool approximate;
+  final int speedBps;
 }
 
 class _CachedEstimate {

@@ -404,13 +404,14 @@ class _StorageSummary extends ConsumerWidget {
   }
 }
 
-/// A bar that glides to each new value instead of restarting from zero, so a
-/// download moves in one continuous sweep.
-class _SmoothProgress extends StatelessWidget {
+/// A bar that glides from the value currently shown to the new one, so a
+/// download moves in one continuous sweep and never jumps backwards.
+class _SmoothProgress extends StatefulWidget {
   const _SmoothProgress({
     required this.value,
     required this.color,
     required this.track,
+    super.key,
   });
 
   final double value;
@@ -418,22 +419,54 @@ class _SmoothProgress extends StatelessWidget {
   final Color track;
 
   @override
+  State<_SmoothProgress> createState() => _SmoothProgressState();
+}
+
+class _SmoothProgressState extends State<_SmoothProgress>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+  late double _from = widget.value.clamp(0.0, 1.0);
+  late double _to = _from;
+
+  @override
+  void didUpdateWidget(_SmoothProgress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final double target = widget.value.clamp(0.0, 1.0);
+    if (target == _to) return;
+    _from = _current;
+    _to = target;
+    _controller
+      ..duration = const Duration(milliseconds: 420)
+      ..forward(from: 0);
+  }
+
+  double get _current {
+    final double t = Curves.linear.transform(_controller.value);
+    return _from + (_to - _from) * t;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final double target = value.clamp(0.0, 1.0);
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: target),
-      duration: motionDuration(context, const Duration(milliseconds: 420)),
-      curve: Curves.linear,
-      builder: (BuildContext context, double progress, Widget? child) =>
-          ClipRRect(
-            borderRadius: AppRadii.pillShape,
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 4,
-              backgroundColor: track,
-              color: color,
-            ),
-          ),
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (BuildContext context, Widget? child) => ClipRRect(
+        borderRadius: AppRadii.pillShape,
+        child: LinearProgressIndicator(
+          value: _current,
+          minHeight: 4,
+          backgroundColor: widget.track,
+          color: widget.color,
+        ),
+      ),
     );
   }
 }
@@ -600,6 +633,7 @@ class _ActiveRow extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               _SmoothProgress(
+                key: ValueKey<String>('progress-${item.id}'),
                 value: item.progress,
                 color: failed ? scheme.error : scheme.primary,
                 track: scheme.surfaceContainerHighest,
@@ -685,7 +719,16 @@ class _ActiveRow extends ConsumerWidget {
     final String size = l10n.downloadOfTotal(done, total);
     if (!running || item.speed <= 0) return size;
     final String speed = formatBytes(context, item.speed);
-    return '$size • ${l10n.downloadSpeedLabel(speed)}';
+    final List<String> parts = <String>[
+      size,
+      l10n.downloadSpeedLabel(speed),
+    ];
+    if (item.totalBytes > item.downloadedBytes) {
+      final int remaining = item.totalBytes - item.downloadedBytes;
+      final int minutes = (remaining / item.speed / 60).ceil().clamp(1, 999);
+      parts.add(l10n.downloadEtaMinutes(minutes));
+    }
+    return parts.join(' • ');
   }
 }
 

@@ -122,6 +122,9 @@ class _FakeService implements DownloadService {
   void applyPreferences(DownloadPreferences preferences) {}
   @override
   Future<void> begin() async {}
+
+  @override
+  Future<void> checkSmartQueue() async {}
   @override
   void dispose() {}
 }

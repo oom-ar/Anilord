@@ -278,6 +278,14 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
           onChanged: (bool value) =>
               controller.update(prefs.copyWith(autoResume: value)),
         ),
+        SettingsSwitchRow(
+          icon: AppIcons.sparkle,
+          title: l10n.settingsSmartDownload,
+          subtitle: l10n.settingsSmartDownloadFooter,
+          value: prefs.smartDownload,
+          onChanged: (bool value) =>
+              controller.update(prefs.copyWith(smartDownload: value)),
+        ),
         SettingsRow(
           icon: AppIcons.hardDrives,
           title: l10n.settingsStorageUsed,

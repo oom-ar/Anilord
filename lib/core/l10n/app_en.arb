@@ -1339,5 +1339,9 @@
       }
     }
   },
+  "downloadFastest": "Fastest",
+  "downloadRestartedChanged": "The file changed on the server, so the download restarted",
+  "settingsSmartDownload": "Smart download",
+  "settingsSmartDownloadFooter": "Downloads new episodes of titles in My Library only",
   "guestViewOnly": "Watching is available as a guest."
 }

@@ -161,6 +161,7 @@ class DownloadItem {
     this.failureReason,
     this.ranges = const <DownloadRange>[],
     this.serverTag,
+    this.etag,
     this.completedSegments = const <int>[],
     this.segmentCount,
     this.segmentBytes,
@@ -215,6 +216,11 @@ class DownloadItem {
   /// It never leaves the device and lets a fresh resolve prefer that server.
   final String? serverTag;
 
+  /// The `ETag` of the file the stored bytes belong to. When a refreshed link
+  /// answers with another ETag, the partial bytes are discarded instead of
+  /// merged with a different file.
+  final String? etag;
+
   /// Completed HLS segment indices, persisted so a resume keeps only verified
   /// segments.
   final List<int> completedSegments;
@@ -255,6 +261,8 @@ class DownloadItem {
     bool clearRanges = false,
     String? serverTag,
     bool clearServerTag = false,
+    String? etag,
+    bool clearEtag = false,
     List<int>? completedSegments,
     bool clearSegments = false,
     int? segmentCount,
@@ -288,6 +296,7 @@ class DownloadItem {
           : (failureReason ?? this.failureReason),
       ranges: clearRanges ? const <DownloadRange>[] : (ranges ?? this.ranges),
       serverTag: clearServerTag ? null : (serverTag ?? this.serverTag),
+      etag: clearEtag ? null : (etag ?? this.etag),
       completedSegments: clearSegments
           ? const <int>[]
           : (completedSegments ?? this.completedSegments),
@@ -326,6 +335,7 @@ class DownloadItem {
       for (final DownloadRange range in ranges) range.toJson(),
     ],
     'serverTag': serverTag,
+    'etag': etag,
     'completedSegments': completedSegments,
     'segmentCount': segmentCount,
     'segmentBytes': segmentBytes,
@@ -378,6 +388,7 @@ class DownloadItem {
               range,
       ],
       serverTag: json['serverTag'] as String?,
+      etag: json['etag'] as String?,
       completedSegments: <int>[
         if (rawSegments is List)
           for (final Object? raw in rawSegments)

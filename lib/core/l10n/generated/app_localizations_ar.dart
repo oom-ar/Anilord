@@ -2966,5 +2966,19 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get downloadFastest => 'الأسرع';
+
+  @override
+  String get downloadRestartedChanged =>
+      'تغيّر الملف على السيرفر، أُعيد التنزيل من البداية';
+
+  @override
+  String get settingsSmartDownload => 'التنزيل الذكي';
+
+  @override
+  String get settingsSmartDownloadFooter =>
+      'ينزّل الحلقات الجديدة لأعمال «مكتبتي» فقط';
+
+  @override
   String get guestViewOnly => 'المشاهدة متاحة كضيف.';
 }

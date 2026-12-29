@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/diagnostics/diagnostics_log.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/sources/anime_repository.dart';
@@ -89,6 +91,10 @@ abstract class DownloadService {
 
   /// Called once by the providers to mirror connectivity into the engine.
   Future<void> begin();
+
+  /// Queues new episodes of «مكتبتي» titles that the background check saved
+  /// for smart download.
+  Future<void> checkSmartQueue();
 
   void dispose();
 }
@@ -264,6 +270,49 @@ class HttpDownloadService implements DownloadService {
       // Connectivity is an optimization; a failed probe assumes online.
     }
     unawaited(_pump());
+    unawaited(checkSmartQueue());
+  }
+
+  /// Reads the smart-download requests the background check left behind for
+  /// new episodes of titles in «مكتبتي», then queues them like manual ones.
+  @override
+  Future<void> checkSmartQueue() async {
+    if (_disposed) return;
+    List<Map<String, Object?>> entries;
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? raw = prefs.getString(StorageKeys.downloadSmartQueue);
+      if (raw == null || raw.isEmpty) return;
+      await prefs.remove(StorageKeys.downloadSmartQueue);
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      entries = <Map<String, Object?>>[
+        for (final Object? entry in decoded)
+          if (entry is Map) entry.cast<String, Object?>(),
+      ];
+    } on Object {
+      return;
+    }
+    if (!_prefs.smartDownload) return;
+    for (final Map<String, Object?> entry in entries) {
+      final EpisodeRef? episodeRef = EpisodeRef.parse(
+        entry['episodeId']?.toString(),
+      );
+      if (episodeRef == null) continue;
+      final bool movie = entry['isMovie'] == true;
+      final AnimeSummary anime = AnimeSummary(
+        ref: episodeRef.anime,
+        title: entry['title']?.toString() ?? '',
+        coverUrl: entry['coverUrl']?.toString() ?? '',
+        bannerUrl: null,
+        type: movie ? AnimeType.movie : AnimeType.tv,
+      );
+      final Episode episode = Episode(
+        ref: episodeRef,
+        number: (entry['episodeNumber'] as num?)?.toInt() ?? 0,
+      );
+      await start(anime: anime, episode: episode);
+    }
   }
 
   void _applyConnectivityState(List<ConnectivityResult> results) {
@@ -548,6 +597,7 @@ class HttpDownloadService implements DownloadService {
     clearSharedUri: true,
     clearRanges: true,
     clearServerTag: true,
+    clearEtag: true,
     clearSegments: true,
     clearSegmentCount: true,
     clearSegmentBytes: true,
@@ -701,7 +751,10 @@ class HttpDownloadService implements DownloadService {
   @override
   Future<void> resumeAll() async {
     for (final DownloadItem item in <DownloadItem>[...items]) {
-      if (item.status == DownloadStatus.paused) await resume(item.id);
+      if (item.status == DownloadStatus.paused ||
+          item.status == DownloadStatus.waitingForWifi) {
+        await resume(item.id);
+      }
     }
   }
 
@@ -731,7 +784,10 @@ class HttpDownloadService implements DownloadService {
   @override
   void applyPreferences(DownloadPreferences preferences) {
     if (_disposed) return;
+    // Wi-Fi-only changes act on running tasks at once; concurrency and queue
+    // settings are picked up by the pump on the same tick.
     _onNetworkChanged();
+    unawaited(_pump());
   }
 
   // ---------------------------------------------------------------- engine
@@ -1046,7 +1102,37 @@ class HttpDownloadService implements DownloadService {
   }
 
   static bool _isExpiredStatus(int status) =>
-      status == 401 || status == 403 || status == 410;
+      status == 401 || status == 403 || status == 404 || status == 410;
+
+  /// True when the stored bytes belong to a different file than the fresh
+  /// link points at. Size alone can match while the content changed, so the
+  /// server's ETag is compared whenever both sides publish one.
+  static bool _etagChanged(DownloadItem item, ResolvedStream stream) {
+    final String stored = (item.etag ?? '').trim();
+    final String fresh = stream.etag.trim();
+    if (stored.isEmpty || fresh.isEmpty) return false;
+    return stored != fresh;
+  }
+
+  /// Tells the user once that a changed file restarted from zero.
+  void _notifyChanged(DownloadItem item) {
+    if (!_prefs.notifications) return;
+    final AppLocalizations l10n = _localize();
+    unawaited(
+      _notifications.progress(
+        downloadId: item.id,
+        title: item.anime.title,
+        body: <String>[
+          _episodeLabel(item),
+          l10n.downloadRestartedChanged,
+        ].join(' • '),
+        percent: 0,
+        coverUrl: item.anime.coverUrl,
+        pauseLabel: l10n.downloadPause,
+        cancelLabel: l10n.downloadCancel,
+      ),
+    );
+  }
 
   /// Downloads the selected server/quality entry only. An expired link is
   /// re-resolved for the SAME entry; it never switches server or quality in
@@ -1496,6 +1582,9 @@ class HttpDownloadService implements DownloadService {
       await _deleteIfExists(File('${folder.path}/video.part.tmp'));
       await _deleteRangeParts(folder);
       await _deleteIfExists(part);
+      final DownloadItem before = _find(item.id) ?? item;
+      final bool changed =
+          _etagChanged(before, stream) && before.downloadedBytes > 0;
       _mutate(
         item.id,
         (DownloadItem value) => value.copyWith(
@@ -1504,15 +1593,19 @@ class HttpDownloadService implements DownloadService {
           downloadedBytes: 0,
           progress: 0,
           totalBytes: total > 0 ? total : value.totalBytes,
+          etag: stream.etag.isNotEmpty ? stream.etag : value.etag,
         ),
         persist: true,
       );
+      if (changed) _notifyChanged(item);
       await _downloadSingle(stream, part, item, token, target);
       return;
     }
 
     final DownloadItem current = _find(item.id) ?? item;
-    final bool storedMatches = _rangesMatch(
+    final bool fileChanged = _etagChanged(current, stream);
+    final bool restarted = fileChanged && current.downloadedBytes > 0;
+    final bool storedMatches = !fileChanged && _rangesMatch(
       current.ranges,
       layout,
       current.totalBytes,
@@ -1528,10 +1621,18 @@ class HttpDownloadService implements DownloadService {
           downloadedBytes: 0,
           progress: 0,
           payloadComplete: false,
+          etag: stream.etag.isNotEmpty ? stream.etag : value.etag,
         ),
         persist: true,
       );
       await _saveNow(item.id);
+      if (restarted) _notifyChanged(item);
+    } else if (stream.etag.isNotEmpty && current.etag != stream.etag) {
+      _mutate(
+        item.id,
+        (DownloadItem value) => value.copyWith(etag: stream.etag),
+        persist: true,
+      );
     }
     // Leftovers of other transfer shapes must not be mixed into this one.
     await _deleteIfExists(File('${folder.path}/video.part'));
@@ -1701,7 +1802,7 @@ class HttpDownloadService implements DownloadService {
     final Stopwatch clock = Stopwatch()..start();
     Duration lastReport = Duration.zero;
     int windowBytes = 0;
-    final _RateLimiter limiter = _RateLimiter(_bytesPerSecond(_prefs));
+    final _RateLimiter limiter = _RateLimiter(() => _bytesPerSecond(_prefs));
 
     void report() {
       final Duration elapsed = clock.elapsed;
@@ -1819,6 +1920,13 @@ class HttpDownloadService implements DownloadService {
       await _closeStream(response.data?.stream);
       throw _RangeUnsupported();
     }
+    final String contentType =
+        (response.headers.value(HttpHeaders.contentTypeHeader) ?? '')
+            .toLowerCase();
+    if (contentType.contains('text/html')) {
+      await _closeStream(response.data?.stream);
+      throw _LinkExpired();
+    }
     final int? expected = int.tryParse(
       response.headers.value(HttpHeaders.contentLengthHeader) ?? '',
     );
@@ -1874,6 +1982,13 @@ class HttpDownloadService implements DownloadService {
       await _closeStream(response.data?.stream);
       throw _Unsupported();
     }
+    final String contentType =
+        (response.headers.value(HttpHeaders.contentTypeHeader) ?? '')
+            .toLowerCase();
+    if (contentType.contains('text/html')) {
+      await _closeStream(response.data?.stream);
+      throw _LinkExpired();
+    }
     final int contentLength =
         int.tryParse(
           response.headers.value(HttpHeaders.contentLengthHeader) ?? '',
@@ -1881,7 +1996,7 @@ class HttpDownloadService implements DownloadService {
         0;
     final int expected = stream.length > 0 ? stream.length : contentLength;
 
-    final _RateLimiter limiter = _RateLimiter(_bytesPerSecond(_prefs));
+    final _RateLimiter limiter = _RateLimiter(() => _bytesPerSecond(_prefs));
     final Stopwatch clock = Stopwatch()..start();
     int downloaded = 0;
     int windowBytes = 0;
@@ -2047,12 +2162,15 @@ class HttpDownloadService implements DownloadService {
     }
     final DownloadItem current = _find(item.id) ?? item;
     final int count = media.segments.length;
+    final bool fileChanged = _etagChanged(current, stream);
     final bool metadataMatches =
+        !fileChanged &&
         recorded?.trim() == signature &&
         current.playlistSignature == signature &&
         current.segmentCount == count &&
         current.completedSegments.isNotEmpty;
     if (!metadataMatches) {
+      final bool changed = fileChanged && current.downloadedBytes > 0;
       // Old or foreign files may contain truncated segments from an earlier
       // engine; they are discarded only for this file, never the whole queue.
       await _wipeFolder(folder);
@@ -2072,10 +2190,18 @@ class HttpDownloadService implements DownloadService {
           progress: 0,
           totalBytes: 0,
           payloadComplete: false,
+          etag: stream.etag.isNotEmpty ? stream.etag : value.etag,
         ),
         persist: true,
       );
       await _saveNow(item.id);
+      if (changed) _notifyChanged(item);
+    } else if (stream.etag.isNotEmpty && current.etag != stream.etag) {
+      _mutate(
+        item.id,
+        (DownloadItem value) => value.copyWith(etag: stream.etag),
+        persist: true,
+      );
     }
     await _deleteTmpFiles(folder);
 
@@ -2132,7 +2258,7 @@ class HttpDownloadService implements DownloadService {
 
     final _TransferAbort abort = _TransferAbort();
     final Stopwatch clock = Stopwatch()..start();
-    final _RateLimiter limiter = _RateLimiter(_bytesPerSecond(_prefs));
+    final _RateLimiter limiter = _RateLimiter(() => _bytesPerSecond(_prefs));
     int next = 0;
 
     Future<void> worker() async {
@@ -2358,7 +2484,16 @@ class HttpDownloadService implements DownloadService {
     if (_isExpiredStatus(status)) throw _LinkExpired();
     if (status >= 400) throw _Unsupported();
     final String? body = response.data;
-    if (body == null || !body.contains('#EXTM3U')) throw _Unsupported();
+    if (body == null || !body.contains('#EXTM3U')) {
+      final String type =
+          (response.headers.value(HttpHeaders.contentTypeHeader) ?? '')
+              .toLowerCase();
+      if (type.contains('text/html') ||
+          (body != null && body.trimLeft().toLowerCase().startsWith('<html'))) {
+        throw _LinkExpired();
+      }
+      throw _Unsupported();
+    }
     return body;
   }
 
@@ -2393,6 +2528,13 @@ class HttpDownloadService implements DownloadService {
         if (status >= 400) {
           await _closeStream(response.data?.stream);
           throw _Incomplete();
+        }
+        final String contentType =
+            (response.headers.value(HttpHeaders.contentTypeHeader) ?? '')
+                .toLowerCase();
+        if (contentType.contains('text/html')) {
+          await _closeStream(response.data?.stream);
+          throw _LinkExpired();
         }
         final int? expected = int.tryParse(
           response.headers.value(HttpHeaders.contentLengthHeader) ?? '',
@@ -2768,15 +2910,20 @@ class HttpDownloadService implements DownloadService {
 /// A simple token-bucket style limiter: it waits whenever the transfer runs
 /// ahead of the configured bytes per second.
 class _RateLimiter {
-  _RateLimiter(this.bytesPerSecond);
+  _RateLimiter(this._bytesPerSecond);
 
-  final int bytesPerSecond;
+  final int Function() _bytesPerSecond;
   final Stopwatch _clock = Stopwatch();
   int _bytes = 0;
 
   Future<void> account(int chunk) async {
+    // Read on every chunk so a new limit applies to running transfers too.
+    final int bytesPerSecond = _bytesPerSecond();
     if (bytesPerSecond <= 0) return;
-    if (!_clock.isRunning) _clock.start();
+    if (!_clock.isRunning) {
+      _clock.start();
+      _bytes = 0;
+    }
     _bytes += chunk;
     final int expected = (_bytes / bytesPerSecond * 1000000).round();
     final int ahead = expected - _clock.elapsedMicroseconds;

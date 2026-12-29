@@ -1437,5 +1437,9 @@
       }
     }
   },
+  "downloadFastest": "الأسرع",
+  "downloadRestartedChanged": "تغيّر الملف على السيرفر، أُعيد التنزيل من البداية",
+  "settingsSmartDownload": "التنزيل الذكي",
+  "settingsSmartDownloadFooter": "ينزّل الحلقات الجديدة لأعمال «مكتبتي» فقط",
   "guestViewOnly": "المشاهدة متاحة كضيف."
 }

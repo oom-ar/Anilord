@@ -2953,5 +2953,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get downloadFastest => 'Fastest';
+
+  @override
+  String get downloadRestartedChanged =>
+      'The file changed on the server, so the download restarted';
+
+  @override
+  String get settingsSmartDownload => 'Smart download';
+
+  @override
+  String get settingsSmartDownloadFooter =>
+      'Downloads new episodes of titles in My Library only';
+
+  @override
   String get guestViewOnly => 'Watching is available as a guest.';
 }

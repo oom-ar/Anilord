@@ -207,6 +207,45 @@ void main() {
   });
 
   testWidgets(
+    'the fastest quality gets the mark without changing the default choice',
+    (WidgetTester tester) async {
+      final Episode episode = _episode(8);
+      const DownloadEstimate fast = DownloadEstimate(
+        qualities: <ProbedQuality>[
+          ProbedQuality(
+            height: 720,
+            label: '720p',
+            bytes: 200 * 1024 * 1024,
+            speedBps: 1000000,
+          ),
+          ProbedQuality(
+            height: 480,
+            label: '480p',
+            bytes: 100 * 1024 * 1024,
+            speedBps: 4000000,
+          ),
+        ],
+        duration: Duration(minutes: 23, seconds: 40),
+      );
+      DownloadChoice? started;
+      await _pumpSheet(
+        tester,
+        episodes: <Episode>[episode],
+        estimates: <String, DownloadEstimate>{episode.ref.opaque: fast},
+        onStartDetailed: (Map<String, DownloadChoice> choices) async {
+          started = choices[episode.ref.opaque];
+        },
+      );
+      expect(find.text('Fastest'), findsOneWidget);
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(started, isNotNull);
+      expect(started!.label, '720p');
+      expect(started!.height, 720);
+    },
+  );
+
+  testWidgets(
     'declared quality-as-server chips show only the working labelled set',
     (WidgetTester tester) async {
       final Episode episode = _episode(9);
