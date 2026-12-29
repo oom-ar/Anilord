@@ -40,6 +40,10 @@ abstract interface class AnimeSource {
   Future<List<VideoServer>> getServers(EpisodeRef ref);
 }
 
+/// A catalogue whose works stay out of the newest-episodes feed while still
+/// taking part in the hero, search, details and recommendations.
+abstract interface class NoLatestFeedSource {}
+
 /// A catalogue where each declared quality entry is its own server.
 ///
 /// The adapter lists every entry as published, without extracting or probing

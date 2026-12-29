@@ -37,7 +37,8 @@ REMOVED_FILES = [
     "arabic_toons" + "_source.dart",
 ]
 REMOVED_HOSTS = [
-    "cartoony" + ".net",
+    # The main catalogue was restored as a live source; its old mirror and the
+    # removed Arabic-toons host stay blocked.
     "carateen" + ".tv",
     "arabic-toons" + ".com",
 ]

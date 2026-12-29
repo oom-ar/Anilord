@@ -34,6 +34,7 @@ void main() {
 
     test('maps remaining source ids to an opaque index and never stores the id', () {
       expect(ProblemReportSchema.opaqueSourceIndex('catalogue'), 1);
+      expect(ProblemReportSchema.opaqueSourceIndex('cartoony'), 2);
       expect(ProblemReportSchema.opaqueSourceIndex('removed'), 1);
       expect(ProblemReportSchema.opaqueSourceIndex('unknown-host'), 1);
     });

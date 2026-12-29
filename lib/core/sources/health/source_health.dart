@@ -106,12 +106,23 @@ class SourceHealthChecker {
     final List<SourceHealthStepResult> steps = <SourceHealthStepResult>[];
 
     AnimeRef? animeRef;
-    final SourceHealthStepResult latest = await _step('latest', () async {
-      final PagedResult<LatestEpisode> page = await source.getLatestEpisodes(0);
-      animeRef = page.items.isEmpty ? null : page.items.first.animeRef;
-      return page.items.length;
-    });
-    steps.add(latest);
+    if (source is NoLatestFeedSource) {
+      steps.add(
+        const SourceHealthStepResult(
+          step: 'latest',
+          status: SourceHealthStatus.ok,
+          durationMs: 0,
+        ),
+      );
+    } else {
+      final SourceHealthStepResult latest = await _step('latest', () async {
+        final PagedResult<LatestEpisode> page = await source
+            .getLatestEpisodes(0);
+        animeRef = page.items.isEmpty ? null : page.items.first.animeRef;
+        return page.items.length;
+      });
+      steps.add(latest);
+    }
 
     const String query = '';
     final SourceHealthStepResult search = await _step('search', () async {

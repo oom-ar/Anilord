@@ -112,6 +112,13 @@ class SourceConfig {
     version: 1,
     sources: <String, SourceOverride>{
       'catalogue': SourceOverride(),
+      'cartoony': SourceOverride(
+        baseUrl: 'https://cartoony.net',
+        headers: <String, String>{'X-Cartoony-Client': 'web-frontend-v1'},
+        userAgent:
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+            '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      ),
     },
   );
 

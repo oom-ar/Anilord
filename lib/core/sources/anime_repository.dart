@@ -50,14 +50,25 @@ class AnimeRepository {
   /// stays inside the app and is never shown to the user.
   final void Function(String sourceId, bool ok, int items)? onFeedSource;
 
-  /// Cache namespace/key scope: enabled sources plus the +18 gate state, so a
-  /// disabled source or a hidden work can never be served from a stale key.
-  String get _scopeKey {
+  /// The catalogues that publish the newest-episodes feed. A catalogue that
+  /// opts out stays in the hero, search and recommendations.
+  List<AnimeSource> get _latestSources => <AnimeSource>[
+    for (final AnimeSource source in _sources)
+      if (source is! NoLatestFeedSource) source,
+  ];
+
+  String _scopeKeyOf(Iterable<AnimeSource> sources) {
     final List<String> ids = <String>[
-      for (final AnimeSource s in _sources) s.id,
+      for (final AnimeSource s in sources) s.id,
     ]..sort();
     return '${ids.join(',')}|${gate.hidesAdult ? 'adultHidden' : 'adultOpen'}';
   }
+
+  /// Cache namespace/key scope: enabled sources plus the +18 gate state, so a
+  /// disabled source or a hidden work can never be served from a stale key.
+  String get _scopeKey => _scopeKeyOf(_sources);
+
+  String get _latestScopeKey => _scopeKeyOf(_latestSources);
 
   String _sourceNamespace(String sourceId) => 'source:$sourceId';
 
@@ -130,7 +141,8 @@ class AnimeRepository {
   _Feed<LatestEpisode> _newLatestFeed() => _Feed<LatestEpisode>(
     this,
     (source, page) => source.getLatestEpisodes(page),
-    feedKey: 'latest|$_scopeKey',
+    sources: _latestSources,
+    feedKey: 'latest|$_latestScopeKey',
     latest: true,
     dateOf: (item) => item.releasedAt,
     keyOf: (item) => item.episodeRef.opaque,
@@ -245,7 +257,7 @@ class AnimeRepository {
   Future<void> _writeLatestCache(PagedResult<LatestEpisode> snapshot) =>
       _contentCache.write(
         'feed',
-        'latest|$_scopeKey',
+        'latest|$_latestScopeKey',
         snapshot.items,
         (Object value) => <String, Object?>{
           'items': <Map<String, Object?>>[
@@ -258,7 +270,7 @@ class AnimeRepository {
   Future<CacheRecord<List<LatestEpisode>>?> _readLatestCache() =>
       _contentCache.read<List<LatestEpisode>>(
         'feed',
-        'latest|$_scopeKey',
+        'latest|$_latestScopeKey',
         (Map<String, Object?> json) => <LatestEpisode>[
           for (final Object? item
               in (json['items'] as List? ?? const <Object?>[]))
@@ -279,7 +291,7 @@ class AnimeRepository {
       yield* _latest.batches(
         cancelTag: cancelTag,
         onFirstPage: (PagedResult<LatestEpisode> snapshot) =>
-            _contentCache.write('feed', 'latest|$_scopeKey', <String, Object?>{
+            _contentCache.write('feed', 'latest|$_latestScopeKey', <String, Object?>{
               'items': <Map<String, Object?>>[
                 for (final LatestEpisode item in snapshot.items) item.toJson(),
               ],
@@ -1147,14 +1159,16 @@ class _Feed<T extends Object> {
   _Feed(
     this._repository,
     this._fetch, {
+    List<AnimeSource>? sources,
     this.feedKey = 'feed',
     this.latest = false,
     this.dateOf,
     this.visible,
     this.keyOf,
-  });
+  }) : _sources = sources ?? _repository.sources;
 
   final AnimeRepository _repository;
+  final List<AnimeSource> _sources;
   final Future<PagedResult<T>> Function(AnimeSource source, int page) _fetch;
   final String feedKey;
 
@@ -1179,7 +1193,7 @@ class _Feed<T extends Object> {
 
   Future<PagedResult<T>> load({required bool next, String? cancelTag}) async {
     await Future.wait(
-      _repository.sources.map((source) {
+      _sources.map((source) {
         final sourceId = source.id;
         if (next && _hasMore[sourceId] == false) {
           return Future<void>.value();
@@ -1200,7 +1214,7 @@ class _Feed<T extends Object> {
     String? cancelTag,
   }) {
     final controller = StreamController<PagedResult<T>>();
-    final int total = _repository.sources.length;
+    final int total = _sources.length;
     if (total == 0) {
       unawaited(controller.close());
       return controller.stream;
@@ -1211,7 +1225,7 @@ class _Feed<T extends Object> {
       closed = true;
       if (cancelTag != null) _repository._network.cancelTag(cancelTag);
     };
-    for (final source in _repository.sources) {
+    for (final source in _sources) {
       unawaited(
         _run(source, 0, cancelTag: cancelTag).whenComplete(() {
           remaining--;
@@ -1293,7 +1307,7 @@ class _Feed<T extends Object> {
     var added = true;
     while (added) {
       added = false;
-      for (final source in _repository.sources) {
+      for (final source in _sources) {
         final list = _lists[source.id];
         if (list == null || index >= list.length) continue;
         output.add(list[index]);
@@ -1318,9 +1332,9 @@ class _Feed<T extends Object> {
         <({int source, List<T> items})>[];
     bool hasUndated = false;
     for (int sourceIndex = 0;
-        sourceIndex < _repository.sources.length;
+        sourceIndex < _sources.length;
         sourceIndex++) {
-      final List<T>? list = _lists[_repository.sources[sourceIndex].id];
+      final List<T>? list = _lists[_sources[sourceIndex].id];
       if (list == null || list.isEmpty) continue;
       final bool allDated = list.every((T item) => dateOf(item) != null);
       if (!allDated) {
