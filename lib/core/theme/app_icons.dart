@@ -250,26 +250,8 @@ abstract final class AppIcons {
     fontPackage: 'phosphor_icons',
     matchTextDirection: false,
   );
-  static const IconData compassFill = IconData(
-    0xe1c8,
-    fontFamily: 'PhosphorFill',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData compass = IconData(
-    0xe1c8,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
   static const IconData copy = IconData(
     0xe1ca,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData crop = IconData(
-    0xe1d4,
     fontFamily: 'PhosphorRegular',
     fontPackage: 'phosphor_icons',
     matchTextDirection: false,
@@ -418,12 +400,6 @@ abstract final class AppIcons {
     fontPackage: 'phosphor_icons',
     matchTextDirection: false,
   );
-  static const IconData infoFill = IconData(
-    0xe2ce,
-    fontFamily: 'PhosphorFill',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
   static const IconData info = IconData(
     0xe2ce,
     fontFamily: 'PhosphorRegular',
@@ -474,12 +450,6 @@ abstract final class AppIcons {
   );
   static const IconData moonStars = IconData(
     0xe58e,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData paintBrush = IconData(
-    0xe6f0,
     fontFamily: 'PhosphorRegular',
     fontPackage: 'phosphor_icons',
     matchTextDirection: false,
@@ -580,12 +550,6 @@ abstract final class AppIcons {
     fontPackage: 'phosphor_icons',
     matchTextDirection: true,
   );
-  static const IconData skipBack = IconData(
-    0xe5a4,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: true,
-  );
   static const IconData skipForward = IconData(
     0xe5a6,
     fontFamily: 'PhosphorRegular',
@@ -607,12 +571,6 @@ abstract final class AppIcons {
   static const IconData sortDescending = IconData(
     0xe446,
     fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData sparkleFill = IconData(
-    0xe6a2,
-    fontFamily: 'PhosphorFill',
     fontPackage: 'phosphor_icons',
     matchTextDirection: false,
   );
@@ -718,12 +676,6 @@ abstract final class AppIcons {
     fontPackage: 'phosphor_icons',
     matchTextDirection: false,
   );
-  static const IconData warningFill = IconData(
-    0xe4e0,
-    fontFamily: 'PhosphorFill',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
   static const IconData warningCircleFill = IconData(
     0xe4e2,
     fontFamily: 'PhosphorFill',
@@ -798,38 +750,8 @@ abstract final class AppIcons {
     fontPackage: 'phosphor_icons',
     matchTextDirection: false,
   );
-  static const IconData download = IconData(
-    0xe20c,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
   static const IconData library = IconData(
     0xe758,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData add = IconData(
-    0xe3d4,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData remove = IconData(
-    0xe4a6,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData error = IconData(
-    0xe4e2,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData retry = IconData(
-    0xe036,
     fontFamily: 'PhosphorRegular',
     fontPackage: 'phosphor_icons',
     matchTextDirection: false,
@@ -840,29 +762,11 @@ abstract final class AppIcons {
     fontPackage: 'phosphor_icons',
     matchTextDirection: false,
   );
-  static const IconData notification = IconData(
-    0xe0ce,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
   static const IconData search = IconData(
     0xe30c,
     fontFamily: 'PhosphorRegular',
     fontPackage: 'phosphor_icons',
     matchTextDirection: false,
-  );
-  static const IconData filter = IconData(
-    0xe266,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData share = IconData(
-    0xe408,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: true,
   );
   static const IconData back = IconData(
     0xe058,
@@ -878,12 +782,6 @@ abstract final class AppIcons {
   );
   static const IconData close = IconData(
     0xe4f6,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData more = IconData(
-    0xe208,
     fontFamily: 'PhosphorRegular',
     fontPackage: 'phosphor_icons',
     matchTextDirection: false,
@@ -924,30 +822,6 @@ abstract final class AppIcons {
   static const IconData success = IconData(
     0xe184,
     fontFamily: 'PhosphorFill',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData edit = IconData(
-    0xe3b4,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData account = IconData(
-    0xe4c2,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData history = IconData(
-    0xe1a0,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_icons',
-    matchTextDirection: false,
-  );
-  static const IconData tv = IconData(
-    0xe754,
-    fontFamily: 'PhosphorRegular',
     fontPackage: 'phosphor_icons',
     matchTextDirection: false,
   );
