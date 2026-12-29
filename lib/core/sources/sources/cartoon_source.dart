@@ -151,7 +151,9 @@ class CartoonSource implements AnimeSource {
           map.str('thumbnail') ??
           map.str('thumb');
       final String cover =
-          _mediaUrl(rawCover, 'thumbnails') ?? summary?.coverUrl ?? '';
+          (summary?.coverUrl.isNotEmpty ?? false)
+              ? summary!.coverUrl
+              : (_mediaUrl(rawCover, 'thumbnails') ?? '');
       final bool isMovie =
           _isMovieFlag(map['is_movie']) ||
           _isMovieFlag(map['isMovie']) ||
@@ -250,7 +252,8 @@ class CartoonSource implements AnimeSource {
         .where((show) {
           if (trimmed.isEmpty) return true;
           return matchesSearch(
-            '${_titleOf(show)} ${_genresOf(show).join(' ')}',
+            '${_titleOf(show)} ${show.str('english_title') ?? ''} '
+                '${_genresOf(show).join(' ')}',
             trimmed,
           );
         })
