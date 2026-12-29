@@ -592,9 +592,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsSectionContent => 'المحتوى';
 
   @override
-  String get contentSheetHint => 'المصادر غير المختارة تصبح غير مفعّلة تماماً.';
-
-  @override
   String get googleCancelledToast => 'تم إلغاء تسجيل الدخول بجوجل';
 
   @override
@@ -1614,9 +1611,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get setupAppearanceTitle => 'كيف تفضّل المظهر؟';
 
   @override
-  String get setupContentTitle => 'ماذا تحب أن تشاهد؟';
-
-  @override
   String get setupNotificationsTitle => 'تنبيهات الحلقات الجديدة';
 
   @override
@@ -1636,21 +1630,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get setupBlack => 'أسود';
-
-  @override
-  String get contentTitle => 'المحتوى';
-
-  @override
-  String get contentAll => 'الكل';
-
-  @override
-  String get contentAnime => 'أنمي';
-
-  @override
-  String get contentDubbed => 'أنمي مدبلج';
-
-  @override
-  String get contentToons => 'كرتون زمان';
 
   @override
   String get contentUnavailable => 'غير متاح';

@@ -2,7 +2,6 @@ import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/l10n/locale_controller.dart';
 import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/settings/app_settings.dart';
-import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/sources/config/source_config.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
@@ -136,9 +135,6 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
     await ref
         .read(downloadPreferencesProvider.notifier)
         .update(const DownloadPreferences());
-    await ref.read(contentPreferencesProvider.notifier).select(<ContentKind>{
-      ...ContentKind.values,
-    });
     final notifier = ref.read(notificationSettingsProvider.notifier);
     await notifier.setQuietHours(false);
     await notifier.setQuietFrom(0);

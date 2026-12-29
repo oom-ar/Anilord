@@ -11,15 +11,17 @@ void main() {
     expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
   });
 
-  test('CI guard fails when the removed id or class name returns', () async {
+  test('CI guard fails when a removed id or class name returns', () async {
     final Directory temp = await Directory.systemTemp.createTemp('guard_');
     addTearDown(() => temp.delete(recursive: true));
     await File('${temp.path}/sample.dart').writeAsString(
-      "const x = '$kRemovedSourceId';\nconst y = 'Cartoon' 'Catalogue';\n",
+      "const x = '$kRemovedSourceId';\nconst y = 'Cartoon' 'Catalogue';\n"
+      "const a = 'cartoon' '-sp';\nconst b = 'arabic' '-toons';\n"
+      "const c = 'Cartoon' 'Source';\nconst d = 'ArabicToons' 'Source';\n",
     );
     // The class name check must also catch a joined token.
     await File('${temp.path}/bad.dart')
-        .writeAsString("const z = '${'Cartoon'}${'Catalogue'}';\n");
+        .writeAsString("const z = '${'Cartoon'}${'Catalogue'}';");
     final ProcessResult result = await Process.run('python3', <String>[
       'tools/check_removed_source.py',
       temp.path,

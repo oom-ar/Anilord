@@ -583,10 +583,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSectionContent => 'Content';
 
   @override
-  String get contentSheetHint =>
-      'Sources you don\'t pick are fully switched off.';
-
-  @override
   String get googleCancelledToast => 'Google sign-in was cancelled';
 
   @override
@@ -1595,9 +1591,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setupAppearanceTitle => 'How should it look?';
 
   @override
-  String get setupContentTitle => 'What do you like to watch?';
-
-  @override
   String get setupNotificationsTitle => 'New episode alerts';
 
   @override
@@ -1617,21 +1610,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get setupBlack => 'Black';
-
-  @override
-  String get contentTitle => 'Content';
-
-  @override
-  String get contentAll => 'Everything';
-
-  @override
-  String get contentAnime => 'Anime';
-
-  @override
-  String get contentDubbed => 'Dubbed anime';
-
-  @override
-  String get contentToons => 'Classic cartoons';
 
   @override
   String get contentUnavailable => 'Unavailable';

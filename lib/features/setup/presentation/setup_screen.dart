@@ -2,14 +2,12 @@ import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/l10n/locale_controller.dart';
 import 'package:anilord/core/router/app_router.dart';
-import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/theme/theme_controller.dart';
 import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/utils/preferences.dart';
-import 'package:anilord/core/widgets/content_kind_chooser.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/notifications/data/notification_settings_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,7 +15,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 
-/// The four first-run pages: language, appearance, content and notifications.
+/// The three first-run pages: language, appearance and notifications.
 class SetupScreen extends ConsumerStatefulWidget {
   const SetupScreen({super.key});
 
@@ -30,7 +28,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   int _index = 0;
   bool _finishing = false;
 
-  static const int _last = 3;
+  static const int _last = 2;
 
   @override
   void dispose() {
@@ -38,13 +36,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     super.dispose();
   }
 
-  bool get _canContinue {
-    if (_index != 2) return true;
-    return !ref.read(contentPreferencesProvider).isEmpty;
-  }
-
   Future<void> _next() async {
-    if (!_canContinue) return;
     if (_index < _last) {
       await _pages.nextPage(
         duration: motionDuration(context, const Duration(milliseconds: 320)),
@@ -122,7 +114,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   children: const <Widget>[
                     _LanguagePage(),
                     _AppearancePage(),
-                    _ContentPage(),
                     _NotificationsPage(),
                   ],
                 ),
@@ -152,7 +143,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                     ),
                     const Spacer(),
                     FilledButton(
-                      onPressed: _finishing || !_canContinue ? null : _next,
+                      onPressed: _finishing ? null : _next,
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(120, 48),
                         shape: const RoundedRectangleBorder(
@@ -398,27 +389,6 @@ class _AppearancePage extends ConsumerWidget {
             },
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ContentPage extends ConsumerWidget {
-  const _ContentPage();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final ContentPreferences prefs = ref.watch(contentPreferencesProvider);
-    final ContentPreferencesController controller = ref.read(
-      contentPreferencesProvider.notifier,
-    );
-
-    return _PageFrame(
-      title: l10n.setupContentTitle,
-      child: ContentKindChooser(
-        selected: prefs.kinds,
-        onChanged: controller.select,
       ),
     );
   }

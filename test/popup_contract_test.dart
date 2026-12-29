@@ -3,11 +3,9 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
-import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/theme/app_theme.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
-import 'package:anilord/core/widgets/content_kind_chooser.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -298,80 +296,6 @@ void main() {
       }
     }
     tester.view.reset();
-  });
-
-  popupTest('content-type chooser has three clean one-line rows', (
-    WidgetTester tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 568);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    Set<ContentKind> selected = <ContentKind>{...ContentKind.values};
-    await tester.pumpWidget(
-      _app(
-        theme: AppTheme.light,
-        textScale: 1.5,
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: 280,
-              child: StatefulBuilder(
-                builder: (BuildContext context, StateSetter setState) {
-                  return ContentKindChooser(
-                    selected: selected,
-                    onChanged: (Set<ContentKind> next) =>
-                        setState(() => selected = next),
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    expect(tester.takeException(), isNull);
-    expect(find.text('الكل'), findsOneWidget);
-    expect(find.text('أنمي'), findsOneWidget);
-    expect(find.text('أنمي مدبلج'), findsOneWidget);
-    expect(find.text('كرتون زمان'), findsOneWidget);
-    for (final Element element in find.byType(Text).evaluate()) {
-      final Text text = element.widget as Text;
-      if (<String>[
-        'الكل',
-        'أنمي',
-        'أنمي مدبلج',
-        'كرتون زمان',
-      ].contains(text.data)) {
-        expect(text.maxLines, 1);
-        expect(text.overflow, TextOverflow.ellipsis);
-      }
-    }
-    for (final String key in <String>[
-      'content-kind-all',
-      'content-kind-anime',
-      'content-kind-dubbed',
-      'content-kind-arabicToons',
-    ]) {
-      expect(
-        tester.getSize(find.byKey(ValueKey<String>(key))).height,
-        greaterThanOrEqualTo(AppPopupRules.rowMinHeight - 0.1),
-      );
-    }
-    await tester.tap(find.byKey(const ValueKey<String>('content-kind-anime')));
-    await tester.pump();
-    expect(selected, <ContentKind>{ContentKind.anime});
-    await tester.tap(find.byKey(const ValueKey<String>('content-kind-dubbed')));
-    await tester.pump();
-    expect(selected, <ContentKind>{ContentKind.anime, ContentKind.dubbed});
-    await tester.tap(
-      find.byKey(const ValueKey<String>('content-kind-arabicToons')),
-    );
-    await tester.pump();
-    expect(selected, <ContentKind>{
-      ContentKind.anime,
-      ContentKind.dubbed,
-      ContentKind.arabicToons,
-    });
   });
 
   test('no popup is opened through a raw or opaque route in lib/', () {

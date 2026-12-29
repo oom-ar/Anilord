@@ -294,11 +294,6 @@ class _NotificationsDiagnosticsScreenState
                 if (run != null) ...<Widget>[
                   _line(theme, 'العناصر الموجودة', '${run.itemsFound}'),
                   _line(theme, 'العناصر الجديدة', '${run.itemsNew}'),
-                  _line(
-                    theme,
-                    'مستبعدة (نوع المحتوى)',
-                    '${run.filteredContentType} مصدر',
-                  ),
                   _line(theme, 'مستبعدة (+18)', '${run.filteredAdult}'),
                   _line(
                     theme,

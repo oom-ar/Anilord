@@ -1112,12 +1112,6 @@ abstract class AppLocalizations {
   /// **'المحتوى'**
   String get settingsSectionContent;
 
-  /// No description provided for @contentSheetHint.
-  ///
-  /// In ar, this message translates to:
-  /// **'المصادر غير المختارة تصبح غير مفعّلة تماماً.'**
-  String get contentSheetHint;
-
   /// No description provided for @googleCancelledToast.
   ///
   /// In ar, this message translates to:
@@ -2906,12 +2900,6 @@ abstract class AppLocalizations {
   /// **'كيف تفضّل المظهر؟'**
   String get setupAppearanceTitle;
 
-  /// No description provided for @setupContentTitle.
-  ///
-  /// In ar, this message translates to:
-  /// **'ماذا تحب أن تشاهد؟'**
-  String get setupContentTitle;
-
   /// No description provided for @setupNotificationsTitle.
   ///
   /// In ar, this message translates to:
@@ -2953,36 +2941,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'أسود'**
   String get setupBlack;
-
-  /// No description provided for @contentTitle.
-  ///
-  /// In ar, this message translates to:
-  /// **'المحتوى'**
-  String get contentTitle;
-
-  /// No description provided for @contentAll.
-  ///
-  /// In ar, this message translates to:
-  /// **'الكل'**
-  String get contentAll;
-
-  /// No description provided for @contentAnime.
-  ///
-  /// In ar, this message translates to:
-  /// **'أنمي'**
-  String get contentAnime;
-
-  /// No description provided for @contentDubbed.
-  ///
-  /// In ar, this message translates to:
-  /// **'أنمي مدبلج'**
-  String get contentDubbed;
-
-  /// No description provided for @contentToons.
-  ///
-  /// In ar, this message translates to:
-  /// **'كرتون زمان'**
-  String get contentToons;
 
   /// No description provided for @contentUnavailable.
   ///

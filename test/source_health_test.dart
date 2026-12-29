@@ -126,7 +126,7 @@ void main() {
       final SourceHealthChecker checker = SourceHealthChecker(
         sources: <AnimeSource>[
           _HealthSource('catalogue'),
-          _HealthSource('cartoon-sp', fail: true),
+          _HealthSource('other-source', fail: true),
         ],
       );
       final SourceHealthReport report = await checker.run();
@@ -150,7 +150,7 @@ void main() {
       expect(text, contains('مصدر 1'));
       expect(text, contains('مصدر 2'));
       expect(text.contains('catalogue'), isFalse);
-      expect(text.contains('cartoon-sp'), isFalse);
+      expect(text.contains('other-source'), isFalse);
       expect(text.contains('fixture.test'), isFalse);
       expect(text.contains('https://'), isFalse);
     },
@@ -162,7 +162,7 @@ void main() {
     final SourceHealthChecker checker = SourceHealthChecker(
       sources: <AnimeSource>[
         _HealthSource('catalogue', empty: true),
-        _HealthSource('cartoon-sp'),
+        _HealthSource('other-source'),
       ],
     );
     await tester.pumpWidget(

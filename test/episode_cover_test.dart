@@ -37,7 +37,7 @@ void main() {
       expect(
         detector.isPlaceholder(
           'https://cdn.test/thumbnails/blank.jpg',
-          sourceId: 'cartoon-x',
+          sourceId: 'other',
         ),
         isTrue,
       );

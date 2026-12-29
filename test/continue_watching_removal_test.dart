@@ -1,6 +1,6 @@
 import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
-import 'package:anilord/core/settings/content_preferences.dart';
+import 'package:anilord/core/settings/available_sources.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/preferences.dart';

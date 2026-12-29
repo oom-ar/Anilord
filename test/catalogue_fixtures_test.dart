@@ -4,8 +4,6 @@ import 'dart:typed_data';
 import 'package:anilord/core/sources/extractors/video_extractors.dart';
 import 'package:anilord/core/sources/models/anime_filters.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
-import 'package:anilord/core/sources/models/enums.dart';
-import 'package:anilord/core/sources/sources/cartoon_source.dart';
 import 'package:anilord/core/sources/sources/catalogue_source.dart';
 import 'package:anilord/core/sources/support/search_index.dart';
 import 'package:dio/dio.dart';
@@ -156,59 +154,6 @@ Dio _catalogueDio() => _dio((RequestOptions options) {
   return null;
 });
 
-Dio _cartoonDio() {
-  final Map<String, Object?> routes = <String, Object?>{
-    '/api/sp/tvshows': <String, Object?>{
-      'data': <Map<String, Object?>>[
-        <String, Object?>{
-          'id': 8,
-          'name': 'فيلم كرتون',
-          'pref': 'قصة الفيلم',
-          'english_title': 'Cartoon Movie',
-          'is_movie': 1,
-          'is_completed': 1,
-          'cover_full_path': '/covers/a.jpg',
-          'tags': 'أكشن, كوميديا',
-          'rating': 8,
-          'ep_count': 2,
-          'release_year': '2024',
-          'planet_name': 'أكشن',
-        },
-        <String, Object?>{'id': 9, 'name': 'فيلم كرتون', 'ep_count': 1},
-      ],
-    },
-    '/api/sp/recentEpisodes': <Map<String, Object?>>[
-      <String, Object?>{
-        'id': 88,
-        'tv_series_id': 8,
-        'name': 'فيلم كرتون',
-        'pref': 'الحلقة 2',
-        'number': 2,
-        'cover_full_path': '/uploads/thumb.jpg',
-        'created_at': '2026-12-20T10:00:00Z',
-      },
-    ],
-    '/api/sp/episodes': <String, Object?>{
-      'episodes': <Map<String, Object?>>[
-        <String, Object?>{
-          'id': 'e1',
-          'number': 1,
-          'pref': 'الحلقة 1',
-          'thumbnail': '/thumb1.jpg',
-        },
-        <String, Object?>{'id': 'e2', 'number': 2, 'pref': 'الحلقة 2'},
-      ],
-    },
-    '/api/sp/episode/link': <String, Object?>{
-      'link': 'https://media.test/v.mp4',
-    },
-  };
-  return _dio((RequestOptions options) {
-    final Object? body = routes[options.uri.path];
-    return body == null ? null : _json(body);
-  });
-}
-
 void main() {
   group('catalogue adapter from fixtures', () {
     CatalogueSource source() {
@@ -259,53 +204,4 @@ void main() {
     });
   });
 
-  group('dubbed adapter from fixtures', () {
-    CartoonSource source() => CartoonSource(
-      _cartoonDio(),
-      bases: const <String>['https://fixture.test'],
-    );
-
-    test('latest, search and details with related', () async {
-      final CartoonSource cartoon = source();
-      final latest = await cartoon.getLatestEpisodes(0);
-      expect(latest.items.single.episodeNumber, 2);
-      expect(latest.items.single.isMovie, isTrue);
-      expect(
-        latest.items.single.genres,
-        containsAll(<String>['أكشن', 'كوميديا']),
-      );
-      expect(latest.items.single.rating, 8);
-      expect(latest.items.single.releasedAt, isNotNull);
-      expect(latest.items.single.coverUrl, contains('fixture.test'));
-
-      final search = await cartoon.search('فيلم', const AnimeFilters(), 0);
-      expect(search.items, hasLength(2));
-      expect(search.items.first.type, AnimeType.movie);
-      expect(search.items.first.year, 2024);
-      expect(search.items.first.alternativeTitle, 'Cartoon Movie');
-
-      final details = await cartoon.getDetails(
-        const AnimeRef(sourceId: 'cartoon-sp', key: 'csp:8', path: 'csp:8'),
-      );
-      expect(details.synopsis, contains('قصة الفيلم'));
-      expect(details.totalEpisodes, 2);
-      expect(details.related, hasLength(1));
-      expect(details.related.single.ref.key, 'csp:9');
-    });
-
-    test('episodes and streams', () async {
-      final CartoonSource cartoon = source();
-      final episodes = await cartoon.getEpisodes(
-        const AnimeRef(sourceId: 'cartoon-sp', key: 'csp:8', path: 'csp:8'),
-      );
-      expect(episodes, hasLength(2));
-      expect(episodes.first.number, 1);
-      expect(episodes.first.thumbnailUrl, 'https://fixture.test/thumb1.jpg');
-
-      final servers = await cartoon.getServers(episodes.first.ref);
-      expect(servers, hasLength(1));
-      expect(servers.first.best?.url, 'https://media.test/v.mp4');
-      expect(servers.first.best?.headers['Referer'], 'https://fixture.test/');
-    });
-  });
 }

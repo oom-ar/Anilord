@@ -4,6 +4,7 @@ import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/l10n/locale_controller.dart';
 import 'package:anilord/core/session/session_providers.dart';
 import 'package:anilord/core/settings/adult_content.dart';
+import 'package:anilord/core/settings/available_sources.dart';
 import 'package:anilord/core/sources/anime_repository.dart';
 import 'package:anilord/core/sources/config/source_config_provider.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
@@ -119,6 +120,7 @@ final downloadCoordinatorProvider = Provider<DownloadCoordinator>((ref) {
     service: () async => ref.read(downloadServiceProvider.future),
     preferences: () => ref.read(downloadPreferencesProvider),
     sourceEnabled: (String sourceId) =>
+        isAvailableSourceId(sourceId) &&
         ref.read(sourceConfigProvider).isEnabled(sourceId),
     adultHidden: (AnimeSummary anime) =>
         ref.read(contentGateProvider).hidesSummary(anime),

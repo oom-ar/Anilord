@@ -62,10 +62,6 @@ abstract final class ProblemReportSchema {
     switch (sourceId) {
       case 'catalogue':
         return 1;
-      case 'cartoon-sp':
-        return 2;
-      case 'arabic-toons':
-        return 3;
       default:
         return 1;
     }

@@ -18,7 +18,6 @@ const List<String> _forbidden = <String>[
   'http',
   'www.',
   'catalogue',
-  'cartoon-sp',
   'exception',
   'firebase',
   'firestore',

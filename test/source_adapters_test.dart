@@ -1,14 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/sources/extractors/video_extractors.dart';
-import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/sources/models/enums.dart';
 import 'package:anilord/core/sources/models/latest_episode.dart';
-import 'package:anilord/core/sources/models/video_stream.dart';
-import 'package:anilord/core/sources/sources/cartoon_source.dart';
 import 'package:anilord/core/sources/sources/catalogue_source.dart';
 import 'package:anilord/core/sources/support/search_index.dart';
 import 'package:dio/dio.dart';
@@ -48,12 +44,6 @@ class _FixtureAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-Dio _dio(Map<String, Object?> routes) {
-  final Dio dio = Dio(BaseOptions(baseUrl: 'https://fixture.test'));
-  dio.httpClientAdapter = _FixtureAdapter(routes);
-  return dio;
-}
-
 CatalogueSource _catalogueSource() {
   final Dio dio = Dio(BaseOptions(baseUrl: 'https://fixture.test'));
   dio.httpClientAdapter = _FixtureAdapter(<String, Object?>{});
@@ -62,30 +52,6 @@ CatalogueSource _catalogueSource() {
   return CatalogueSource(index, firestore, VideoExtraction(dio));
 }
 
-
-class _HeaderAdapter implements HttpClientAdapter {
-  _HeaderAdapter(this.handle);
-
-  final ResponseBody Function(RequestOptions options) handle;
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async => handle(options);
-
-  @override
-  void close({bool force = false}) {}
-}
-
-ResponseBody _jsonBody(Object body) => ResponseBody.fromString(
-  jsonEncode(body),
-  200,
-  headers: <String, List<String>>{
-    Headers.contentTypeHeader: <String>[Headers.jsonContentType],
-  },
-);
 
 void main() {
   group('Catalogue adapter parsing', () {
@@ -159,213 +125,6 @@ void main() {
         });
         expect(high.rating, 8.5);
       },
-    );
-  });
-
-  group('Dubbed adapter parsing from fixtures', () {
-    test(
-      'space catalogue unwraps list envelopes, covers and movie flag',
-      () async {
-        final Map<String, Object?> routes = <String, Object?>{
-          '/api/sp/tvshows': <String, Object?>{
-            'data': <Map<String, Object?>>[
-              <String, Object?>{
-                'id': 8,
-                'name': 'فيلم كرتون',
-                'is_movie': 1,
-                'cover_full_path': '/covers/a.jpg',
-                'tags': 'أكشن, كوميديا',
-                'rating': 8,
-                'ep_count': 1,
-              },
-            ],
-          },
-          '/api/sp/recentEpisodes': <Map<String, Object?>>[
-            <String, Object?>{
-              'id': 88,
-              'tv_series_id': 8,
-              'name': 'فيلم كرتون',
-              'number': 1,
-            },
-          ],
-        };
-        final CartoonSource source = CartoonSource(
-          _dio(routes),
-          bases: const <String>['https://fixture.test'],
-        );
-        final latest = await source.getLatestEpisodes(0);
-        expect(latest.items.single.isMovie, isTrue);
-        expect(
-          latest.items.single.genres,
-          containsAll(<String>['أكشن', 'كوميديا']),
-        );
-        expect(latest.items.single.rating, 8);
-        expect(latest.items.single.coverUrl, contains('https://fixture.test/'));
-
-        final details = await source.getDetails(
-          const AnimeRef(sourceId: 'cartoon-sp', key: 'csp:8', path: 'csp:8'),
-        );
-        expect(details.summary.type, AnimeType.movie);
-        expect(details.summary.coverUrl, 'https://fixture.test/covers/a.jpg');
-      },
-    );
-
-    test('a malformed record never hides the rest of the feed', () async {
-      final Map<String, Object?> routes = <String, Object?>{
-        '/api/sp/tvshows': <Map<String, Object?>>[
-          <String, Object?>{'id': 8, 'name': 'كرتون'},
-        ],
-        '/api/sp/recentEpisodes': <Object?>[
-          'garbage',
-          <String, Object?>{
-            'id': 88,
-            'tv_series_id': 8,
-            'name': 'كرتون',
-            'number': 4,
-          },
-        ],
-      };
-      final CartoonSource source = CartoonSource(
-        _dio(routes),
-        bases: const <String>['https://fixture.test'],
-      );
-      final latest = await source.getLatestEpisodes(0);
-      expect(latest.items, hasLength(1));
-      expect(latest.items.single.episodeNumber, 4);
-    });
-  });
-
-
-    test(
-      'master playlist expands to every real quality with its bandwidth',
-      () async {
-        final List<String> seenHeaders = <String>[];
-        final Dio dio = Dio(BaseOptions(baseUrl: 'https://fixture.test'));
-        dio.httpClientAdapter = _HeaderAdapter((RequestOptions options) {
-          seenHeaders.add(
-            options.headers.entries
-                .where((e) => e.key.toLowerCase() == 'x-cartoony-client')
-                .map((e) => e.value.toString())
-                .join(),
-          );
-          if (options.uri.path == '/api/sp/episode/link') {
-            return _jsonBody(<String, Object?>{
-              'link': 'https://cdn.test/master/playlist',
-            });
-          }
-          if (options.uri.path == '/master/playlist') {
-            return ResponseBody.fromString(
-              '#EXTM3U\n'
-              '#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080\n'
-              '1080p/playlist.m3u8\n'
-              '#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720\n'
-              '720p/playlist.m3u8\n'
-              '#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\n'
-              '360p/playlist.m3u8\n',
-              200,
-            );
-          }
-          return ResponseBody.fromString('', 404);
-        });
-        final CartoonSource source = CartoonSource(
-          dio,
-          bases: const <String>['https://fixture.test'],
-        );
-        final List<VideoServer> servers = await source.getServers(
-          const EpisodeRef(
-            sourceId: 'cartoon-sp',
-            animeKey: 'csp:8',
-            key: 'e1',
-          ),
-        );
-        expect(servers, hasLength(3));
-        expect(
-          servers.map((s) => s.best!.quality).toList(),
-          <String>['1080p', '720p', '360p'],
-        );
-        expect(servers.first.best!.bandwidthBps, 5000000);
-        expect(
-          servers.first.best!.url,
-          'https://cdn.test/master/1080p/playlist.m3u8',
-        );
-        expect(seenHeaders, contains('web-frontend-v1'));
-      },
-    );
-
-    test('single quality keeps the real published label, never a dash', () async {
-      final Dio dio = Dio(BaseOptions(baseUrl: 'https://fixture.test'));
-      dio.httpClientAdapter = _HeaderAdapter((RequestOptions options) {
-        if (options.uri.path == '/api/sp/episode/link') {
-          return _jsonBody(<String, Object?>{
-            'link': 'https://cdn.test/only/playlist.m3u8',
-          });
-        }
-        if (options.uri.path == '/only/playlist.m3u8') {
-          return ResponseBody.fromString(
-            '#EXTM3U\n#EXT-X-TARGETDURATION:6\n'
-            '#EXTINF:6.0,\nseg1.ts\n#EXT-X-ENDLIST\n',
-            200,
-          );
-        }
-        return ResponseBody.fromString('', 404);
-      });
-      final CartoonSource source = CartoonSource(
-        dio,
-        bases: const <String>['https://fixture.test'],
-      );
-      final List<VideoServer> servers = await source.getServers(
-        const EpisodeRef(
-          sourceId: 'cartoon-sp',
-          animeKey: 'csp:8',
-          key: 'e1',
-        ),
-      );
-      expect(servers.single.best!.quality, 'auto');
-      expect(servers.single.best!.quality, isNot('—'));
-    });
-
-  test('content kind mapping matches the required catalogue ids', () {
-    expect(
-      const ContentPreferences(kinds: <ContentKind>{ContentKind.anime})
-          .sourceIds,
-      <String>{'catalogue'},
-    );
-    expect(
-      const ContentPreferences(kinds: <ContentKind>{ContentKind.dubbed})
-          .sourceIds,
-      <String>{'cartoon-sp'},
-    );
-    expect(
-      const ContentPreferences(kinds: <ContentKind>{ContentKind.arabicToons})
-          .sourceIds,
-      <String>{'arabic-toons'},
-    );
-    expect(const ContentPreferences.all().sourceIds, <String>{
-      'catalogue',
-      'cartoon-sp',
-      'arabic-toons',
-    });
-    expect(ContentKind.values.map((ContentKind k) => k.name).toSet(), <String>{
-      'anime',
-      'dubbed',
-      'arabicToons',
-    });
-    // A legacy saved value with the removed option falls back to «الكل».
-    for (final Object? legacy in <Object?>[
-      '["cartoons"]',
-      '["anime","cartoons"]',
-      '["future"]',
-      '[]',
-      'not-json',
-    ]) {
-      expect(
-        ContentPreferences.fromStored(legacy as String?).kinds,
-        ContentKind.values.toSet(),
-      );
-    }
-    expect(
-      ContentPreferences.fromStored('["anime"]').kinds,
-      <ContentKind>{ContentKind.anime},
     );
   });
 }

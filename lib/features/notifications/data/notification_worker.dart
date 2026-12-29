@@ -7,7 +7,7 @@ import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/settings/adult_content.dart';
-import 'package:anilord/core/settings/content_preferences.dart';
+import 'package:anilord/core/settings/available_sources.dart';
 import 'package:anilord/core/sources/anime_repository.dart';
 import 'package:anilord/core/sources/config/source_config.dart';
 import 'package:anilord/core/sources/models/latest_episode.dart';
@@ -336,15 +336,7 @@ abstract final class NotificationRunner {
     final ContentGate gate = ContentGate(
       hidesAdult: !(preferences.getBool(StorageKeys.adultContent) ?? false),
     );
-    final SourceConfig config = applyContentPreferences(
-      _sourceConfig(preferences),
-      ContentPreferences.fromStored(
-        preferences.getString(StorageKeys.contentKinds),
-      ),
-    );
-    final int disabledByContentType = config.sources.values
-        .where((SourceOverride source) => !source.enabled)
-        .length;
+    final SourceConfig config = _sourceConfig(preferences);
 
     // The shared gate handles politeness limits, the circuit breaker and
     // per-source isolation; the observer only remembers each answer for the
@@ -385,7 +377,7 @@ abstract final class NotificationRunner {
         result: 'error',
         errorType: error.runtimeType.toString(),
         sources: statuses,
-        counts: NotificationRunCounts(filteredContentType: disabledByContentType),
+        counts: const NotificationRunCounts(),
         now: now,
       );
       return;
@@ -425,7 +417,6 @@ abstract final class NotificationRunner {
         sources: statuses,
         counts: NotificationRunCounts(
           itemsFound: items.length,
-          filteredContentType: disabledByContentType,
           filteredBelowBaseline: selection.skippedAsBaseline,
         ),
         now: now,
@@ -445,7 +436,6 @@ abstract final class NotificationRunner {
         sources: statuses,
         counts: NotificationRunCounts(
           itemsFound: items.length,
-          filteredContentType: disabledByContentType,
           filteredAdult: selection.filteredAdult,
           filteredIncognito: selection.filteredIncognito,
           filteredAlreadyNotified: selection.filteredAlreadyNotified,
@@ -472,7 +462,6 @@ abstract final class NotificationRunner {
         counts: NotificationRunCounts(
           itemsFound: items.length,
           itemsNew: queued,
-          filteredContentType: disabledByContentType,
           filteredAdult: selection.filteredAdult,
           filteredIncognito: selection.filteredIncognito,
           filteredAlreadyNotified: selection.filteredAlreadyNotified,
@@ -504,7 +493,6 @@ abstract final class NotificationRunner {
       counts: NotificationRunCounts(
         itemsFound: items.length,
         itemsNew: selection.fresh.length,
-        filteredContentType: disabledByContentType,
         filteredAdult: selection.filteredAdult,
         filteredIncognito: selection.filteredIncognito,
         filteredAlreadyNotified: selection.filteredAlreadyNotified,

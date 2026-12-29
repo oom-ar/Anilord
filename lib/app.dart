@@ -10,7 +10,6 @@ import 'package:anilord/core/session/session_providers.dart';
 import 'package:anilord/core/session/session_scope.dart';
 import 'package:anilord/core/settings/adult_content.dart';
 import 'package:anilord/core/settings/app_settings.dart';
-import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/sources/anime_repository.dart';
 import 'package:anilord/core/sources/config/source_config_provider.dart';
 import 'package:anilord/core/sources/providers.dart';
@@ -317,7 +316,6 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       if (previous?.id == next.id) return;
       // Learned cover signals belong to the previous session only.
       CoverPlaceholderDetector.instance.reset();
-      ref.invalidate(contentPreferencesProvider);
       ref.invalidate(adultContentPreferenceProvider);
       ref.invalidate(recentSearchesProvider);
       ref.invalidate(notificationSettingsProvider);
@@ -329,22 +327,6 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       ref.invalidate(continueWatchingProvider);
       ref.invalidate(downloadStoreFutureProvider);
       ref.invalidate(downloadItemsProvider);
-    });
-
-    // Changing the content-type choice enables or disables a catalogue
-    // immediately: the repository is rebuilt and every visible list refills.
-    ref.listen<ContentPreferences>(contentPreferencesProvider, (
-      ContentPreferences? previous,
-      ContentPreferences next,
-    ) {
-      if (previous?.kinds == next.kinds) return;
-      ref.invalidate(animeRepositoryProvider);
-      ref.invalidate(latestFeedProvider);
-      ref.invalidate(featuredBatchesProvider);
-      ref.invalidate(featuredFeedProvider);
-      ref.invalidate(searchFeedProvider);
-      ref.invalidate(libraryEntriesProvider);
-      ref.invalidate(continueWatchingProvider);
     });
 
     // Turning +18 content on or off, or the age lock lifting, applies to every

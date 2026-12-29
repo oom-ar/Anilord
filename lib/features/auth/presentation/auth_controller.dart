@@ -5,7 +5,6 @@ import 'package:anilord/core/diagnostics/diagnostics_log.dart';
 import 'package:anilord/core/session/account_data_purge.dart';
 import 'package:anilord/core/session/firestore_cache.dart';
 import 'package:anilord/core/session/session_scope.dart';
-import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/features/auth/data/firebase_auth_repository.dart';
@@ -620,7 +619,6 @@ class AuthController extends AsyncNotifier<AppUser?> {
       await FirebaseCrashlytics.instance.setUserIdentifier('');
       for (final String key in <String>[
         'sync_enabled',
-        'content_kinds',
         'app_version',
         'build_number',
       ]) {
@@ -674,13 +672,6 @@ class AuthController extends AsyncNotifier<AppUser?> {
           'sync_enabled',
           user.syncEnabled,
         );
-        try {
-          final ContentPreferences prefs = ref.read(contentPreferencesProvider);
-          await FirebaseCrashlytics.instance.setCustomKey(
-            'content_kinds',
-            prefs.kinds.map((ContentKind k) => k.name).join(','),
-          );
-        } catch (_) {}
       }
     } catch (_) {
       // Crashlytics is best-effort.

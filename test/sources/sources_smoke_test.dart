@@ -13,7 +13,6 @@ import 'package:anilord/core/sources/models/episode.dart';
 import 'package:anilord/core/sources/models/latest_episode.dart';
 import 'package:anilord/core/sources/models/paged_result.dart';
 import 'package:anilord/core/sources/models/video_stream.dart';
-import 'package:anilord/core/sources/sources/cartoon_source.dart';
 import 'package:anilord/core/sources/sources/catalogue_source.dart';
 import 'package:anilord/core/sources/support/search_index.dart';
 import 'package:anilord/core/sources/support/source_http.dart';
@@ -42,7 +41,6 @@ void main() {
   );
   final List<AnimeSource> sources = <AnimeSource>[
     CatalogueSource(index, firestore, extraction),
-    CartoonSource(SourceHttp.textClient()),
   ];
 
   test('measure every catalogue', () async {

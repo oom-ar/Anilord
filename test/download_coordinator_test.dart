@@ -24,8 +24,8 @@ const AnimeSummary _catalogueAnime = AnimeSummary(
   coverUrl: '',
 );
 
-const AnimeSummary _cartoonAnime = AnimeSummary(
-  ref: AnimeRef(sourceId: 'cartoon-sp', key: 'work-88'),
+const AnimeSummary _feedAnime = AnimeSummary(
+  ref: AnimeRef(sourceId: 'catalogue', key: 'work-88'),
   title: 'مغامرات الكرتون',
   coverUrl: '',
 );
@@ -37,8 +37,8 @@ const EpisodeRef _catalogueFeedRef = EpisodeRef(
   animePath: '/anime/one',
 );
 
-const EpisodeRef _cartoonFeedRef = EpisodeRef(
-  sourceId: 'cartoon-sp',
+const EpisodeRef _feedRef = EpisodeRef(
+  sourceId: 'catalogue',
   animeKey: 'work-88',
   key: 'ep-55',
 );
@@ -228,13 +228,13 @@ void main() {
       expect(service.calls.single['quality'], DownloadQuality.p1080);
     });
 
-    test('cartoon-sp feed ref resolves on tap with default quality', () async {
+    test('catalogue feed ref resolves on tap with default quality', () async {
       final _FakeService service = _FakeService();
       final DownloadCoordinator coordinator = _coordinator(
         service: service,
         episodes: <Episode>[
           const Episode(
-            ref: EpisodeRef(sourceId: 'cartoon-sp', animeKey: 'work-88', key: 'e55'),
+            ref: EpisodeRef(sourceId: 'catalogue', animeKey: 'work-88', key: 'e55'),
             number: 55,
             title: 'الحلقة 55',
           ),
@@ -242,8 +242,8 @@ void main() {
       );
       await _actions(
         coordinator,
-        _cartoonAnime,
-        _cartoonFeedRef,
+        _feedAnime,
+        _feedRef,
         55,
       ).tap();
       expect(service.calls.single['episode'], isNotNull);

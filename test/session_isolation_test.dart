@@ -105,7 +105,7 @@ void main() {
           StorageKeys.recentSearches: <String>['query'],
           StorageKeys.notificationSeenEpisodes: <String>['episode'],
           StorageKeys.librarySort: 'title',
-          StorageKeys.contentKinds: '[]',
+          StorageKeys.adultContent: '[]',
           'sync_outbox': '[{"id":"x"}]',
         });
         final SharedPreferences preferences =
@@ -132,7 +132,7 @@ void main() {
           StorageKeys.recentSearches,
           StorageKeys.notificationSeenEpisodes,
           StorageKeys.librarySort,
-          StorageKeys.contentKinds,
+          StorageKeys.adultContent,
           'sync_outbox',
         ]) {
           expect(preferences.containsKey(removed), isFalse, reason: removed);

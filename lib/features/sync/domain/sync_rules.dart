@@ -151,7 +151,6 @@ const Set<String> kSyncedSettingKeys = <String>{
   'appearance.digits',
   'appearance.density',
   'appearance.locale',
-  'settings.contentKinds',
   'settings.adultContent',
   'library.sort',
   'library.sortAscending',

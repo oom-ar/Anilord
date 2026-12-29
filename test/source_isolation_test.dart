@@ -115,8 +115,8 @@ class _FakeSource implements AnimeSource {
 
 void main() {
   for (final bool catalogueFails in <bool>[true, false]) {
-    final String bad = catalogueFails ? 'catalogue' : 'cartoon-sp';
-    final String good = catalogueFails ? 'cartoon-sp' : 'catalogue';
+    final String bad = catalogueFails ? 'catalogue' : 'other';
+    final String good = catalogueFails ? 'other' : 'catalogue';
     final String direction = '$bad fails / $good survives';
 
     test('latest: $direction', () async {
@@ -253,7 +253,7 @@ void main() {
       jitter: () => 0,
     );
     var catalogueCalls = 0;
-    var dubbedCalls = 0;
+    var otherCalls = 0;
 
     Future<String> run(String id, {required bool fail}) => network.run<String>(
       sourceId: id,
@@ -262,7 +262,7 @@ void main() {
         if (id == 'catalogue') {
           catalogueCalls++;
         } else {
-          dubbedCalls++;
+          otherCalls++;
         }
         if (fail) throw const NetworkFailure();
         return id;
@@ -279,9 +279,9 @@ void main() {
     );
     expect(catalogueCalls, 1);
 
-    expect(await run('cartoon-sp', fail: false), 'cartoon-sp');
-    expect(dubbedCalls, 1);
-    expect(await run('cartoon-sp', fail: false), 'cartoon-sp');
-    expect(dubbedCalls, 2);
+    expect(await run('other', fail: false), 'other');
+    expect(otherCalls, 1);
+    expect(await run('other', fail: false), 'other');
+    expect(otherCalls, 2);
   });
 }

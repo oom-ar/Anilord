@@ -1,9 +1,9 @@
 import 'package:anilord/core/diagnostics/diagnostics_log.dart';
 import 'package:anilord/core/settings/adult_content.dart';
-import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/sources/anime_repository.dart';
 import 'package:anilord/core/sources/anime_source.dart';
 import 'package:anilord/core/sources/config/source_config.dart';
+import 'package:anilord/core/sources/config/source_config_provider.dart';
 import 'package:anilord/core/sources/extractors/video_extractors.dart';
 import 'package:anilord/core/sources/failures/anime_failure.dart';
 import 'package:anilord/core/sources/latest_enricher.dart';
@@ -15,8 +15,6 @@ import 'package:anilord/core/sources/models/episode.dart';
 import 'package:anilord/core/sources/models/latest_episode.dart';
 import 'package:anilord/core/sources/models/paged_result.dart';
 import 'package:anilord/core/sources/models/video_stream.dart';
-import 'package:anilord/core/sources/sources/arabic_toons_source.dart';
-import 'package:anilord/core/sources/sources/cartoon_source.dart';
 import 'package:anilord/core/sources/sources/catalogue_source.dart';
 import 'package:anilord/core/sources/support/search_index.dart';
 import 'package:anilord/core/sources/support/source_http.dart';
@@ -40,40 +38,6 @@ AnimeRepository buildAnimeRepository({
     sources.add(CatalogueSource(index, firestore, extraction));
   }
 
-  if (config.isEnabled('cartoon-sp')) {
-    final SourceOverride? override = config.overrideFor('cartoon-sp');
-    final List<String> bases = <String>[
-      if (override?.baseUrl != null) override!.baseUrl!,
-      ...?override?.mirrors,
-    ];
-    final Map<String, String> headers = <String, String>{
-      ...?override?.headers,
-      if (override?.userAgent != null) 'User-Agent': override!.userAgent!,
-    };
-    sources.add(
-      CartoonSource(
-        SourceHttp.textClient(headers: headers),
-        bases: bases,
-        headers: headers,
-      ),
-    );
-  }
-
-  if (config.isEnabled('arabic-toons')) {
-    final SourceOverride? override = config.overrideFor('arabic-toons');
-    final Map<String, String> headers = <String, String>{
-      ...?override?.headers,
-      if (override?.userAgent != null) 'User-Agent': override!.userAgent!,
-    };
-    sources.add(
-      ArabicToonsSource(
-        SourceHttp.textClient(headers: headers),
-        baseUrl: override?.baseUrl ?? ArabicToonsSource.defaultBase,
-        headers: headers,
-      ),
-    );
-  }
-
   return AnimeRepository(
     sources: List<AnimeSource>.unmodifiable(sources),
     gate: gate,
@@ -84,7 +48,7 @@ AnimeRepository buildAnimeRepository({
 /// The single repository every screen reads from. It is rebuilt when the
 /// remote configuration changes, so a new domain applies without a restart.
 final animeRepositoryProvider = Provider<AnimeRepository>((ref) {
-  final SourceConfig config = ref.watch(effectiveSourceConfigProvider);
+  final SourceConfig config = ref.watch(sourceConfigProvider);
   // Rebuild on a gate change so every cached feed is refilled under the new
   // rule; the gate itself is read per call, so nothing stale can slip through.
   ref.watch(contentGateProvider);

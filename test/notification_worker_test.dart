@@ -3,10 +3,8 @@ import 'dart:ui' show Locale;
 import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/settings/adult_content.dart';
-import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/sources/anime_repository.dart';
 import 'package:anilord/core/sources/anime_source.dart';
-import 'package:anilord/core/sources/config/source_config.dart';
 import 'package:anilord/core/sources/failures/anime_failure.dart';
 import 'package:anilord/core/sources/models/anime_details.dart';
 import 'package:anilord/core/sources/models/anime_filters.dart';
@@ -297,18 +295,6 @@ void main() {
       expect(result.fresh, isEmpty);
       expect(result.filteredIncognito, 2);
       expect(result.isBaseline, isFalse);
-    });
-
-    test('content type disables only the excluded catalogues', () {
-      final SourceConfig narrowed = applyContentPreferences(
-        SourceConfig.bundled,
-        const ContentPreferences(kinds: <ContentKind>{ContentKind.anime}),
-      );
-      expect(narrowed.isEnabled('catalogue'), isTrue);
-      expect(narrowed.isEnabled('cartoon-sp'), isFalse);
-      // No stored choice means every catalogue, never an empty feed.
-      final ContentPreferences stored = ContentPreferences.fromStored(null);
-      expect(stored.kinds, ContentKind.values.toSet());
     });
 
     test('the repository hides +18 items under the gate', () async {

@@ -2,7 +2,6 @@ import 'package:anilord/core/l10n/locale_controller.dart';
 import 'package:anilord/core/session/session_providers.dart';
 import 'package:anilord/core/settings/adult_content.dart';
 import 'package:anilord/core/settings/app_settings.dart';
-import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/theme/theme_controller.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/features/explore/data/recent_searches.dart';
@@ -30,7 +29,6 @@ final syncServiceProvider = Provider<SyncService>((ref) {
         ref.invalidate(themeControllerProvider);
         ref.invalidate(amoledModeProvider);
         ref.invalidate(localeControllerProvider);
-        ref.invalidate(contentPreferencesProvider);
         ref.invalidate(appSettingsProvider);
         ref.invalidate(adultContentPreferenceProvider);
         ref.invalidate(recentSearchesProvider);

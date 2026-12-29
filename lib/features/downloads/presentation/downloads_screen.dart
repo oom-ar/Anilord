@@ -4,7 +4,7 @@ import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/navigation/navigation_guard.dart';
 import 'package:anilord/core/settings/app_settings.dart';
-import 'package:anilord/core/settings/content_preferences.dart';
+import 'package:anilord/core/settings/available_sources.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/sources/models/episode.dart';

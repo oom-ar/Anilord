@@ -59,7 +59,6 @@ class NotificationRunCounts {
   const NotificationRunCounts({
     this.itemsFound = 0,
     this.itemsNew = 0,
-    this.filteredContentType = 0,
     this.filteredAdult = 0,
     this.filteredIncognito = 0,
     this.filteredAlreadyNotified = 0,
@@ -69,9 +68,6 @@ class NotificationRunCounts {
 
   final int itemsFound;
   final int itemsNew;
-
-  /// How many catalogues were skipped because of the content-type choice.
-  final int filteredContentType;
   final int filteredAdult;
   final int filteredIncognito;
   final int filteredAlreadyNotified;
@@ -81,7 +77,6 @@ class NotificationRunCounts {
   Map<String, Object?> toJson() => <String, Object?>{
     'itemsFound': itemsFound,
     'itemsNew': itemsNew,
-    'filteredContentType': filteredContentType,
     'filteredAdult': filteredAdult,
     'filteredIncognito': filteredIncognito,
     'filteredAlreadyNotified': filteredAlreadyNotified,
@@ -94,7 +89,6 @@ class NotificationRunCounts {
     return NotificationRunCounts(
       itemsFound: pick('itemsFound'),
       itemsNew: pick('itemsNew'),
-      filteredContentType: pick('filteredContentType'),
       filteredAdult: pick('filteredAdult'),
       filteredIncognito: pick('filteredIncognito'),
       filteredAlreadyNotified: pick('filteredAlreadyNotified'),
@@ -291,7 +285,6 @@ String buildNotificationReportText({
     out
       ..writeln('العناصر الموجودة: ${run.itemsFound}')
       ..writeln('العناصر الجديدة: ${run.itemsNew}')
-      ..writeln('مصادر مستبعدة (نوع المحتوى): ${run.filteredContentType}')
       ..writeln('مستبعدة (+18): ${run.filteredAdult}')
       ..writeln('مستبعدة (التصفح المتخفي): ${run.filteredIncognito}')
       ..writeln('مستبعدة (مُشعَر بها سابقاً): ${run.filteredAlreadyNotified}')

@@ -85,11 +85,11 @@ void main() {
     final List<AnimeSummary> result = rankOtherSourceVersions(
       subject: subject,
       candidates: <AnimeSummary>[
-        _anime('Naruto', source: 'cartoon-sp', dubbed: true, key: 'alt-1'),
-        _anime('Naruto Season 2', source: 'cartoon-sp', dubbed: true),
+        _anime('Naruto', source: 'other', dubbed: true, key: 'alt-1'),
+        _anime('Naruto Season 2', source: 'other', dubbed: true),
         _anime(
           'Naruto Madagascar Adventures',
-          source: 'cartoon-sp',
+          source: 'other',
           key: 'unrelated',
         ),
       ],
@@ -147,7 +147,7 @@ void main() {
       otherSourceCandidates: <AnimeSummary>[
         _anime(
           'Another Show',
-          source: 'cartoon-sp',
+          source: 'other',
           genres: <String>['Comedy'],
         ),
       ],

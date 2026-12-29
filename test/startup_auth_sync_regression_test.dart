@@ -272,7 +272,7 @@ void main() {
       for (final String key in kSyncedSettingKeys) {
         expect(isSyncedSettingKey(key), isTrue, reason: key);
       }
-      expect(kSyncedSettingKeys.length, 18);
+      expect(kSyncedSettingKeys.length, 17);
       for (final String key in <String>[
         'app.updateNotified',
         'app.updateLatest',

@@ -3,7 +3,6 @@
 abstract final class StorageKeys {
   static const String themeMode = 'appearance.themeMode';
   static const String amoledBlack = 'appearance.amoledBlack';
-  static const String contentKinds = 'settings.contentKinds';
   static const String adultContent = 'settings.adultContent';
   static const String setupDone = 'settings.setupDone';
   static const String cardLayout = 'appearance.cardLayout';
@@ -106,4 +105,7 @@ abstract final class StorageKeys {
 
   /// Set after the one-time cleanup of the removed catalogue's local data.
   static const String removedSourceCleanup = 'migration.removedSourceV1';
+
+  /// Set after the one-time cleanup of the other removed catalogues.
+  static const String removedSourceCleanupV2 = 'migration.removedSourceV2';
 }

@@ -67,8 +67,8 @@ class _MediaAdapter implements HttpClientAdapter {
 }
 
 EpisodeRef _ref() => const EpisodeRef(
-  sourceId: 'cartoon-sp',
-  animeKey: 'csp:8',
+  sourceId: 'catalogue',
+  animeKey: 'media-8',
   key: 'e1',
 );
 
@@ -85,14 +85,14 @@ void main() {
             url: 'https://media.test/720p/playlist.m3u8',
             quality: '720p',
             format: VideoFormat.hls,
-            headers: <String, String>{'Referer': 'https://carateen.tv/'},
+            headers: <String, String>{'Referer': 'https://media.test/'},
             bandwidthBps: 2800000,
           ),
           ResolvedStream(
             url: 'https://media.test/auto/playlist.m3u8',
             quality: 'auto',
             format: VideoFormat.hls,
-            headers: <String, String>{'Referer': 'https://carateen.tv/'},
+            headers: <String, String>{'Referer': 'https://media.test/'},
             bandwidthBps: 1400000,
           ),
         ],
@@ -126,7 +126,7 @@ void main() {
             url: 'https://media.test/plain.mp4',
             quality: '480p',
             format: VideoFormat.mp4,
-            headers: <String, String>{'Referer': 'https://carateen.tv/'},
+            headers: <String, String>{'Referer': 'https://media.test/'},
           ),
         ],
       ),
