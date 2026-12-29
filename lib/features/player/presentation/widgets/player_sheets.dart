@@ -95,6 +95,7 @@ class PlayerSheetActions {
     required this.onToggleDialogue,
     required this.onToggleBackgroundAudio,
     required this.onToggleRotationLock,
+    this.onMore,
   });
 
   final ValueChanged<int> onSelectServer;
@@ -111,6 +112,7 @@ class PlayerSheetActions {
   final ValueChanged<bool> onToggleDialogue;
   final ValueChanged<bool> onToggleBackgroundAudio;
   final ValueChanged<bool> onToggleRotationLock;
+  final VoidCallback? onMore;
 }
 
 const List<double> kPlayerSpeeds = <double>[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -141,73 +143,26 @@ Future<void> showPlayerSettingsSheet(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              if (s.qualityAsServer)
+              if (!s.qualityAsServer && s.qualityHeights.isNotEmpty)
                 _SettingsSection(
                   title: l10n.qualityTitle,
                   children: <Widget>[
                     Wrap(
                       spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xxs,
+                      runSpacing: AppSpacing.xs,
                       children: <Widget>[
-                        for (int index = 0; index < s.serverCount; index++)
-                          _ServerQualityRow(
-                            label: index < s.serverLabels.length
-                                ? s.serverLabels[index]
-                                : l10n.qualityAuto,
-                            selected: index == s.serverIndex,
-                            loading: index == s.loadingServer,
-                            showIndicator: false,
-                            quality: ServerQuality.unmeasured,
-                            onTap: () => actions.onSelectServer(index),
-                          ),
-                      ],
-                    ),
-                  ],
-                )
-              else ...<Widget>[
-                _SettingsSection(
-                  title: l10n.settingsSectionServer,
-                  children: <Widget>[
-                    Wrap(
-                      spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xxs,
-                      children: <Widget>[
-                        for (int index = 0; index < s.serverCount; index++)
-                          _ServerQualityRow(
-                            label: appNumbersOf(context)
-                                .text(l10n.serverLabel(index + 1)),
-                            selected: index == s.serverIndex,
-                            loading: index == s.loadingServer,
-                            quality: index < s.serverQualities.length
-                                ? s.serverQualities[index]
-                                : ServerQuality.unmeasured,
-                            onTap: () => actions.onSelectServer(index),
+                        for (final int height in s.qualityHeights)
+                          _ChoiceChip(
+                            label: qualityLabel(height).isEmpty
+                                ? l10n.qualityAuto
+                                : qualityLabel(height),
+                            selected: height == s.selectedHeight,
+                            onTap: () => actions.onSelectQuality(height),
                           ),
                       ],
                     ),
                   ],
                 ),
-                if (s.qualityHeights.isNotEmpty)
-                  _SettingsSection(
-                    title: l10n.qualityTitle,
-                    children: <Widget>[
-                      Wrap(
-                        spacing: AppSpacing.xs,
-                        runSpacing: AppSpacing.xs,
-                        children: <Widget>[
-                          for (final int height in s.qualityHeights)
-                            _ChoiceChip(
-                              label: qualityLabel(height).isEmpty
-                                  ? l10n.qualityAuto
-                                  : qualityLabel(height),
-                              selected: height == s.selectedHeight,
-                              onTap: () => actions.onSelectQuality(height),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-              ],
               _SettingsSection(
                 title: l10n.speedTitle,
                 children: <Widget>[
@@ -354,6 +309,17 @@ Future<void> showPlayerSettingsSheet(
                   ),
                 ],
               ),
+              if (actions.onMore != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.xs),
+                ListTile(
+                  leading: const Icon(AppIcons.dotsThreeVertical, size: 22),
+                  title: Text(l10n.moreTooltip),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    actions.onMore!();
+                  },
+                ),
+              ],
               _SettingsSection(
                 title: l10n.settingsSectionOptions,
                 children: <Widget>[
@@ -973,110 +939,3 @@ class _StatusPill extends StatelessWidget {
   }
 }
 
-class _ServerQualityRow extends StatelessWidget {
-  const _ServerQualityRow({
-    required this.label,
-    required this.selected,
-    required this.quality,
-    required this.onTap,
-    this.loading = false,
-    this.showIndicator = true,
-  });
-
-  final String label;
-  final bool selected;
-  final bool loading;
-  final bool showIndicator;
-  final ServerQuality quality;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
-    final Color color = switch (quality) {
-      ServerQuality.good => Colors.green,
-      ServerQuality.medium => Colors.amber,
-      ServerQuality.weak => scheme.error,
-      ServerQuality.unavailable => scheme.onSurfaceVariant.withValues(
-        alpha: 0.4,
-      ),
-      ServerQuality.unmeasured => scheme.outline,
-    };
-    final String text = switch (quality) {
-      ServerQuality.good => l10n.serverQualityGood,
-      ServerQuality.medium => l10n.serverQualityMedium,
-      ServerQuality.weak => l10n.serverQualityWeak,
-      ServerQuality.unavailable => l10n.serverQualityUnavailable,
-      ServerQuality.unmeasured => l10n.serverQualityUnmeasured,
-    };
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: AppRadii.pillShape,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xs,
-          vertical: AppSpacing.xxs,
-        ),
-        decoration: BoxDecoration(
-          color: selected
-              ? scheme.primary
-              : scheme.surfaceContainerHighest.withValues(alpha: 0.65),
-          borderRadius: AppRadii.pillShape,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.fade,
-              softWrap: false,
-              textDirection: TextDirection.ltr,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: selected ? scheme.onPrimary : scheme.onSurface,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              ),
-            ),
-            if (loading) ...<Widget>[
-              const SizedBox(width: AppSpacing.xxs),
-              SizedBox(
-                width: 10,
-                height: 10,
-                child: CircularProgressIndicator(
-                  strokeWidth: 1.6,
-                  color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            if (showIndicator) ...<Widget>[
-              const SizedBox(width: AppSpacing.xxs),
-              SizedBox(
-                width: 36,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(AppIcons.circle, size: 10, color: color),
-                    const SizedBox(width: 2),
-                    Flexible(
-                      child: Text(
-                        text,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: color,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}

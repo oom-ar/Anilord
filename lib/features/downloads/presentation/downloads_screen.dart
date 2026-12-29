@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
+import 'package:anilord/core/navigation/navigation_guard.dart';
 import 'package:anilord/core/settings/app_settings.dart';
 import 'package:anilord/core/settings/content_preferences.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
@@ -941,7 +942,8 @@ class _EpisodeRow extends ConsumerWidget {
           if (selecting) {
             onToggle(item);
           } else {
-            context.push<void>(
+            AppNavigation.pushOnce(
+              context,
               '/watch/${item.episodeRef.opaque}',
               extra: PlayerLaunch(
                 anime: item.anime,

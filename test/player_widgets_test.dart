@@ -15,7 +15,9 @@ import 'package:anilord/features/library/data/library_providers.dart';
 import 'package:anilord/features/library/domain/watch_progress.dart';
 import 'package:anilord/features/player/domain/player_chrome.dart';
 import 'package:anilord/features/player/domain/player_preferences.dart';
+import 'package:anilord/features/player/domain/server_scores.dart';
 import 'package:anilord/features/player/presentation/widgets/player_controls.dart';
+import 'package:anilord/features/player/presentation/widgets/player_server_panel.dart';
 import 'package:anilord/features/player/presentation/widgets/player_sheets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -139,7 +141,6 @@ void main() {
 
     // Sections are all present and the sheet floats inside the small screen.
     for (final String section in <String>[
-      'السيرفر',
       'الجودة',
       'السرعة',
       'الترجمة',
@@ -162,13 +163,12 @@ void main() {
       isTrue,
     );
 
-    await tester.ensureVisible(find.text('سيرفر 2'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('سيرفر 2'));
+    // Servers moved to the quick panel in the player bar, not this sheet.
+    expect(find.text('سيرفر 1'), findsNothing);
     await tester.ensureVisible(find.text('1.5×'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('1.5×'));
-    expect(calls, containsAll(<String>['server:1', 'speed:1.5']));
+    expect(calls, contains('speed:1.5'));
     expect(find.text('جودة تلقائية ذكية'), findsNothing);
     expect(tester.takeException(), isNull);
 
@@ -178,94 +178,88 @@ void main() {
     expect(find.byType(Sheet), findsNothing);
   });
 
-  testWidgets('quality-as-server shows one quality section with labeled entries', (
+  testWidgets('server panel lists quality entries, marks current, one tap selects', (
     WidgetTester tester,
   ) async {
-    final ValueNotifier<PlayerSheetSnapshot> notifier =
-        ValueNotifier<PlayerSheetSnapshot>(
-          const PlayerSheetSnapshot(
-            serverCount: 4,
-            serverIndex: 1,
-            serverLabels: <String>['1080p', '720p', '720p (2)', '480p'],
-            qualityAsServer: true,
-            loadingServer: 1,
-            qualityHeights: <int>[1080, 720, 720, 480],
-            selectedHeight: 720,
-            subtitles: <VideoSubtitle>[],
-            subtitleLanguage: null,
-            audioLabels: <String>[],
-            audioIndex: 0,
-            speed: 1,
-            fit: PlayerFit.contain,
-            nightWarmth: 0,
-            autoPlayNext: true,
-            skipIntro: true,
-            skipOutro: true,
-            loudnessNormalize: false,
-            dialogueBoost: false,
-            backgroundAudio: false,
-            rotationLocked: false,
-          ),
-        );
-    addTearDown(notifier.dispose);
-    final List<String> calls = <String>[];
-    final PlayerSheetActions actions = PlayerSheetActions(
-      onSelectServer: (int index) => calls.add('server:$index'),
-      onSelectQuality: (int height) => calls.add('quality:$height'),
-      onSelectSubtitle: (_) {},
-      onSelectAudio: (_) {},
-      onSpeed: (_) {},
-      onFit: (_) {},
-      onNightWarmth: (_) {},
-      onToggleAutoPlayNext: (_) {},
-      onToggleSkipIntro: (_) {},
-      onToggleSkipOutro: (_) {},
-      onToggleLoudness: (_) {},
-      onToggleDialogue: (_) {},
-      onToggleBackgroundAudio: (_) {},
-      onToggleRotationLock: (_) {},
-    );
+    final List<int> picked = <int>[];
+    const List<PlayerServerOption> options = <PlayerServerOption>[
+      PlayerServerOption(
+        index: 0,
+        label: '1080p',
+        qualityLabel: '',
+        probeMs: 420,
+        quality: ServerQuality.good,
+        current: false,
+      ),
+      PlayerServerOption(
+        index: 1,
+        label: '720p',
+        qualityLabel: '',
+        probeMs: 900,
+        quality: ServerQuality.good,
+        current: true,
+      ),
+      PlayerServerOption(
+        index: 2,
+        label: '720p (2)',
+        qualityLabel: '',
+        probeMs: 2400,
+        quality: ServerQuality.medium,
+        current: false,
+      ),
+      PlayerServerOption(
+        index: 3,
+        label: '480p',
+        qualityLabel: '',
+        probeMs: 5200,
+        quality: ServerQuality.weak,
+        current: false,
+      ),
+    ];
     await _pumpApp(
       tester,
-      size: const Size(640, 360),
+      size: const Size(800, 400),
       home: Builder(
         builder: (BuildContext context) => Scaffold(
           body: Center(
             child: TextButton(
               onPressed: () => unawaited(
-                showPlayerSettingsSheet(
+                showPlayerServerPanel(
                   context,
-                  subtitle: '1080p',
-                  listenable: notifier,
-                  actions: actions,
+                  servers: options,
+                  onSelect: picked.add,
                 ),
               ),
-              child: const Text('open'),
+              child: const Text('open-panel'),
             ),
           ),
         ),
       ),
     );
-    await tester.tap(find.text('open'));
+    await tester.tap(find.text('open-panel'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(tester.takeException(), isNull);
-    // One quality section only, no separate server section.
-    expect(find.text('الجودة'), findsOneWidget);
-    expect(find.text('السيرفر'), findsNothing);
-    expect(find.text('سيرفر 1'), findsNothing);
-    for (final String label in <String>['1080p', '720p', '720p (2)', '480p']) {
-      expect(find.text(label), findsWidgets);
-    }
-    await tester.ensureVisible(find.text('720p (2)'));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('720p (2)'));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(calls, contains('server:2'));
-    expect(tester.takeException(), isNull);
-    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 120));
+    // Mid-transition the panel is already on its way in, under 250 ms.
+    expect(find.text('السيرفرات'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 180));
     await tester.pumpAndSettle();
-    expect(find.byType(Sheet), findsNothing);
+
+    for (final String label in <String>['1080p', '720p', '720p (2)', '480p']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    // Current row is marked and speed/quality are shown.
+    expect(find.text('الحالية'), findsOneWidget);
+    expect(find.textContaining('420 ms'), findsOneWidget);
+    // The panel does not cover the whole video width.
+    final Rect panel = tester.getRect(find.byType(Material).last);
+    expect(panel.width, lessThan(400));
+
+    await tester.tap(find.text('720p (2)'));
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pumpAndSettle();
+    expect(picked, <int>[2]);
+    expect(find.text('السيرفرات'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('episodes panel shows statuses, seasons and jump field', (

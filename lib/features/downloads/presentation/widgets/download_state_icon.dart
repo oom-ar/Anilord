@@ -31,6 +31,7 @@ class DownloadStateIcon extends StatelessWidget {
     this.completedColor,
     this.failedColor,
     this.trackColor,
+    this.minTapTarget = 0,
     super.key,
   });
 
@@ -61,6 +62,10 @@ class DownloadStateIcon extends StatelessWidget {
 
   final Color? failedColor;
   final Color? trackColor;
+
+  /// Smallest square that accepts a tap. The mark stays [size] wide; the
+  /// gesture area grows to this value (48 for the player bar).
+  final double minTapTarget;
 
   @override
   Widget build(BuildContext context) {
@@ -150,9 +155,10 @@ class DownloadStateIcon extends StatelessWidget {
       ),
     };
 
+    final double side = size > minTapTarget ? size : minTapTarget;
     return SizedBox(
-      width: size,
-      height: size,
+      width: side,
+      height: side,
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 220),
         switchInCurve: AppCurves.standard,
@@ -185,7 +191,10 @@ class DownloadStateIcon extends StatelessWidget {
       onPressed: onPressed,
       tooltip: tooltip,
       padding: EdgeInsets.zero,
-      constraints: BoxConstraints.tightFor(width: size, height: size),
+      constraints: BoxConstraints.tightFor(
+        width: size > minTapTarget ? size : minTapTarget,
+        height: size > minTapTarget ? size : minTapTarget,
+      ),
       iconSize: size * 0.53,
       icon: Icon(icon, color: color),
     );
@@ -202,8 +211,8 @@ class DownloadStateIcon extends StatelessWidget {
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: SizedBox(
-          width: size,
-          height: size,
+          width: size > minTapTarget ? size : minTapTarget,
+          height: size > minTapTarget ? size : minTapTarget,
           child: Center(child: child),
         ),
       ),

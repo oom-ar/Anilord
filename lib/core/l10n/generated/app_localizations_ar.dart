@@ -2399,6 +2399,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playbackErrorServer => 'تعذّر الاتصال بالسيرفر';
 
   @override
+  String get serverSwitchFailed =>
+      'تعذّر تشغيل السيرفر. تمت العودة إلى السيرفر السابق.';
+
+  @override
+  String get serversEmpty => 'لا توجد سيرفرات جاهزة الآن';
+
+  @override
+  String serverSwitched(Object server) {
+    return 'تم التبديل إلى $server';
+  }
+
+  @override
   String get playbackStalled => 'توقّف التشغيل';
 
   @override

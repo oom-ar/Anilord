@@ -2383,6 +2383,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playbackErrorServer => 'Could not connect to the server';
 
   @override
+  String get serverSwitchFailed =>
+      'Could not play that server. Back on the previous one.';
+
+  @override
+  String get serversEmpty => 'No ready servers right now';
+
+  @override
+  String serverSwitched(Object server) {
+    return 'Switched to $server';
+  }
+
+  @override
   String get playbackStalled => 'Playback stopped';
 
   @override

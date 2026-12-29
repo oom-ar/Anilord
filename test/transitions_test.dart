@@ -63,9 +63,10 @@ void main() {
     'one transition system: standard, auth and player share short timings',
     () {
       expect(AppPageTransitions.standard, const Duration(milliseconds: 250));
+      expect(AppPageTransitions.player, const Duration(milliseconds: 250));
       expect(
-        AppPageTransitions.player,
-        lessThanOrEqualTo(const Duration(milliseconds: 200)),
+        AppPageTransitions.playerReverse,
+        const Duration(milliseconds: 200),
       );
     },
   );

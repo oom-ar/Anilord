@@ -69,9 +69,13 @@ class ResolvedStream {
 /// One mirror whose renditions all passed the probe, ordered best first.
 @immutable
 class ResolvedServer {
-  const ResolvedServer({required this.streams});
+  const ResolvedServer({required this.streams, this.probeMs = 0});
 
   final List<ResolvedStream> streams;
+
+  /// How long this server took to answer the verification probe, in
+  /// milliseconds. `0` when it came from an older cached pass.
+  final int probeMs;
 
   bool get isEmpty => streams.isEmpty;
 
@@ -139,13 +143,22 @@ class StreamResolver {
   String _keyOf(EpisodeRef ref) =>
       '${ref.opaque}|v${_versionOf?.call(ref) ?? 1}';
 
+  /// Resolves and probes every server of [ref].
+  ///
+  /// With [verifyDeclared] each declared quality entry (quality-as-server
+  /// catalogues) is expanded and probed in parallel, and only entries that
+  /// answer as real media are published. Without it the declared list keeps
+  /// its original contract, which the downloader depends on.
   Future<List<ResolvedServer>> resolve(
     EpisodeRef ref, {
     bool refresh = false,
+    bool verifyDeclared = false,
     ResolvedServersUpdate? onUpdate,
     Duration? probeTimeout,
   }) {
-    final String key = _keyOf(ref);
+    final String key = verifyDeclared
+        ? '${_keyOf(ref)}|verified'
+        : _keyOf(ref);
     if (!refresh) {
       final _CachedServers? cached = _cache[key];
       if (cached != null &&
@@ -168,7 +181,15 @@ class StreamResolver {
     final _ProbeRun run = _ProbeRun();
     if (onUpdate != null) run.listeners.add(onUpdate);
     _runs[key] = run;
-    unawaited(_build(ref, key, run, probeTimeout ?? _defaultProbeTimeout));
+    unawaited(
+      _build(
+        ref,
+        key,
+        run,
+        probeTimeout ?? _defaultProbeTimeout,
+        verifyDeclared: verifyDeclared,
+      ),
+    );
     return run.first.future;
   }
 
@@ -187,8 +208,9 @@ class StreamResolver {
     EpisodeRef ref,
     String key,
     _ProbeRun run,
-    Duration probeTimeout,
-  ) async {
+    Duration probeTimeout, {
+    bool verifyDeclared = false,
+  }) async {
     List<VideoServer> servers;
     try {
       servers = await _load(ref);
@@ -198,12 +220,18 @@ class StreamResolver {
       return;
     }
 
-    // A declared-list source (each quality is its own entry) is published in
-    // full and immediately: nothing is probed or dropped before display.
-    if (servers.any(
+    final bool declared = servers.any(
       (VideoServer server) =>
           server.streams.any((VideoStream stream) => stream.unresolved),
-    )) {
+    );
+    if (declared && verifyDeclared) {
+      await _buildVerifiedDeclared(ref, key, run, servers, probeTimeout);
+      return;
+    }
+
+    // A declared-list source (each quality is its own entry) is published in
+    // full and immediately: nothing is probed or dropped before display.
+    if (declared) {
       final List<ResolvedServer> declared = <ResolvedServer>[
         for (final VideoServer server in servers)
           if (!server.isEmpty)
@@ -290,6 +318,124 @@ class StreamResolver {
             }),
       );
     }
+  }
+
+  /// Verifies every declared quality entry and publishes each verified one as
+  /// it passes. A dead entry is never published; the first working entry
+  /// completes [run.first] so playback can start without waiting for the rest.
+  /// The final list is ordered by quality, then by probe speed.
+  Future<void> _buildVerifiedDeclared(
+    EpisodeRef ref,
+    String key,
+    _ProbeRun run,
+    List<VideoServer> servers,
+    Duration probeTimeout,
+  ) async {
+    final List<VideoStream> entries = <VideoStream>[
+      for (final VideoServer server in servers)
+        for (final VideoStream stream in server.streams)
+          if (stream.url.isNotEmpty) stream,
+    ];
+    if (entries.isEmpty) {
+      _finishRun(key, run, const <ResolvedServer>[]);
+      return;
+    }
+
+    final List<ResolvedStream?> verified =
+        List<ResolvedStream?>.filled(entries.length, null);
+    final List<int> timings = List<int>.filled(entries.length, 0);
+    int remaining = entries.length;
+    int cursor = 0;
+    int lastPublished = 0;
+
+    List<ResolvedServer> ready() {
+      final List<({int order, ResolvedStream stream, int ms})> found =
+          <({int order, ResolvedStream stream, int ms})>[
+            for (int i = 0; i < entries.length; i++)
+              if (verified[i] case final ResolvedStream stream)
+                (order: i, stream: stream, ms: timings[i]),
+          ];
+      found.sort((a, b) {
+        final int byQuality = b.stream.qualityRank.compareTo(
+          a.stream.qualityRank,
+        );
+        if (byQuality != 0) return byQuality;
+        final int bySpeed = a.ms.compareTo(b.ms);
+        return bySpeed != 0 ? bySpeed : a.order.compareTo(b.order);
+      });
+      return <ResolvedServer>[
+        for (final item in found)
+          ResolvedServer(
+            streams: <ResolvedStream>[item.stream],
+            probeMs: item.ms,
+          ),
+      ];
+    }
+
+    void publish({required bool done}) {
+      final List<ResolvedServer> now = ready();
+      if (done) {
+        _store(key, now, complete: true);
+        _publish(run, now, done: true);
+        if (!run.first.isCompleted) run.first.complete(now);
+        return;
+      }
+      if (now.length == lastPublished) return;
+      lastPublished = now.length;
+      _store(key, now, complete: false);
+      _publish(run, now, done: false);
+      if (!run.first.isCompleted) run.first.complete(now);
+    }
+
+    Future<void> worker() async {
+      while (true) {
+        final int index = cursor++;
+        if (index >= entries.length) return;
+        final VideoStream declared = entries[index];
+        final Stopwatch watch = Stopwatch()..start();
+        List<ResolvedStream> resolved;
+        try {
+          resolved = await resolveStream(
+            ref,
+            declared,
+            refresh: true,
+            probeTimeout: probeTimeout,
+          );
+        } on Object catch (error) {
+          _log('declared', error);
+          resolved = const <ResolvedStream>[];
+        }
+        watch.stop();
+        if (resolved.isNotEmpty) {
+          final ResolvedStream best = resolved.first;
+          final String label = declared.quality.trim();
+          verified[index] = ResolvedStream(
+            url: best.url,
+            quality: label.isNotEmpty ? label : best.quality,
+            format: best.format,
+            headers: best.headers,
+            subtitles: best.subtitles,
+            contentType: best.contentType,
+            length: best.length,
+            supportsRanges: best.supportsRanges,
+          );
+          timings[index] = watch.elapsedMilliseconds;
+        }
+        remaining--;
+        if (remaining > 0) {
+          publish(done: false);
+        } else {
+          publish(done: true);
+          if (identical(_runs[key], run)) _runs.remove(key);
+        }
+      }
+    }
+
+    const int workers = 4;
+    await Future.wait(<Future<void>>[
+      for (int i = 0; i < (entries.length < workers ? entries.length : workers); i++)
+        worker(),
+    ]);
   }
 
   /// One quiet retry for a declared list that came back incomplete. The
@@ -396,13 +542,16 @@ class StreamResolver {
             b.qualityRank.compareTo(a.qualityRank),
       );
 
+    final Stopwatch watch = Stopwatch()..start();
     final List<ResolvedStream?> probes = await Future.wait(
       ordered.map((VideoStream stream) => _probe(stream, probeTimeout)),
     );
+    watch.stop();
     return ResolvedServer(
       streams: <ResolvedStream>[
         for (final ResolvedStream? stream in probes) ?stream,
       ],
+      probeMs: watch.elapsedMilliseconds,
     );
   }
 
@@ -431,15 +580,22 @@ class StreamResolver {
             'application/dash+xml,application/octet-stream,*/*',
     };
 
-    final bool playlist = _looksLikePlaylist(stream.url);
+    bool playlist = _looksLikePlaylist(stream.url);
     if (!playlist) {
       final Response<void>? head = await _head(
         stream.url,
         headers,
         probeTimeout,
       );
-      if (head != null && _isMedia(head, stream.url)) {
-        return _describe(head, stream);
+      if (head != null) {
+        final String headType = _contentType(head);
+        if (headType.contains('mpegurl') || headType == 'application/dash+xml') {
+          // A playlist that does not carry an extension is still verified by
+          // its body below.
+          playlist = true;
+        } else if (_isMedia(head, stream.url)) {
+          return _describe(head, stream);
+        }
       }
     }
 
@@ -454,8 +610,14 @@ class StreamResolver {
       headers,
       probeTimeout,
     );
-    if (ranged != null && _isMedia(ranged, stream.url)) {
-      return _describe(ranged, stream);
+    if (ranged != null) {
+      final String rangedType = _contentType(ranged);
+      if (rangedType.contains('mpegurl')) {
+        return _probePlaylist(stream.url, headers, probeTimeout, stream);
+      }
+      if (_isMedia(ranged, stream.url)) {
+        return _describe(ranged, stream);
+      }
     }
     return null;
   }

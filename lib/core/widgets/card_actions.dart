@@ -29,7 +29,6 @@ import 'package:anilord/features/library/presentation/widgets/library_sheet.dart
 import 'package:anilord/features/player/domain/player_launch.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -250,7 +249,8 @@ Future<void> showDownloadRowActions(
       CardAction(
         icon: AppIcons.playFill,
         label: l10n.play,
-        onSelected: () => context.push<void>(
+        onSelected: () => AppNavigation.pushOnce(
+          context,
           '/watch/${item.episodeRef.opaque}',
           extra: PlayerLaunch(
             anime: item.anime,

@@ -16,8 +16,8 @@ import 'package:material_ui/material_ui.dart';
 /// backwards. Reduced motion shows the page directly.
 abstract final class AppPageTransitions {
   static const Duration standard = AppDurations.normal;
-  static const Duration player = Duration(milliseconds: 170);
-  static const Duration playerReverse = Duration(milliseconds: 140);
+  static const Duration player = Duration(milliseconds: 250);
+  static const Duration playerReverse = Duration(milliseconds: 200);
 
   static bool _reduceMotion(BuildContext context) =>
       MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -111,7 +111,8 @@ abstract final class AppPageTransitions {
     );
   }
 
-  /// The player covers the screen in black at once, then fades its picture in.
+  /// The player fades in from black with a light scale-up (0.96 to 1) over
+  /// 250 ms, and closes over 200 ms; the previous page stays put underneath.
   static Page<void> playerPage({
     required GoRouterState state,
     required Widget child,
@@ -130,25 +131,20 @@ abstract final class AppPageTransitions {
             Widget child,
           ) {
             if (_reduceMotion(context)) return child;
-            final Animation<double> cover = CurvedAnimation(
+            final Animation<double> curved = CurvedAnimation(
               parent: animation,
-              curve: const Interval(0, 0.55, curve: Curves.easeOut),
-              reverseCurve: const Interval(0.45, 1, curve: Curves.easeIn),
+              curve: AppCurves.standard,
+              reverseCurve: AppCurves.standard,
             );
-            final Animation<double> picture = CurvedAnimation(
-              parent: animation,
-              curve: const Interval(0.3, 1, curve: Curves.easeOutCubic),
-              reverseCurve: const Interval(0, 0.7, curve: Curves.easeInCubic),
-            );
-            return Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                FadeTransition(
-                  opacity: cover,
-                  child: const ColoredBox(color: Colors.black),
+            return ColoredBox(
+              color: Colors.black,
+              child: FadeTransition(
+                opacity: curved,
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
+                  child: child,
                 ),
-                FadeTransition(opacity: picture, child: child),
-              ],
+              ),
             );
           },
     );

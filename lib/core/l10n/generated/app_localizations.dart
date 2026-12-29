@@ -4322,6 +4322,24 @@ abstract class AppLocalizations {
   /// **'تعذّر الاتصال بالسيرفر'**
   String get playbackErrorServer;
 
+  /// No description provided for @serverSwitchFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر تشغيل السيرفر. تمت العودة إلى السيرفر السابق.'**
+  String get serverSwitchFailed;
+
+  /// No description provided for @serversEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد سيرفرات جاهزة الآن'**
+  String get serversEmpty;
+
+  /// No description provided for @serverSwitched.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم التبديل إلى {server}'**
+  String serverSwitched(Object server);
+
   /// No description provided for @playbackStalled.
   ///
   /// In ar, this message translates to:

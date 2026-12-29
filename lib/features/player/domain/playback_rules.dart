@@ -53,6 +53,81 @@ PlaybackErrorKind classifyPlaybackError({
   return PlaybackErrorKind.serverFailed;
 }
 
+/// Maps one engine `stream.error` event to an immediate failure, or null when
+/// it must not stop playback.
+///
+/// Once the first frame is on screen, engine errors are often recoverable
+/// noise (a failed subtitle fetch, a skipped segment, a decoder warning).
+/// They never end playback; the stall watchdog fails the stream only when
+/// position really stops moving. Before the first frame the error means the
+/// source could not be opened.
+PlaybackErrorKind? immediateFailureForStreamError({
+  required bool online,
+  required String message,
+  required bool ready,
+}) {
+  if (ready) return null;
+  return classifyPlaybackError(online: online, message: message);
+}
+
+/// The position a server or quality switch resumes from, or null when there
+/// is nothing worth seeking to.
+Duration? switchKeepPosition(Duration position) =>
+    position > const Duration(seconds: 1) ? position : null;
+
+/// Whether a seek landed within [tolerance] of its target. A switch counts as
+/// complete only when the new stream really reached the saved position.
+bool seekLanded({
+  required Duration position,
+  required Duration target,
+  Duration tolerance = const Duration(seconds: 2),
+}) => (position - target).abs() <= tolerance;
+
+/// Keeps only the latest server choice while a switch is already running.
+///
+/// Rapid taps never open two streams at once: the running switch finishes,
+/// then the newest choice (and nothing older) runs.
+class LatestSwitchQueue {
+  bool _busy = false;
+  int? _pending;
+  int? _current;
+
+  bool get busy => _busy;
+  int? get current => _current;
+
+  /// Starts a switch to [target] and returns it, or stores it as the newest
+  /// pending choice and returns null while another switch is running.
+  int? request(int target) {
+    if (_busy) {
+      _pending = target;
+      return null;
+    }
+    _busy = true;
+    _current = target;
+    return target;
+  }
+
+  /// Called when a switch finishes: returns the newest queued target, or null
+  /// when the queue is now idle.
+  int? takeNext() {
+    final int? next = _pending;
+    _pending = null;
+    if (next == null) {
+      _busy = false;
+      _current = null;
+      return null;
+    }
+    _current = next;
+    return next;
+  }
+
+  void clear() {
+    _busy = false;
+    _pending = null;
+    _current = null;
+  }
+}
+
 /// The episode number the player shows: the catalogue's episode first, then
 /// the number the card passed, then the saved progress. An opaque source key
 /// is never read as a number.

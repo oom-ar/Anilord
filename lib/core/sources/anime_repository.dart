@@ -1023,11 +1023,13 @@ class AnimeRepository {
   Future<List<ResolvedServer>> resolvedServers(
     EpisodeRef ref, {
     bool refresh = false,
+    bool verifyDeclared = false,
     ResolvedServersUpdate? onUpdate,
     Duration? probeTimeout,
   }) => resolver.resolve(
     ref,
     refresh: refresh,
+    verifyDeclared: verifyDeclared,
     onUpdate: onUpdate,
     probeTimeout: probeTimeout,
   );

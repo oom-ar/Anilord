@@ -332,6 +332,23 @@ class PlaybackUiStateMachine {
     _set(_recompute(DateTime.now()));
   }
 
+  /// A server or quality switch finished: the new stream is positioned and
+  /// ready to show, so the switching state ends without waiting for a buffering
+  /// or playing event (a paused switch never sends one).
+  void finishSwitching() {
+    _switching = false;
+    _opening = false;
+    _seeking = false;
+    _endingResolve = false;
+    _bufferingSince = null;
+    _apply(
+      firstFrame: true,
+      started: true,
+      engineBuffering: false,
+    );
+    _set(_recompute(DateTime.now()));
+  }
+
   void markOfflineLocal() {
     _apply(offlineLocal: true);
     _set(_recompute(DateTime.now()));
@@ -459,6 +476,21 @@ class PlaybackUiStateMachine {
     _bufferingSince = null;
     _seeking = false;
     _apply(engineBuffering: false);
+    _set(_recompute(DateTime.now()));
+  }
+
+  /// Playback recovered on its own after a stall: clears the error at once so
+  /// no failure message stays over a working stream.
+  void onRecovered() {
+    if (_state.error == null) return;
+    _bufferingSince = null;
+    _seeking = false;
+    _opening = false;
+    _switching = false;
+    _endingResolve = false;
+    _ended = false;
+    _userPaused = false;
+    _apply(engineBuffering: false, clearError: true);
     _set(_recompute(DateTime.now()));
   }
 
