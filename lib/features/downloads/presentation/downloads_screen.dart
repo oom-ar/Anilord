@@ -601,6 +601,7 @@ class _ActiveRow extends ConsumerWidget {
             child: EpisodeCover(
               wideUrl: item.anime.bannerUrl,
               posterUrl: item.anime.coverUrl,
+              preferPoster: true,
               sourceId: item.anime.ref.sourceId,
               animeKey: item.anime.ref.key,
               radius: 0,
@@ -893,6 +894,7 @@ class _Group extends ConsumerWidget {
                   child: EpisodeCover(
                     wideUrl: anime.bannerUrl,
                     posterUrl: anime.coverUrl,
+                    preferPoster: true,
                     sourceId: anime.ref.sourceId,
                     animeKey: anime.ref.key,
                     radius: 0,

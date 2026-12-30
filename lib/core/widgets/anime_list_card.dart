@@ -241,6 +241,7 @@ class _AnimeListCardState extends ConsumerState<AnimeListCard> {
       episodeUrl: isEpisode ? widget.coverUrl : null,
       wideUrl: anime?.bannerUrl,
       posterUrl: anime?.coverUrl ?? widget.coverUrl,
+      preferPoster: !isEpisode,
       sourceId: anime?.ref.sourceId,
       animeKey: anime?.ref.key,
       width: density.coverWidth,

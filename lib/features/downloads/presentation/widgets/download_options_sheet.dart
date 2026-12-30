@@ -652,6 +652,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
         EpisodeCover(
           wideUrl: widget.anime.bannerUrl,
           posterUrl: widget.anime.coverUrl,
+          preferPoster: true,
           sourceId: widget.anime.ref.sourceId,
           animeKey: widget.anime.ref.key,
           width: 64,

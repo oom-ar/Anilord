@@ -72,6 +72,7 @@ class _AnimeGridCardState extends State<AnimeGridCard> {
                       child: EpisodeCover(
                         wideUrl: anime.bannerUrl,
                         posterUrl: anime.coverUrl,
+                        preferPoster: true,
                         sourceId: anime.ref.sourceId,
                         animeKey: anime.ref.key,
                         radius: AppRadii.medium,

@@ -38,6 +38,7 @@ class EpisodeCover extends StatefulWidget {
     this.cacheHeight,
     this.fadeIn = true,
     this.alignment = Alignment.topCenter,
+    this.preferPoster = false,
   });
 
   /// The episode's own still, when the source publishes one.
@@ -63,6 +64,11 @@ class EpisodeCover extends StatefulWidget {
   final bool fadeIn;
   final Alignment alignment;
 
+  /// When true and both images exist, the portrait poster is shown before
+  /// the wide banner. Cards and small thumbnails set this so the work shows
+  /// the same poster as the details thumbnail.
+  final bool preferPoster;
+
   /// Resolves the ordered, valid list of candidate URLs for a cover.
   static List<String> resolveCandidates({
     String? episodeUrl,
@@ -70,6 +76,7 @@ class EpisodeCover extends StatefulWidget {
     String? posterUrl,
     String? sourceId,
     String? animeKey,
+    bool preferPoster = false,
   }) {
     final CoverPlaceholderDetector detector = CoverPlaceholderDetector.instance;
     final List<String> out = <String>[];
@@ -84,8 +91,13 @@ class EpisodeCover extends StatefulWidget {
     }
 
     add(episodeUrl);
-    add(wideUrl);
-    add(posterUrl);
+    if (preferPoster) {
+      add(posterUrl);
+      add(wideUrl);
+    } else {
+      add(wideUrl);
+      add(posterUrl);
+    }
     return out;
   }
 
@@ -96,10 +108,11 @@ class EpisodeCover extends StatefulWidget {
     String? posterUrl,
     String? sourceId,
     String? animeKey,
+    bool preferPoster = false,
   }) {
     final String key =
         '${_c(episodeUrl)}|${_c(wideUrl)}|${_c(posterUrl)}|'
-        '${sourceId ?? ''}|${animeKey ?? ''}';
+        '${sourceId ?? ''}|${animeKey ?? ''}|${preferPoster ? 'p' : 'w'}';
     final _ResolvedChoice? cached = _cache[key];
     if (cached != null) return cached;
     final List<String> candidates = resolveCandidates(
@@ -108,6 +121,7 @@ class EpisodeCover extends StatefulWidget {
       posterUrl: posterUrl,
       sourceId: sourceId,
       animeKey: animeKey,
+      preferPoster: preferPoster,
     );
     final String poster = _c(posterUrl);
     final int posterIndex = poster.isEmpty ? -1 : candidates.indexOf(poster);
@@ -151,6 +165,7 @@ class _EpisodeCoverState extends State<EpisodeCover> {
       posterUrl: widget.posterUrl,
       sourceId: widget.sourceId,
       animeKey: widget.animeKey,
+      preferPoster: widget.preferPoster,
     );
     _candidates = List<String>.of(choice.candidates);
     _posterUrl = EpisodeCover._c(widget.posterUrl);
@@ -162,7 +177,8 @@ class _EpisodeCoverState extends State<EpisodeCover> {
     if (oldWidget.episodeUrl != widget.episodeUrl ||
         oldWidget.wideUrl != widget.wideUrl ||
         oldWidget.posterUrl != widget.posterUrl ||
-        oldWidget.sourceId != widget.sourceId) {
+        oldWidget.sourceId != widget.sourceId ||
+        oldWidget.preferPoster != widget.preferPoster) {
       _failedCount = 0;
       _capture();
     }

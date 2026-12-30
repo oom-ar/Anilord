@@ -19,6 +19,7 @@ import 'package:anilord/core/sources/support/cover_placeholder.dart';
 import 'package:anilord/core/sources/support/episode_number.dart';
 import 'package:anilord/core/sources/support/json_x.dart';
 import 'package:anilord/core/sources/support/search_match.dart';
+import 'package:anilord/core/sources/support/source_http.dart';
 import 'package:anilord/core/sources/support/title_normalization.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -431,18 +432,17 @@ class CartoonySource implements AnimeSource, NoLatestFeedSource {
       link = stream;
     }
 
-    final Map<String, String> headers = <String, String>{
-      ..._headers,
-      'Referer': '$_lastBase/',
-      'Origin': _lastBase,
-      'Accept':
-          'application/vnd.apple.mpegurl, application/x-mpegURL, */*',
-    };
+    final Map<String, String> headers = _streamHeaders();
     final String quality = _declaredQuality(kind, parsed.id);
     final List<_PlaylistVariant> variants = await _playlistVariants(
       link,
       headers: headers,
       fallbackQuality: quality,
+    ).timeout(
+      // The server list has a short deadline of its own; a slow ladder read
+      // falls back to the announced link instead of hiding every server.
+      const Duration(seconds: 3),
+      onTimeout: () => const <_PlaylistVariant>[],
     );
     if (variants.isNotEmpty) {
       final List<_PlaylistVariant> sorted = List<_PlaylistVariant>.of(variants)
@@ -483,6 +483,24 @@ class CartoonySource implements AnimeSource, NoLatestFeedSource {
     ];
   }
 
+  /// Headers the stream host accepts. They mirror a browser playing the
+  /// work from the site: the same origin, a phone user agent and the fetch
+  /// hints, so the stream host does not treat the request as a bot.
+  Map<String, String> _streamHeaders() {
+    final String base = _lastBase.isNotEmpty ? _lastBase : _bases.first;
+    return <String, String>{
+      ..._headers,
+      'User-Agent': kSourceUserAgent,
+      'Accept': '*/*',
+      'Accept-Language': 'ar',
+      'Referer': '$base/',
+      'Origin': base,
+      'Sec-Fetch-Dest': 'video',
+      'Sec-Fetch-Mode': 'cors',
+      'Sec-Fetch-Site': 'cross-site',
+    };
+  }
+
   static String _withCacheBypass(String url) {
     if (RegExp(r'[?&]cache=bypass(&|$)').hasMatch(url)) return url;
     return '$url${url.contains('?') ? '&' : '?'}cache=bypass';
@@ -501,8 +519,8 @@ class CartoonySource implements AnimeSource, NoLatestFeedSource {
           responseType: ResponseType.plain,
           followRedirects: true,
           maxRedirects: 5,
-          receiveTimeout: const Duration(seconds: 8),
-          sendTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 3),
+          sendTimeout: const Duration(seconds: 3),
           headers: headers,
           validateStatus: (int? status) => status != null && status < 500,
         ),
