@@ -54,7 +54,7 @@ jobs:
           const header = b64({ alg: 'RS256', typ: 'JWT' });
           const claim = b64({
             iss: key.client_email,
-            scope: 'https://www.googleapis.com/auth/firebase.rules https://www.googleapis.com/auth/cloud-platform',
+            scope: 'https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/firebase',
             aud: tokenUri,
             iat: now,
             exp: now + 3600,
@@ -75,11 +75,15 @@ jobs:
             process.exit(1);
           }
           const token = (await tokenResponse.json()).access_token;
+          if (!token) {
+            console.error('No access token in the token response');
+            process.exit(1);
+          }
           const base = `https://firebaserules.googleapis.com/v1/projects/${project}`;
           const rules = fs.readFileSync('firestore.rules', 'utf8');
           const rulesetResponse = await fetch(`${base}/rulesets`, {
             method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'x-goog-user-project': project },
             body: JSON.stringify({ source: { files: [{ name: 'firestore.rules', content: rules }] } }),
           });
           if (!rulesetResponse.ok) {
@@ -91,7 +95,7 @@ jobs:
           const releaseName = `projects/${project}/releases/cloud.firestore`;
           const releaseResponse = await fetch(`${base}/releases`, {
             method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'x-goog-user-project': project },
             body: JSON.stringify({ name: releaseName, rulesetName: ruleset.name }),
           });
           if (!releaseResponse.ok) {
