@@ -41,6 +41,7 @@ import 'package:anilord/features/player/domain/player_session_guard.dart';
 import 'package:anilord/features/player/domain/server_scores.dart';
 import 'package:anilord/features/player/presentation/widgets/player_controls.dart';
 import 'package:anilord/features/player/presentation/widgets/player_download_button.dart';
+import 'package:anilord/features/player/presentation/widgets/player_error_actions.dart';
 import 'package:anilord/features/player/presentation/widgets/player_server_panel.dart';
 import 'package:anilord/features/player/presentation/widgets/player_sheets.dart';
 import 'package:anilord/features/settings/domain/problem_report.dart';
@@ -124,7 +125,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
-  Duration _buffer = Duration.zero;
+  final ValueNotifier<Duration> _positionListenable = ValueNotifier<Duration>(
+    Duration.zero,
+  );
+  final ValueNotifier<Duration> _bufferListenable = ValueNotifier<Duration>(
+    Duration.zero,
+  );
   final PlaybackUiStateMachine _ui = PlaybackUiStateMachine();
   PlaybackUiState get _uiState => _ui.state;
   bool get _playing => _uiState.enginePlaying;
@@ -166,7 +172,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Stopwatch? _openStopwatch;
   DateTime? _openAt;
   bool _openAttempted = false;
+  // Kept for diagnostics and resume resets; the stall decision itself lives
+  // in the single UI state machine tick.
+  // ignore: unused_field
   DateTime _lastAdvanceAt = DateTime.now();
+  // ignore: unused_field
   Duration _lastAdvancePosition = Duration.zero;
   Stopwatch? _playWatch;
   Timer? _watchdog;
@@ -536,6 +546,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     unawaited(WakelockPlus.disable());
     unawaited(_brightnessApi.resetApplicationScreenBrightness());
     _sheet.dispose();
+    _positionListenable.dispose();
+    _bufferListenable.dispose();
     _restoreSystemUi();
     super.dispose();
   }
@@ -591,7 +603,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         if (_acceptEngineEvents) _onBuffering(value);
       }),
       _player.stream.buffer.listen((Duration value) {
-        if (mounted) _set(() => _buffer = value);
+        if (!mounted) return;
+        _bufferListenable.value = value;
       }),
       _player.stream.error.listen((String value) {
         if (_acceptEngineEvents) _onError(value);
@@ -727,16 +740,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         _fail(
           _offline ? PlaybackErrorKind.offline : PlaybackErrorKind.serverFailed,
         );
-        return;
-      }
-      if (_playing &&
-          _ready &&
-          _duration > Duration.zero &&
-          !_completed &&
-          !_offline &&
-          now.difference(_lastAdvanceAt) > stallThreshold) {
-        _recordCurrentServerFailure();
-        _fail(PlaybackErrorKind.stalled);
         return;
       }
     });
@@ -1146,10 +1149,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         _ui.beginOpening();
       }
       _acceptEngineEvents = false;
-      _buffer = Duration.zero;
+      _bufferListenable.value = Duration.zero;
       if (fresh) {
         _position = Duration.zero;
         _duration = Duration.zero;
+        _positionListenable.value = Duration.zero;
       }
     });
     _refreshSheet();
@@ -1237,7 +1241,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// seconds of it. One retry is allowed before the switch counts as failed.
   Future<bool> _seekAndVerify(Duration target) async {
     for (int attempt = 0; attempt < 2; attempt++) {
-      _ui.onSeekStarted();
+      _ui.onSeekStarted(position: target, now: DateTime.now());
       try {
         await _player.seek(target);
       } on Object {
@@ -1254,9 +1258,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       } on Object {
         landed = false;
       }
-      _ui.onSeekFinished();
+      _ui.onSeekFinished(position: target, now: DateTime.now());
       if (landed) {
         _position = target;
+        _positionListenable.value = target;
         _ui.onPosition(target, generation: _ui.generation, now: DateTime.now());
         _lastAdvancePosition = target;
         _lastAdvanceAt = DateTime.now();
@@ -1377,20 +1382,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (!mounted) return;
     final Duration previous = _position;
     final DateTime now = DateTime.now();
-    final bool recovered =
-        _errorKind == PlaybackErrorKind.stalled && value != previous;
-    _set(() {
-      _position = value;
-      if (recovered) {
-        _ui.onRecovered();
-        _overlay = false;
-        _startOverlayTimer();
-      } else {
-        _ui.onPosition(value, generation: _ui.generation, now: now);
-      }
-    });
-    if ((value - _lastAdvancePosition).abs() >
-        const Duration(milliseconds: 300)) {
+    final PlaybackUiState before = _ui.state;
+    _position = value;
+    _positionListenable.value = value;
+    _ui.onPosition(value, generation: _ui.generation, now: now);
+    final bool recovered = before.error != null && _errorKind == null;
+    if (_ui.state != before) {
+      setState(() {
+        if (recovered) _overlay = false;
+      });
+      if (recovered) _startOverlayTimer();
+    }
+    if (value != previous) {
       _lastAdvancePosition = value;
       _lastAdvanceAt = now;
     }
@@ -1496,6 +1499,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       });
     }
     if (value) {
+      _lastAdvanceAt = DateTime.now();
+      _lastAdvancePosition = _position;
       if (_ready) _markReady();
       _syncWakelock();
       _markLibrary();
@@ -1533,13 +1538,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   Future<void> _seekPlayer(Duration target) async {
     if (_errorKind != null) return;
-    _ui.onSeekStarted();
+    final DateTime now = DateTime.now();
+    _ui.onSeekStarted(position: target, now: now);
+    _lastAdvancePosition = target;
+    _lastAdvanceAt = now;
     try {
       await _player.seek(target);
     } on Object {
       // A failed seek must not leave the seeking state behind.
     } finally {
-      _ui.onSeekFinished();
+      _ui.onSeekFinished(position: target, now: DateTime.now());
       if (mounted) setState(() {});
     }
   }
@@ -1621,7 +1629,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       unawaited(_switchEpisode(next));
     } else {
       unawaited(_player.pause());
-      _set(() => _position = _duration);
+      _position = _duration;
+      _positionListenable.value = _duration;
+      setState(() {});
       _showPill(AppLocalizations.of(context).nextEpisodeTitle);
     }
   }
@@ -1658,7 +1668,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _episodeRef = episode.ref;
       _position = Duration.zero;
       _duration = Duration.zero;
-      _buffer = Duration.zero;
+      _positionListenable.value = Duration.zero;
+      _bufferListenable.value = Duration.zero;
       _ui.beginResolving();
       _showTitleCard = false;
       _overlay = true;
@@ -1768,6 +1779,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (state == AppLifecycleState.resumed) {
       _appActive = true;
       _inPip = false;
+      _lastAdvanceAt = DateTime.now();
+      _lastAdvancePosition = _position;
       _set(() {
         _ui.onResume();
         _overlay = true;
@@ -1872,8 +1885,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     Duration target = _position + Duration(seconds: seconds);
     if (target < Duration.zero) target = Duration.zero;
     if (target > _duration) target = _duration;
-    unawaited(_seekPlayer(target));
-    setState(() => _resumePill = false);
+    _seekTo(target);
+    if (mounted) setState(() => _resumePill = false);
   }
 
   void _seekTo(Duration target) {
@@ -1882,8 +1895,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         ? Duration.zero
         : (target > _duration ? _duration : target);
     unawaited(_seekPlayer(clamped));
+    _position = clamped;
+    _positionListenable.value = clamped;
+    _lastAdvancePosition = clamped;
+    _lastAdvanceAt = DateTime.now();
     _set(() {
-      _position = clamped;
       _resumePill = false;
     });
   }
@@ -1996,8 +2012,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   Future<void> _openServerPanel() async {
-    if (!mounted || _servers.isEmpty) return;
+    if (!mounted) return;
     final AppLocalizations l10n = AppLocalizations.of(context);
+    if (needsServerRefetch(_serverOptions(l10n).length)) {
+      await _refetchServersForPanel();
+      if (!mounted) return;
+    }
+    if (_servers.isEmpty) {
+      _showPill(l10n.serversEmpty);
+      return;
+    }
     _sheetOpen = true;
     _refreshSheet();
     await showPlayerServerPanel(
@@ -2011,6 +2035,43 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
     _sheetOpen = false;
     if (mounted) _restorePlayerChrome();
+  }
+
+  /// A fresh probe for an empty or single-server list before showing the
+  /// panel. It replaces only the list; the current stream keeps playing.
+  Future<void> _refetchServersForPanel() async {
+    List<ResolvedServer> resolved;
+    try {
+      resolved = await _beginResolve(refresh: true);
+    } on Object {
+      return;
+    }
+    if (!mounted) return;
+    final List<VideoServer> fresh = <VideoServer>[
+      for (final ResolvedServer server in resolved)
+        if (!server.isEmpty) server.toVideoServer(),
+    ];
+    if (fresh.isEmpty) return;
+    _rememberProbeTimings(resolved);
+    final String? currentKey = _serverIndex < _serverKeys.length
+        ? _keyBase(_serverKeys[_serverIndex])
+        : null;
+    _servers = _rankServers(fresh);
+    _serversReady = true;
+    _failedServers.clear();
+    int nextIndex = currentKey == null
+        ? 0
+        : _serverKeys.indexWhere((String key) => _keyBase(key) == currentKey);
+    if (nextIndex < 0) nextIndex = 0;
+    _serverIndex = nextIndex.clamp(0, _servers.length - 1);
+    final int length = _ordered(_servers[_serverIndex]).length;
+    if (length > 0) _streamIndex = _streamIndex.clamp(0, length - 1);
+    if (_errorKind == null && !_switching) {
+      _candidates = _buildCandidates(_serverIndex, _streamIndex);
+      _candidate = 0;
+    }
+    _refreshSheet();
+    if (mounted) setState(() {});
   }
 
   // ------------------------------------------------------------ per anime
@@ -2157,7 +2218,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final int previousServer = _serverIndex;
     final int previousStream = _streamIndex;
     final Duration keep = _position;
-    final bool shouldPlay = _playing || !_hasStartedPlayback;
+    final bool shouldPlay = shouldAutoplayAfterServerChoice(
+      playing: _playing,
+      started: _hasStartedPlayback,
+      failed: _errorKind != null,
+    );
     final List<VideoStream> ordered = _ordered(_servers[index]);
     if (ordered.isEmpty) return;
     final int preferred = _qualityAsServer
@@ -2457,6 +2522,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   Future<void> _openEpisodesSheet() async {
+    if (_episodes.isEmpty) await _loadEpisodes();
+    if (!mounted) return;
     _sheetOpen = true;
     await showPlayerEpisodesSheet(
       context,
@@ -2931,54 +2998,72 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               ),
             if (controls && _errorKind != null)
               _errorTopBar(l10n, animeTitle, episodeTitle, number),
-            if (_floatingPrompt(next: next, lastChip: lastChip)
-                case final PlayerFloatingPrompt prompt)
-              PositionedDirectional(
-                end: AppSpacing.lg,
-                bottom: 104 + MediaQuery.paddingOf(context).bottom,
-                child: switch (prompt) {
-                  PlayerFloatingPrompt.nextEpisode => _nextCard(
-                    l10n,
-                    next!,
-                    remaining,
-                    prefs,
-                  ),
-                  PlayerFloatingPrompt.skipIntro => _skipButton(
-                    l10n.skipIntro,
-                    _skipIntro,
-                  ),
-                  PlayerFloatingPrompt.skipOutro => _skipButton(
-                    l10n.skipOutro,
-                    _skipOutro,
-                  ),
-                  PlayerFloatingPrompt.lastEpisode => Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.xs,
+            ValueListenableBuilder<Duration>(
+              valueListenable: _positionListenable,
+              builder: (BuildContext context, Duration position, Widget? _) {
+                final Duration remainingNow = _duration > position
+                    ? _duration - position
+                    : Duration.zero;
+                final bool lastChipNow =
+                    !_isMovie &&
+                    next == null &&
+                    _episodes.isNotEmpty &&
+                    _duration > Duration.zero &&
+                    remainingNow <= nextEpisodeWindow &&
+                    remainingNow > Duration.zero;
+                final PlayerFloatingPrompt? prompt = _floatingPrompt(
+                  next: next,
+                  lastChip: lastChipNow,
+                );
+                if (prompt == null) return const SizedBox.shrink();
+                return PositionedDirectional(
+                  end: AppSpacing.lg,
+                  bottom: 104 + MediaQuery.paddingOf(context).bottom,
+                  child: switch (prompt) {
+                    PlayerFloatingPrompt.nextEpisode => _nextCard(
+                      l10n,
+                      next!,
+                      remainingNow,
+                      prefs,
                     ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      borderRadius: AppRadii.pillShape,
+                    PlayerFloatingPrompt.skipIntro => _skipButton(
+                      l10n.skipIntro,
+                      _skipIntro,
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        const Icon(
-                          AppIcons.checkCircleFill,
-                          size: 16,
-                          color: Colors.white70,
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Text(
-                          l10n.lastEpisode,
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(color: Colors.white),
-                        ),
-                      ],
+                    PlayerFloatingPrompt.skipOutro => _skipButton(
+                      l10n.skipOutro,
+                      _skipOutro,
                     ),
-                  ),
-                },
-              ),
+                    PlayerFloatingPrompt.lastEpisode => Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.xs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: AppRadii.pillShape,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          const Icon(
+                            AppIcons.checkCircleFill,
+                            size: 16,
+                            color: Colors.white70,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            l10n.lastEpisode,
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(color: Colors.white),
+                          ),
+                        ],
+                      ),
+                    ),
+                  },
+                );
+              },
+            ),
             if (_speed != 1 && !_boosting)
               PositionedDirectional(
                 top: 12,
@@ -3258,6 +3343,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           side: const BorderSide(color: Colors.white30),
                         ),
                       ),
+                      PlayerErrorActions(
+                        onServers: () => unawaited(_openServerPanel()),
+                        onEpisodes: () => unawaited(_openEpisodesSheet()),
+                      ),
                     ],
                   ),
                 ],
@@ -3401,11 +3490,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         alignment: AlignmentDirectional.topStart,
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.sm),
-          child: _RoundIcon(
-            icon: AppIcons.arrowLeft,
-            onPressed: _leave,
-            tooltip: l10n.backLabel,
-            background: false,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              _RoundIcon(
+                icon: AppIcons.arrowLeft,
+                onPressed: _leave,
+                tooltip: l10n.backLabel,
+                background: false,
+              ),
+              PlayerErrorActions(
+                compact: true,
+                onServers: () => unawaited(_openServerPanel()),
+                onEpisodes: () => unawaited(_openEpisodesSheet()),
+              ),
+            ],
           ),
         ),
       ),
@@ -3482,7 +3581,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     l10n: l10n,
                     prefs: prefs,
                     theme: theme,
-                    remaining: remaining,
                     creditsStartSeconds: creditsStartSeconds,
                   ),
                 ],
@@ -3640,12 +3738,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     required AppLocalizations l10n,
     required PlayerPreferences prefs,
     required ThemeData theme,
-    required Duration remaining,
     required int? creditsStartSeconds,
   }) {
     final ColorScheme scheme = theme.colorScheme;
     final AppNumbers numbers = appNumbersOf(context);
-    final DateTime endsAt = _now.add(remaining);
     final TextStyle timeStyle = theme.textTheme.labelMedium!.copyWith(
       color: Colors.white,
       fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
@@ -3662,45 +3758,62 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Text(_format(_position), style: timeStyle),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: _SeekBar(
-                  position: _position,
-                  duration: _duration,
-                  buffer: _buffer,
-                  activeColor: scheme.primary,
-                  introStartSeconds: introStart,
-                  introEndSeconds: introEnd,
-                  onSeek: _seekTo,
-                  bubbleBuilder: _format,
-                  previewEnabled: _prefs.seekPreview,
-                  previewLoader: _localPath == null
-                      ? null
-                      : (Duration value) => _seekPreviewService.frameAt(
-                          path: _localPath!,
-                          position: value,
-                        ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                '-${_format(remaining)}',
-                style: timeStyle.copyWith(color: Colors.white),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Text(
-                l10n.playerEndsAt(numbers.clock(endsAt)),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: Colors.white70,
-                  fontFeatures: const <FontFeature>[
-                    FontFeature.tabularFigures(),
-                  ],
-                ),
-              ),
-            ],
+          ValueListenableBuilder<Duration>(
+            valueListenable: _positionListenable,
+            builder: (BuildContext context, Duration position, Widget? _) {
+              final Duration remaining = _duration > position
+                  ? _duration - position
+                  : Duration.zero;
+              final DateTime endsAt = _now.add(remaining);
+              return Row(
+                children: <Widget>[
+                  Text(_format(position), style: timeStyle),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: ValueListenableBuilder<Duration>(
+                      valueListenable: _bufferListenable,
+                      builder: (
+                        BuildContext context,
+                        Duration buffer,
+                        Widget? _,
+                      ) => _SeekBar(
+                        position: position,
+                        duration: _duration,
+                        buffer: buffer,
+                        activeColor: scheme.primary,
+                        introStartSeconds: introStart,
+                        introEndSeconds: introEnd,
+                        onSeek: _seekTo,
+                        bubbleBuilder: _format,
+                        previewEnabled: _prefs.seekPreview,
+                        previewLoader: _localPath == null
+                            ? null
+                            : (Duration value) =>
+                                  _seekPreviewService.frameAt(
+                                    path: _localPath!,
+                                    position: value,
+                                  ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Text(
+                    '-${_format(remaining)}',
+                    style: timeStyle.copyWith(color: Colors.white),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    l10n.playerEndsAt(numbers.clock(endsAt)),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: Colors.white70,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 2),
           Row(

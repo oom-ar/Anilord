@@ -510,7 +510,9 @@ class StreamResolver {
         expanded = await _expand?.call(ref, stream) ?? const <VideoStream>[];
       } on Object catch (error) {
         _log('expand', error);
-        expanded = const <VideoStream>[];
+        // Keep the real failure (network, unavailable source, no links) so
+        // callers do not turn it into a misleading expired-link error.
+        rethrow;
       }
     } else {
       expanded = <VideoStream>[stream];

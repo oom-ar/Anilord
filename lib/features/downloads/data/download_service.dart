@@ -7,6 +7,7 @@ import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/diagnostics/diagnostics_log.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/sources/anime_repository.dart';
+import 'package:anilord/core/sources/failures/anime_failure.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/sources/models/enums.dart';
@@ -105,6 +106,10 @@ class _Unsupported implements Exception {}
 
 class _LinkExpired implements Exception {}
 
+class _Forbidden implements Exception {}
+
+class _RangeForbidden implements Exception {}
+
 class _RangeUnsupported implements Exception {}
 
 class _Aborted implements Exception {}
@@ -199,6 +204,7 @@ class HttpDownloadService implements DownloadService {
     DownloadBackground? background,
     DownloadResolver? resolveOverride,
     Dio? dio,
+    Duration Function(int attempt)? refreshDelay,
   }) : _store = store, // ignore: prefer_initializing_formals
        _repository = repository, // ignore: prefer_initializing_formals
        _readPreferences = preferences,
@@ -208,6 +214,7 @@ class HttpDownloadService implements DownloadService {
        _background = background ?? DownloadBackground(),
        // ignore: prefer_initializing_formals
        _resolveOverride = resolveOverride,
+       _refreshDelay = refreshDelay ?? retryDelay,
        _dio = dio ?? _defaultDio();
 
   static Dio _defaultDio() => Dio(
@@ -230,6 +237,7 @@ class HttpDownloadService implements DownloadService {
   final MediaLibrary _mediaLibrary;
   final DownloadBackground _background;
   final DownloadResolver? _resolveOverride;
+  final Duration Function(int attempt) _refreshDelay;
   final Dio _dio;
 
   static const int _storageReserveBytes = 120 * 1024 * 1024;
@@ -1072,6 +1080,10 @@ class HttpDownloadService implements DownloadService {
           rethrow;
         } on _Unsupported {
           rethrow;
+        } on _Forbidden {
+          rethrow;
+        } on AnimeFailure {
+          rethrow;
         } on Object catch (error) {
           if (token.isCancelled) throw _Cancelled();
           if (_shouldPauseForNetwork(error)) {
@@ -1080,7 +1092,7 @@ class HttpDownloadService implements DownloadService {
           }
           attempt++;
           if (attempt >= _maxAttempts) rethrow;
-          await Future<void>.delayed(retryDelay(attempt));
+          await Future<void>.delayed(_refreshDelay(attempt));
           if (token.isCancelled) throw _Cancelled();
         }
       }
@@ -1124,7 +1136,7 @@ class HttpDownloadService implements DownloadService {
       DiagnosticsLog.instance.error('download', error, stack);
       if (_find(id)?.status == DownloadStatus.downloading ||
           _find(id)?.status == DownloadStatus.preparing) {
-        const DownloadFailureReason reason = DownloadFailureReason.serverError;
+        final DownloadFailureReason reason = _failureReasonFor(error);
         _transition(
           id,
           DownloadStatus.failed,
@@ -1185,8 +1197,67 @@ class HttpDownloadService implements DownloadService {
     }
   }
 
+  /// 403 is not proof of an expired link: hosts also use it to refuse range
+  /// requests or parallel connections. It is handled after a single-connection
+  /// attempt confirms the refusal.
   static bool _isExpiredStatus(int status) =>
-      status == 401 || status == 403 || status == 404 || status == 410;
+      status == 401 || status == 404 || status == 410;
+
+  Future<void> _waitRefresh(int attempt, CancelToken token) async {
+    final Duration wait = _refreshDelay(attempt);
+    if (wait > Duration.zero) await Future<void>.delayed(wait);
+    if (token.isCancelled) throw _Cancelled();
+  }
+
+  /// Waits after a 429 answer, preferring the server's Retry-After header.
+  Future<void> _waitRateLimited(
+    Response<dynamic> response,
+    int attempt,
+    CancelToken token,
+  ) async {
+    Duration wait = _refreshDelay(attempt);
+    final String? header = response.headers.value('retry-after');
+    if (header != null && header.trim().isNotEmpty) {
+      final int? seconds = int.tryParse(header.trim());
+      if (seconds != null && seconds >= 0) {
+        wait = Duration(seconds: seconds);
+      } else {
+        try {
+          final DateTime at = HttpDate.parse(header.trim());
+          final Duration left = at.difference(DateTime.now().toUtc());
+          if (left > Duration.zero) wait = left;
+        } on Object {
+          // Keep the local backoff.
+        }
+      }
+    }
+    if (wait > Duration.zero) await Future<void>.delayed(wait);
+    if (token.isCancelled) throw _Cancelled();
+  }
+
+  /// Rejects a 200/206 response whose ETag disagrees with the resolved stream;
+  /// the link changed after probing and must be resolved again.
+  static void _checkResponseEtag(
+    Response<dynamic> response,
+    ResolvedStream stream,
+  ) {
+    final String expected = stream.etag.trim();
+    final String actual =
+        (response.headers.value(HttpHeaders.etagHeader) ?? '').trim();
+    if (expected.isNotEmpty && actual.isNotEmpty && expected != actual) {
+      throw _LinkExpired();
+    }
+  }
+
+  DownloadFailureReason _failureReasonFor(Object error) {
+    if (error is _Forbidden) return DownloadFailureReason.blocked;
+    if (error is NetworkFailure) return DownloadFailureReason.offline;
+    if (error is NoServersFailure || error is NotFoundFailure) {
+      return DownloadFailureReason.noLinks;
+    }
+    if (error is _Unsupported) return DownloadFailureReason.noLinks;
+    return DownloadFailureReason.serverError;
+  }
 
   /// True when the stored bytes belong to a different file than the fresh
   /// link points at. Size alone can match while the content changed, so the
@@ -1225,6 +1296,7 @@ class HttpDownloadService implements DownloadService {
   Future<void> _resolve(DownloadItem item, CancelToken token) async {
     bool refreshed = false;
     int refreshes = 0;
+    Object? declaredError;
     while (true) {
       final DownloadItem current = _find(item.id) ?? item;
       final List<ResolvedServer>? prefetched = refreshed
@@ -1232,7 +1304,10 @@ class HttpDownloadService implements DownloadService {
           : _takePrefetched(current.episodeRef);
       final List<ResolvedServer> servers =
           prefetched ?? await _resolved(current.episodeRef, refresh: refreshed);
-      if (servers.isEmpty) throw _Unsupported();
+      if (servers.isEmpty) {
+        if (declaredError != null) throw declaredError;
+        throw _Unsupported();
+      }
 
       final bool declared = servers.any(
         (ResolvedServer server) =>
@@ -1244,7 +1319,10 @@ class HttpDownloadService implements DownloadService {
             for (final ResolvedStream stream in server.streams)
               if (stream.url.isNotEmpty) stream,
         ];
-        if (entries.isEmpty) throw _Unsupported();
+        if (entries.isEmpty) {
+          if (declaredError != null) throw declaredError;
+          throw _Unsupported();
+        }
         ResolvedStream? entry;
         final String? wantedTag = current.serverTag;
         if (wantedTag != null && wantedTag.isNotEmpty) {
@@ -1275,8 +1353,9 @@ class HttpDownloadService implements DownloadService {
             if (matches) entry = sameQuality;
           }
           if (entry == null) {
-            if (!refreshed && refreshes < 2) {
+            if (refreshes < 2) {
               refreshes++;
+              await _waitRefresh(refreshes, token);
               refreshed = true;
               continue;
             }
@@ -1284,7 +1363,10 @@ class HttpDownloadService implements DownloadService {
           }
         }
         if (entry == null) {
-          if (refreshed) throw _LinkExpired();
+          if (refreshed) {
+            if (declaredError != null) throw declaredError;
+            throw _LinkExpired();
+          }
           final DownloadPreferences prefs = _prefs;
           entry = _pickDeclaredEntry(entries, current, prefs);
           if (entry == null) throw _Unsupported();
@@ -1313,17 +1395,21 @@ class HttpDownloadService implements DownloadService {
             chosenEntry.toVideoStream(),
             refresh: refreshed,
           );
+          declaredError = null;
         } on Object catch (error) {
           _log('declared', error);
+          declaredError = error;
           resolved = const <ResolvedStream>[];
         }
         if (resolved.isEmpty) {
           if (refreshes < 2) {
             refreshes++;
+            await _waitRefresh(refreshes, token);
             refreshed = true;
             continue;
           }
-          throw _LinkExpired();
+          if (declaredError != null) throw declaredError;
+          throw const NoServersFailure();
         }
         final ResolvedStream stream = resolved.first;
         if (token.isCancelled) throw _Cancelled();
@@ -1348,16 +1434,20 @@ class HttpDownloadService implements DownloadService {
         } on _LinkExpired {
           if (refreshes < 2) {
             refreshes++;
+            await _waitRefresh(refreshes, token);
             refreshed = true;
             continue;
           }
           throw _LinkExpired();
+        } on _Forbidden {
+          rethrow;
         } on Object catch (error) {
           if (token.isCancelled) throw _Cancelled();
           if (_shouldPauseForNetwork(error)) rethrow;
           _log('stream', error);
           if (refreshes < 2) {
             refreshes++;
+            await _waitRefresh(refreshes, token);
             refreshed = true;
             continue;
           }
@@ -1387,17 +1477,23 @@ class HttpDownloadService implements DownloadService {
       final int selectedHeight = current.height > 0
           ? current.height
           : targetHeight;
-      final List<({int position, ResolvedStream stream, String serverTag})>
+      // Refresh may move a signed link to another host; the chosen quality is
+      // the stable identity. Prefer the same host when it is still offered,
+      // but never reject every mirror just because the host changed.
+      List<({int position, ResolvedStream stream, String serverTag})>
       matching = candidates.where((candidate) {
-        final bool tagOk =
-            preferred == null ||
-            preferred.isEmpty ||
-            candidate.serverTag == preferred;
         final int rank = candidate.stream.qualityRank;
-        final bool qualityOk =
-            selectedHeight <= 0 || rank == 0 || rank == selectedHeight;
-        return tagOk && qualityOk;
+        return selectedHeight <= 0 || rank == 0 || rank == selectedHeight;
       }).toList();
+      if (matching.isNotEmpty &&
+          preferred != null &&
+          preferred.isNotEmpty) {
+        final List<({int position, ResolvedStream stream, String serverTag})>
+        sameTag = matching
+            .where((candidate) => candidate.serverTag == preferred)
+            .toList();
+        if (sameTag.isNotEmpty) matching = sameTag;
+      }
       if (matching.isEmpty) {
         if (refreshed) throw _LinkExpired();
         // Selection time: nearest to the chosen height, then fallback.
@@ -1425,6 +1521,18 @@ class HttpDownloadService implements DownloadService {
           matching.first;
       final ResolvedStream stream = chosen.stream;
       if (token.isCancelled) throw _Cancelled();
+      if ((current.serverTag ?? '') != chosen.serverTag) {
+        await _mutateAndWait(
+          current.id,
+          (DownloadItem value) => value.copyWith(
+            serverTag: chosen.serverTag,
+            quality: stream.quality,
+            height: stream.qualityRank > 0
+                ? stream.qualityRank
+                : value.height,
+          ),
+        );
+      }
       final bool hls = stream.isHls || stream.format == VideoFormat.hls;
       if (!hls && stream.format == VideoFormat.dash) throw _Unsupported();
       final DownloadItem fresh = _find(item.id) ?? current;
@@ -1440,16 +1548,20 @@ class HttpDownloadService implements DownloadService {
       } on _LinkExpired {
         if (refreshes < 2) {
           refreshes++;
+          await _waitRefresh(refreshes, token);
           refreshed = true;
           continue;
         }
         throw _LinkExpired();
+      } on _Forbidden {
+        rethrow;
       } on Object catch (error) {
         if (token.isCancelled) throw _Cancelled();
         if (_shouldPauseForNetwork(error)) rethrow;
         _log('stream', error);
         if (refreshes < 2) {
           refreshes++;
+          await _waitRefresh(refreshes, token);
           refreshed = true;
           continue;
         }
@@ -1532,7 +1644,7 @@ class HttpDownloadService implements DownloadService {
         return await _resolveOverride(ref, refresh: refresh);
       } on Object catch (error) {
         _log('resolve', error);
-        return const <ResolvedServer>[];
+        rethrow;
       }
     }
     try {
@@ -1775,6 +1887,23 @@ class HttpDownloadService implements DownloadService {
           token: token,
           total: total,
         );
+      } on _RangeForbidden {
+        // Some hosts refuse parallel range requests with 403. Try one normal
+        // connection before giving up; stored ranges stay until it succeeds.
+        final File part = File('${folder.path}/video.part');
+        await _deleteIfExists(File('${folder.path}/video.part.tmp'));
+        await _deleteIfExists(part);
+        await _downloadSingle(stream, part, item, token, target);
+        await _deleteRangeParts(folder);
+        _mutate(
+          item.id,
+          (DownloadItem value) => value.copyWith(
+            clearRanges: true,
+            payloadComplete: true,
+          ),
+          persist: true,
+        );
+        return;
       } on _RangeUnsupported {
         // The host stopped honouring ranges; restart this file as one stream.
         await _deleteRangeParts(folder);
@@ -1831,33 +1960,94 @@ class HttpDownloadService implements DownloadService {
     );
   }
 
-  Future<bool> _probeRanges(ResolvedStream stream, CancelToken token) async {
-    try {
-      final Response<ResponseBody> response = await _dio.get<ResponseBody>(
-        stream.url,
-        options: Options(
-          responseType: ResponseType.stream,
-          headers: <String, String>{
-            ...stream.headers,
-            HttpHeaders.rangeHeader: 'bytes=0-0',
-          },
-          validateStatus: (int? status) => status != null && status < 500,
-        ),
-        cancelToken: token,
-      );
+  Future<Response<ResponseBody>> _requestStream({
+    required String url,
+    required Map<String, String> headers,
+    required CancelToken token,
+    String? rangeHeader,
+    bool forbidRanges = false,
+  }) async {
+    for (int attempt = 1; ; attempt++) {
+      Response<ResponseBody> response;
+      try {
+        response = await _dio.get<ResponseBody>(
+          url,
+          options: Options(
+            responseType: ResponseType.stream,
+            headers: <String, String>{
+              ...headers,
+              HttpHeaders.rangeHeader: ?rangeHeader,
+            },
+            validateStatus: (int? status) => status != null && status < 500,
+          ),
+          cancelToken: token,
+        );
+      } on DioException catch (error) {
+        if (error.type == DioExceptionType.cancel || token.isCancelled) {
+          throw _Cancelled();
+        }
+        rethrow;
+      }
       final int status = response.statusCode ?? 0;
+      if (status == 429) {
+        await _closeStream(response.data?.stream);
+        if (attempt >= _maxAttempts) throw _Incomplete();
+        await _waitRateLimited(response, attempt, token);
+        continue;
+      }
+      if (status == 403) {
+        await _closeStream(response.data?.stream);
+        throw forbidRanges ? _RangeForbidden() : _Forbidden();
+      }
       if (_isExpiredStatus(status)) {
         await _closeStream(response.data?.stream);
         throw _LinkExpired();
       }
-      final bool supports = status == 206;
-      await _closeStream(response.data?.stream);
-      return supports;
-    } on DioException catch (error) {
-      if (error.type == DioExceptionType.cancel || token.isCancelled) {
-        throw _Cancelled();
+      return response;
+    }
+  }
+
+  Future<bool> _probeRanges(ResolvedStream stream, CancelToken token) async {
+    for (int attempt = 1; ; attempt++) {
+      try {
+        final Response<ResponseBody> response = await _dio.get<ResponseBody>(
+          stream.url,
+          options: Options(
+            responseType: ResponseType.stream,
+            headers: <String, String>{
+              ...stream.headers,
+              HttpHeaders.rangeHeader: 'bytes=0-0',
+            },
+            validateStatus: (int? status) => status != null && status < 500,
+          ),
+          cancelToken: token,
+        );
+        final int status = response.statusCode ?? 0;
+        if (status == 429) {
+          await _closeStream(response.data?.stream);
+          if (attempt >= _maxAttempts) throw _Incomplete();
+          await _waitRateLimited(response, attempt, token);
+          continue;
+        }
+        if (status == 403) {
+          // Not an expired link: fall back to one normal connection.
+          await _closeStream(response.data?.stream);
+          return false;
+        }
+        if (_isExpiredStatus(status)) {
+          await _closeStream(response.data?.stream);
+          throw _LinkExpired();
+        }
+        if (status == 206) _checkResponseEtag(response, stream);
+        final bool supports = status == 206;
+        await _closeStream(response.data?.stream);
+        return supports;
+      } on DioException catch (error) {
+        if (error.type == DioExceptionType.cancel || token.isCancelled) {
+          throw _Cancelled();
+        }
+        rethrow;
       }
-      rethrow;
     }
   }
 
@@ -1980,29 +2170,21 @@ class HttpDownloadService implements DownloadService {
     final int end = range.end;
     if (start > end) return;
     final File part = File('${folder.path}/video.part.$index');
-    final Response<ResponseBody> response = await _dio.get<ResponseBody>(
-      stream.url,
-      options: Options(
-        responseType: ResponseType.stream,
-        headers: <String, String>{
-          ...stream.headers,
-          HttpHeaders.rangeHeader: 'bytes=$start-$end',
-        },
-        validateStatus: (int? status) => status != null && status < 500,
-      ),
-      cancelToken: token,
+    final Response<ResponseBody> response = await _requestStream(
+      url: stream.url,
+      headers: stream.headers,
+      token: token,
+      rangeHeader: 'bytes=$start-$end',
+      forbidRanges: true,
     );
     final int status = response.statusCode ?? 0;
-    if (_isExpiredStatus(status)) {
-      await _closeStream(response.data?.stream);
-      throw _LinkExpired();
-    }
     // A server that ignores the range would write the whole file into one
     // range part; fall back to the single-connection path.
     if (status != 206) {
       await _closeStream(response.data?.stream);
       throw _RangeUnsupported();
     }
+    _checkResponseEtag(response, stream);
     final String contentType =
         (response.headers.value(HttpHeaders.contentTypeHeader) ?? '')
             .toLowerCase();
@@ -2047,24 +2229,17 @@ class HttpDownloadService implements DownloadService {
     CancelToken token,
     File target,
   ) async {
-    final Response<ResponseBody> response = await _dio.get<ResponseBody>(
-      stream.url,
-      options: Options(
-        responseType: ResponseType.stream,
-        headers: stream.headers,
-        validateStatus: (int? status) => status != null && status < 500,
-      ),
-      cancelToken: token,
+    final Response<ResponseBody> response = await _requestStream(
+      url: stream.url,
+      headers: stream.headers,
+      token: token,
     );
     final int status = response.statusCode ?? 0;
-    if (_isExpiredStatus(status)) {
-      await _closeStream(response.data?.stream);
-      throw _LinkExpired();
-    }
     if (status >= 400) {
       await _closeStream(response.data?.stream);
       throw _Unsupported();
     }
+    _checkResponseEtag(response, stream);
     final String contentType =
         (response.headers.value(HttpHeaders.contentTypeHeader) ?? '')
             .toLowerCase();
@@ -2554,30 +2729,39 @@ class HttpDownloadService implements DownloadService {
     Map<String, String> headers,
     CancelToken token,
   ) async {
-    final Response<String> response = await _dio.get<String>(
-      uri.toString(),
-      options: Options(
-        responseType: ResponseType.plain,
-        headers: headers,
-        validateStatus: (int? status) => status != null && status < 500,
-      ),
-      cancelToken: token,
-    );
-    final int status = response.statusCode ?? 0;
-    if (_isExpiredStatus(status)) throw _LinkExpired();
-    if (status >= 400) throw _Unsupported();
-    final String? body = response.data;
-    if (body == null || !body.contains('#EXTM3U')) {
-      final String type =
-          (response.headers.value(HttpHeaders.contentTypeHeader) ?? '')
-              .toLowerCase();
-      if (type.contains('text/html') ||
-          (body != null && body.trimLeft().toLowerCase().startsWith('<html'))) {
-        throw _LinkExpired();
+    for (int attempt = 1; ; attempt++) {
+      final Response<String> response = await _dio.get<String>(
+        uri.toString(),
+        options: Options(
+          responseType: ResponseType.plain,
+          headers: headers,
+          validateStatus: (int? status) => status != null && status < 500,
+        ),
+        cancelToken: token,
+      );
+      final int status = response.statusCode ?? 0;
+      if (status == 429) {
+        if (attempt >= _maxAttempts) throw _Incomplete();
+        await _waitRateLimited(response, attempt, token);
+        continue;
       }
-      throw _Unsupported();
+      if (status == 403) throw _Forbidden();
+      if (_isExpiredStatus(status)) throw _LinkExpired();
+      if (status >= 400) throw _Unsupported();
+      final String? body = response.data;
+      if (body == null || !body.contains('#EXTM3U')) {
+        final String type =
+            (response.headers.value(HttpHeaders.contentTypeHeader) ?? '')
+                .toLowerCase();
+        if (type.contains('text/html') ||
+            (body != null &&
+                body.trimLeft().toLowerCase().startsWith('<html'))) {
+          throw _LinkExpired();
+        }
+        throw _Unsupported();
+      }
+      return body;
     }
-    return body;
   }
 
   /// Writes a segment to a temporary name, checks the received length against
@@ -2604,6 +2788,16 @@ class HttpDownloadService implements DownloadService {
           cancelToken: token,
         );
         final int status = response.statusCode ?? 0;
+        if (status == 429) {
+          await _closeStream(response.data?.stream);
+          if (attempt + 1 >= _maxAttempts) throw _Incomplete();
+          await _waitRateLimited(response, attempt + 1, token);
+          continue;
+        }
+        if (status == 403) {
+          await _closeStream(response.data?.stream);
+          throw _Forbidden();
+        }
         if (_isExpiredStatus(status)) {
           await _closeStream(response.data?.stream);
           throw _LinkExpired();
@@ -2645,6 +2839,9 @@ class HttpDownloadService implements DownloadService {
         await _deleteIfExists(temp);
         rethrow;
       } on _LinkExpired {
+        await _deleteIfExists(temp);
+        rethrow;
+      } on _Forbidden {
         await _deleteIfExists(temp);
         rethrow;
       } on _Aborted {
@@ -2830,6 +3027,15 @@ class HttpDownloadService implements DownloadService {
             current.status != DownloadStatus.preparing)) {
       // A pause, cancel or network transition landed during the last merge.
       return;
+    }
+    // Verify the finished payload on disk before marking it complete.
+    if (payloadComplete &&
+        (path.endsWith('.mp4') || path.endsWith('.ts'))) {
+      final File finished = File(path);
+      if (!await finished.exists() ||
+          (total > 0 && await finished.length() != total)) {
+        throw _Incomplete();
+      }
     }
 
     String localPath = path;

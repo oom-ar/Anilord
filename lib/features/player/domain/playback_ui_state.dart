@@ -149,7 +149,6 @@ class PlaybackUiStateMachine {
   DateTime? _bufferingSince;
   DateTime? _lastProgressAt;
   Duration _lastPosition = Duration.zero;
-  int _positionAdvancements = 0;
   bool _userPaused = false;
   bool _opening = false;
   bool _switching = false;
@@ -263,7 +262,6 @@ class PlaybackUiStateMachine {
     _bufferingSince = null;
     _lastProgressAt = null;
     _lastPosition = Duration.zero;
-    _positionAdvancements = 0;
     _userPaused = false;
     _ended = false;
     _seeking = false;
@@ -295,7 +293,6 @@ class PlaybackUiStateMachine {
     _incrementGeneration();
     _bufferingSince = null;
     _lastPosition = Duration.zero;
-    _positionAdvancements = 0;
     _opening = true;
     _switching = false;
     _endingResolve = false;
@@ -316,7 +313,6 @@ class PlaybackUiStateMachine {
     _incrementGeneration();
     _bufferingSince = null;
     _lastPosition = Duration.zero;
-    _positionAdvancements = 0;
     _switching = true;
     _opening = false;
     _endingResolve = false;
@@ -365,12 +361,15 @@ class PlaybackUiStateMachine {
       _endingResolve = false;
       _opening = false;
       final bool first = !_state.firstFrame;
+      final bool resumed = !_state.enginePlaying || _userPaused;
       _apply(
         enginePlaying: true,
         firstFrame: true,
         started: true,
       );
-      if (first || _lastProgressAt == null) _lastProgressAt = at;
+      if (first || resumed || _lastProgressAt == null) {
+        _lastProgressAt = at;
+      }
     } else {
       _apply(enginePlaying: false);
       if (!_state.engineBuffering) _userPaused = true;
@@ -403,18 +402,38 @@ class PlaybackUiStateMachine {
   /// opening/switching/seeking and marks the first frame.
   void onPosition(Duration position, {int? generation, DateTime? now}) {
     if (generation != null && generation != _state.generation) return;
-    if (_state.error != null) return;
     final DateTime at = now ?? DateTime.now();
     final Duration previous = _lastPosition;
-    final bool advanced =
-        position > previous &&
-        (position - previous >= const Duration(milliseconds: 120) ||
-            _positionAdvancements > 0 &&
-                position - previous >= const Duration(milliseconds: 40));
-    if (advanced) {
-      _positionAdvancements++;
+    final bool changed = position != previous;
+    if (!changed) return;
+    final bool forwarding = position > previous;
+    if (_state.error != null) {
+      // Any real movement proves the stream is alive again: clear the failure
+      // at once, before the user sees a stale error over working video.
+      _bufferingSince = null;
+      _endingResolve = false;
+      _opening = false;
+      _switching = false;
+      _seeking = false;
+      _ended = false;
+      _userPaused = false;
       _lastPosition = position;
       _lastProgressAt = at;
+      _apply(
+        engineBuffering: false,
+        firstFrame: true,
+        started: true,
+        enginePlaying: true,
+        clearError: true,
+      );
+      _set(_recompute(at));
+      return;
+    }
+    // Any position change is progress proof, even a tiny one; stall detection
+    // must never fail while the timeline is moving.
+    _lastPosition = position;
+    _lastProgressAt = at;
+    if (forwarding) {
       _bufferingSince = null;
       _endingResolve = false;
       _opening = false;
@@ -428,21 +447,30 @@ class PlaybackUiStateMachine {
         started: true,
         enginePlaying: true,
       );
-      _set(_recompute(at));
+    } else {
+      _bufferingSince = null;
+      _apply(engineBuffering: false);
     }
+    _set(_recompute(at));
   }
 
-  void onSeekStarted() {
+  void onSeekStarted({Duration? position, DateTime? now}) {
     if (_state.error != null) return;
+    final DateTime at = now ?? DateTime.now();
     _seeking = true;
     _bufferingSince = null;
+    _lastProgressAt = at;
+    if (position != null) _lastPosition = position;
     _apply(engineBuffering: false);
-    _set(_recompute(DateTime.now()));
+    _set(_recompute(at));
   }
 
-  void onSeekFinished() {
+  void onSeekFinished({Duration? position, DateTime? now}) {
+    final DateTime at = now ?? DateTime.now();
     _seeking = false;
-    _set(_recompute(DateTime.now()));
+    _lastProgressAt = at;
+    if (position != null) _lastPosition = position;
+    _set(_recompute(at));
   }
 
   void onEnded() {
@@ -475,6 +503,7 @@ class PlaybackUiStateMachine {
     if (_state.error != null) return;
     _bufferingSince = null;
     _seeking = false;
+    _lastProgressAt = null;
     _apply(engineBuffering: false);
     _set(_recompute(DateTime.now()));
   }

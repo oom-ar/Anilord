@@ -8,6 +8,7 @@ import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/sources/anime_repository.dart';
 import 'package:anilord/core/sources/anime_source.dart';
+import 'package:anilord/core/sources/failures/anime_failure.dart';
 import 'package:anilord/core/sources/models/anime_details.dart';
 import 'package:anilord/core/sources/models/anime_filters.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
@@ -415,6 +416,7 @@ void main() {
     DownloadPreferences? preferences,
     DownloadPreferences Function()? preferencesReader,
     MediaLibrary media = const _FakeMediaLibrary(),
+    Duration Function(int attempt)? refreshDelay,
   }) {
     return HttpDownloadService(
       store: withStore ?? store,
@@ -423,6 +425,7 @@ void main() {
       localize: () => _ar,
       mediaLibrary: media,
       resolveOverride: resolver,
+      refreshDelay: refreshDelay,
     );
   }
 
@@ -2238,5 +2241,374 @@ void main() {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(StorageKeys.downloadSmartQueue), isNull);
     });
+  });
+
+  group('download resilience fixes', () {
+    test(
+      '403 on parallel ranges falls back to one connection without a refresh',
+      () async {
+        final Uint8List body = makeMp4(8 * 1024 * 1024, salt: 81);
+        final _TestServer http = await server((HttpRequest request) async {
+          final String? range = request.headers.value(HttpHeaders.rangeHeader);
+          if (range != null && range != 'bytes=0-0') {
+            request.response.statusCode = 403;
+            await request.response.close();
+            return;
+          }
+          await _serveRange(
+            request,
+            body,
+            ranges: range != null,
+          );
+        });
+        final List<bool> refreshes = <bool>[];
+        final HttpDownloadService service = buildService(
+          refreshDelay: (_) => const Duration(milliseconds: 10),
+          resolver: (EpisodeRef ref, {bool refresh = false}) async {
+            refreshes.add(refresh);
+            return <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream('${http.base}/v.mp4', length: body.length),
+                ],
+              ),
+            ];
+          },
+        );
+        addTearDown(service.dispose);
+        final Episode ep = episode('range-403-single');
+        final String id = downloadIdFor(ep.ref);
+        await service.start(anime: anime(), episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.completed,
+          timeout: const Duration(seconds: 20),
+          reason: 'single connection fallback',
+        );
+        expect(refreshes, isNot(contains(true)));
+        final Uint8List out = await File(
+          find(service, id)!.localPath!,
+        ).readAsBytes();
+        expect(checksum(out), checksum(body));
+      },
+      timeout: const Timeout(Duration(seconds: 25)),
+    );
+
+    test(
+      '429 waits and retries instead of failing the download',
+      () async {
+        final Uint8List body = makeMp4(2 * 1024 * 1024, salt: 83);
+        bool limited = true;
+        final _TestServer http = await server((HttpRequest request) async {
+          if (limited) {
+            limited = false;
+            request.response.statusCode = 429;
+            request.response.headers.set('retry-after', '1');
+            await request.response.close();
+            return;
+          }
+          await _serveRange(request, body, ranges: false);
+        });
+        final HttpDownloadService service = buildService(
+          resolver: (EpisodeRef ref, {bool refresh = false}) async =>
+              <ResolvedServer>[
+                ResolvedServer(
+                  streams: <ResolvedStream>[
+                    stream(
+                      '${http.base}/v.mp4',
+                      length: body.length,
+                      ranges: false,
+                    ),
+                  ],
+                ),
+              ],
+        );
+        addTearDown(service.dispose);
+        final Episode ep = episode('rate-429');
+        final String id = downloadIdFor(ep.ref);
+        final Stopwatch watch = Stopwatch()..start();
+        await service.start(anime: anime(), episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.completed,
+          timeout: const Duration(seconds: 15),
+          reason: '429 retry completion',
+        );
+        watch.stop();
+        expect(watch.elapsedMilliseconds, greaterThanOrEqualTo(800));
+        final Uint8List out = await File(
+          find(service, id)!.localPath!,
+        ).readAsBytes();
+        expect(checksum(out), checksum(body));
+      },
+      timeout: const Timeout(Duration(seconds: 20)),
+    );
+
+    test(
+      'a declared resolve error keeps its real network reason and message',
+      () async {
+        final _DeclaredSource source = _DeclaredSource(
+          entries: <VideoStream>[
+            const VideoStream(
+              url: 'http://127.0.0.1:1/one.mp4',
+              quality: '720p',
+              format: VideoFormat.mp4,
+            ),
+          ],
+          onExpand: (EpisodeRef ref, VideoStream stream) async =>
+              throw const NetworkFailure(),
+        );
+        final AnimeRepository repository = AnimeRepository(
+          sources: <AnimeSource>[source],
+        );
+        final HttpDownloadService service = HttpDownloadService(
+          store: store,
+          repository: () => repository,
+          preferences: _prefs,
+          localize: () => _ar,
+          mediaLibrary: const _FakeMediaLibrary(),
+          refreshDelay: (_) => const Duration(milliseconds: 10),
+        );
+        addTearDown(service.dispose);
+        const Episode ep = Episode(
+          ref: EpisodeRef(
+            sourceId: 'catalogue',
+            animeKey: 'a',
+            key: 'declared-network',
+          ),
+          number: 1,
+        );
+        const AnimeSummary declaredAnime = AnimeSummary(
+          ref: AnimeRef(sourceId: 'catalogue', key: 'a'),
+          title: 'Anime',
+          coverUrl: '',
+        );
+        final String id = downloadIdFor(ep.ref);
+        await service.start(anime: declaredAnime, episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.failed,
+          timeout: const Duration(seconds: 15),
+          reason: 'declared network failure',
+        );
+        final DownloadItem failed = find(service, id)!;
+        expect(failed.failureReason, DownloadFailureReason.offline);
+        expect(
+          failed.failure,
+          DownloadFailureReason.offline.message(arabic: true),
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 20)),
+    );
+
+    test(
+      'a declared source with no links reports noLinks, not expired',
+      () async {
+        final _DeclaredSource source = _DeclaredSource(
+          entries: <VideoStream>[
+            const VideoStream(
+              url: 'http://127.0.0.1:1/one.mp4',
+              quality: '720p',
+              format: VideoFormat.mp4,
+            ),
+          ],
+          onExpand: (EpisodeRef ref, VideoStream stream) async =>
+              throw const NoServersFailure(),
+        );
+        final AnimeRepository repository = AnimeRepository(
+          sources: <AnimeSource>[source],
+        );
+        final HttpDownloadService service = HttpDownloadService(
+          store: store,
+          repository: () => repository,
+          preferences: _prefs,
+          localize: () => _ar,
+          mediaLibrary: const _FakeMediaLibrary(),
+          refreshDelay: (_) => const Duration(milliseconds: 10),
+        );
+        addTearDown(service.dispose);
+        const Episode ep = Episode(
+          ref: EpisodeRef(
+            sourceId: 'catalogue',
+            animeKey: 'a',
+            key: 'declared-nolinks',
+          ),
+          number: 1,
+        );
+        const AnimeSummary declaredAnime = AnimeSummary(
+          ref: AnimeRef(sourceId: 'catalogue', key: 'a'),
+          title: 'Anime',
+          coverUrl: '',
+        );
+        final String id = downloadIdFor(ep.ref);
+        await service.start(anime: declaredAnime, episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.failed,
+          timeout: const Duration(seconds: 15),
+          reason: 'declared noLinks failure',
+        );
+        final DownloadItem failed = find(service, id)!;
+        expect(failed.failureReason, DownloadFailureReason.noLinks);
+        expect(failed.failure, DownloadFailureReason.noLinks.message(arabic: true));
+      },
+      timeout: const Timeout(Duration(seconds: 20)),
+    );
+
+    test(
+      'refresh retries wait with a growing delay',
+      () async {
+        final List<int> attempts = <int>[];
+        final _DeclaredSource source = _DeclaredSource(
+          entries: <VideoStream>[
+            const VideoStream(
+              url: 'http://127.0.0.1:1/one.mp4',
+              quality: '720p',
+              format: VideoFormat.mp4,
+            ),
+          ],
+          onExpand: (EpisodeRef ref, VideoStream stream) async =>
+              throw const NetworkFailure(),
+        );
+        final AnimeRepository repository = AnimeRepository(
+          sources: <AnimeSource>[source],
+        );
+        final HttpDownloadService service = HttpDownloadService(
+          store: store,
+          repository: () => repository,
+          preferences: _prefs,
+          localize: () => _ar,
+          mediaLibrary: const _FakeMediaLibrary(),
+          refreshDelay: (int attempt) {
+            attempts.add(attempt);
+            return Duration(milliseconds: 30 * attempt);
+          },
+        );
+        addTearDown(service.dispose);
+        const Episode ep = Episode(
+          ref: EpisodeRef(
+            sourceId: 'catalogue',
+            animeKey: 'a',
+            key: 'declared-backoff',
+          ),
+          number: 1,
+        );
+        const AnimeSummary declaredAnime = AnimeSummary(
+          ref: AnimeRef(sourceId: 'catalogue', key: 'a'),
+          title: 'Anime',
+          coverUrl: '',
+        );
+        final String id = downloadIdFor(ep.ref);
+        final Stopwatch watch = Stopwatch()..start();
+        await service.start(anime: declaredAnime, episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.failed,
+          timeout: const Duration(seconds: 15),
+          reason: 'backoff completion',
+        );
+        watch.stop();
+        expect(attempts, <int>[1, 2]);
+        expect(watch.elapsedMilliseconds, greaterThanOrEqualTo(70));
+      },
+      timeout: const Timeout(Duration(seconds: 20)),
+    );
+
+    test(
+      'a refreshed link on a new host matches by quality and completes',
+      () async {
+        final Uint8List body = makeMp4(1024 * 1024, salt: 85);
+        final _TestServer expired = await server((HttpRequest request) async {
+          request.response.statusCode = 404;
+          await request.response.close();
+        });
+        final _TestServer fresh = await server((HttpRequest request) {
+          return _serveRange(request, body);
+        });
+        final String freshBase = fresh.base.replaceFirst(
+          '127.0.0.1',
+          'localhost',
+        );
+        expect(freshBase, isNot(fresh.base));
+        final List<bool> refreshes = <bool>[];
+        final HttpDownloadService service = buildService(
+          refreshDelay: (_) => const Duration(milliseconds: 10),
+          resolver: (EpisodeRef ref, {bool refresh = false}) async {
+            refreshes.add(refresh);
+            return <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  ResolvedStream(
+                    url: '${refresh ? freshBase : expired.base}/v.mp4',
+                    quality: '720p',
+                    format: VideoFormat.mp4,
+                    headers: const <String, String>{},
+                    length: body.length,
+                  ),
+                ],
+              ),
+            ];
+          },
+        );
+        addTearDown(service.dispose);
+        final Episode ep = episode('new-host-same-quality');
+        final String id = downloadIdFor(ep.ref);
+        await service.start(anime: anime(), episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.completed,
+          timeout: const Duration(seconds: 20),
+          reason: 'new host completion',
+        );
+        expect(refreshes, contains(true));
+        expect(
+          checksum(await File(find(service, id)!.localPath!).readAsBytes()),
+          checksum(body),
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 25)),
+    );
+
+    test(
+      'a response with a different ETag refreshes before completing',
+      () async {
+        final Uint8List oldBody = makeMp4(2 * 1024 * 1024, salt: 87);
+        final Uint8List newBody = makeMp4(2 * 1024 * 1024, salt: 89);
+        final _TestServer http = await server((HttpRequest request) async {
+          request.response.headers.set(HttpHeaders.etagHeader, '"v2"');
+          await _serveRange(request, newBody, ranges: false);
+        });
+        final List<bool> refreshes = <bool>[];
+        final HttpDownloadService service = buildService(
+          refreshDelay: (_) => const Duration(milliseconds: 10),
+          resolver: (EpisodeRef ref, {bool refresh = false}) async {
+            refreshes.add(refresh);
+            return <ResolvedServer>[
+              ResolvedServer(
+                streams: <ResolvedStream>[
+                  stream(
+                    '${http.base}/v.mp4',
+                    length: oldBody.length,
+                    ranges: false,
+                    etag: refresh ? '"v2"' : '"v1"',
+                  ),
+                ],
+              ),
+            ];
+          },
+        );
+        addTearDown(service.dispose);
+        final Episode ep = episode('etag-response-mismatch');
+        final String id = downloadIdFor(ep.ref);
+        await service.start(anime: anime(), episode: ep);
+        await waitFor(
+          () => find(service, id)?.status == DownloadStatus.completed,
+          timeout: const Duration(seconds: 20),
+          reason: 'ETag refresh completion',
+        );
+        expect(refreshes, contains(true));
+        final DownloadItem done = find(service, id)!;
+        expect(done.etag, '"v2"');
+        expect(
+          checksum(await File(done.localPath!).readAsBytes()),
+          checksum(newBody),
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 25)),
+    );
   });
 }

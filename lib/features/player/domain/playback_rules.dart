@@ -75,6 +75,18 @@ PlaybackErrorKind? immediateFailureForStreamError({
 Duration? switchKeepPosition(Duration position) =>
     position > const Duration(seconds: 1) ? position : null;
 
+/// The server sheet needs a fresh probe when the list is empty or has only
+/// one entry, so the user is not stuck with a single dead choice.
+bool needsServerRefetch(int serverCount) => serverCount <= 1;
+
+/// Choosing a server from a failed state must start playback again, even
+/// though the old stream had already started before it failed.
+bool shouldAutoplayAfterServerChoice({
+  required bool playing,
+  required bool started,
+  required bool failed,
+}) => playing || !started || failed;
+
 /// Whether a seek landed within [tolerance] of its target. A switch counts as
 /// complete only when the new stream really reached the saved position.
 bool seekLanded({
