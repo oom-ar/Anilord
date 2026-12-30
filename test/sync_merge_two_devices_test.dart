@@ -133,7 +133,7 @@ void main() {
       expect(merged.watchedSeconds, 500);
     });
 
-    test('progress merge is commutative in position and watched', () {
+    test('progress merge keeps newest position and OR-merges watched', () {
       final DateTime t1 = DateTime.utc(2026, 6, 1, 10);
       final DateTime t2 = t1.add(const Duration(minutes: 10));
       WatchProgress deviceA = WatchProgress(
@@ -159,9 +159,12 @@ void main() {
         coverUrl: '',
       );
       deviceA = mergeProgress(deviceA, deviceB);
-      expect(deviceA.positionMs, 900000);
+      expect(deviceA.positionMs, 300000, reason: 'device B edited later');
       expect(deviceA.isWatched, isTrue);
       expect(deviceA.updatedAt, t2);
+      final WatchProgress reverse = mergeProgress(deviceB, deviceA);
+      expect(reverse.positionMs, deviceA.positionMs);
+      expect(reverse.isWatched, deviceA.isWatched, reason: 'commutative');
     });
 
     test('settings merge keeps each local change and takes the rest', () {

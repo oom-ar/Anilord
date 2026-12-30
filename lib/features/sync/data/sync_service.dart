@@ -185,6 +185,7 @@ class SyncService {
   bool _writingOutbox = false;
   bool _throttled = false;
   bool _inBackground = false;
+  bool _backgroundRun = false;
   bool _backgroundListenersDetached = false;
   bool _weakConnection = false;
   bool _settingsRemoteKnown = false;
@@ -278,6 +279,7 @@ class SyncService {
     _enabled = !resolved.isOff;
     _verified = verified;
     _inBackground = background;
+    _backgroundRun = background;
     final int generation = ++_generation;
     await _loadAccountState(uid);
     _usage.refreshDay();
@@ -304,19 +306,20 @@ class SyncService {
     await _syncOnce(uid, generation, manual: false);
     if (generation != _generation || !_ready) return;
 
-    if (_mode.isInstant) {
-      if (_throttled) {
-        _startThrottledTimer(uid, generation);
-      } else {
-        await _attachRemoteListeners(uid, generation);
-      }
-    } else {
+    // Live listeners are attached in every active mode, so the chosen
+    // interval only paces the periodic pull and never delays receiving.
+    if (_mode.isScheduled && !_backgroundRun) {
       _dueTimer = Timer.periodic(const Duration(seconds: 30), (_) {
         if (generation != _generation || !_ready) return;
-        if (_mode.isScheduled && _due(uid, _mode)) {
+        if (_mode.isScheduled && !_throttled && _due(uid, _mode)) {
           unawaited(_syncOnce(uid, generation, manual: false));
         }
       });
+    }
+    if (_throttled) {
+      _startThrottledTimer(uid, generation);
+    } else if (!_backgroundRun) {
+      await _attachRemoteListeners(uid, generation);
     }
   }
 
@@ -371,7 +374,7 @@ class SyncService {
     await flushStats();
     await flushOutbox();
     final int generation = _generation;
-    if (_mode.isInstant && _attachedCollections.isNotEmpty) {
+    if (!_mode.isOff && _attachedCollections.isNotEmpty) {
       _backgroundDetachTimer?.cancel();
       _backgroundDetachTimer = Timer(kBackgroundListenerGrace, () {
         if (generation != _generation || !_ready || !_inBackground) return;
@@ -396,11 +399,11 @@ class SyncService {
       await _syncThrottleState(_uid!, _generation);
     }
     final bool liveListeners =
-        _mode.isInstant &&
+        !_mode.isOff &&
         !_throttled &&
         !_backgroundListenersDetached &&
         _attachedCollections.isNotEmpty;
-    if (_mode.isInstant &&
+    if (!_mode.isOff &&
         !_throttled &&
         (_backgroundListenersDetached || _attachedCollections.isEmpty)) {
       _backgroundListenersDetached = false;
@@ -426,8 +429,9 @@ class SyncService {
     if (_mode.isScheduled && _due(uid, _mode)) {
       unawaited(_syncOnce(uid, generation, manual: false));
     }
-    if (_mode.isInstant &&
+    if (!_mode.isOff &&
         !_throttled &&
+        !_backgroundRun &&
         !_backgroundListenersDetached &&
         _attachedCollections.isEmpty &&
         _listenerRetryTimer == null) {
@@ -511,6 +515,7 @@ class SyncService {
     _writingOutbox = false;
     _throttled = false;
     _inBackground = false;
+    _backgroundRun = false;
     _backgroundListenersDetached = false;
     _settingsRemoteKnown = false;
     _listenerRetryAttempt = 0;
@@ -805,15 +810,7 @@ class SyncService {
 
   // -------------------------------------------------------------- helpers
 
-  static String canonical(Object? value) {
-    if (value is Map) {
-      final List<String> keys =
-          value.keys.map((Object? key) => key.toString()).toList()..sort();
-      return '{${<String>[for (final String key in keys) '${jsonEncode(key)}:${canonical(value[key])}'].join(',')}}';
-    }
-    if (value is List) return '[${value.map<Object?>(canonical).join(',')}]';
-    return jsonEncode(value);
-  }
+  static String canonical(Object? value) => canonicalValue(value);
 
   static Object? _plainValue(Object? value) {
     if (value is Timestamp) return value.toDate().toUtc().toIso8601String();
@@ -966,9 +963,9 @@ class SyncService {
     if (stats != null) {
       _localStatsSub = stats.watchDaily().listen((List<DailyWatchStats> days) {
         if (generation != _generation || !_ready || _applyingRemote) return;
-        final bool changed = _markStatsFromLocal(days);
-        if (!changed) return;
-        _onLocalStatsChanged(uid, generation);
+        final ({bool changed, bool urgent}) mark = _markStatsFromLocal(days);
+        if (!mark.changed) return;
+        _onLocalStatsChanged(uid, generation, urgent: mark.urgent);
       });
     }
   }
@@ -1048,8 +1045,11 @@ class SyncService {
     return _ProgressMark(changed: changed, urgent: urgent);
   }
 
-  bool _markStatsFromLocal(List<DailyWatchStats> days) {
+  ({bool changed, bool urgent}) _markStatsFromLocal(
+    List<DailyWatchStats> days,
+  ) {
     bool changed = false;
+    bool urgent = false;
     for (final DailyWatchStats day in days) {
       final String key = _dayKey(day.date);
       final String signature = _statsSignature(day);
@@ -1060,9 +1060,12 @@ class SyncService {
           _clearOutboxIfBackToSynced('stats', key);
           continue;
         }
-      } else if (_sentStats[key] == signature &&
-          !_hasOutboxEntry('stats', key)) {
-        continue;
+        if (day.episodes > baseline.episodes) urgent = true;
+      } else {
+        if (_sentStats[key] == signature && !_hasOutboxEntry('stats', key)) {
+          continue;
+        }
+        if (day.episodes > 0) urgent = true;
       }
       final Map<String, Object?> data = <String, Object?>{
         ..._withoutUpdatedAt(day.toJson()),
@@ -1070,7 +1073,7 @@ class SyncService {
       };
       if (_enqueueDirty('stats', key, data)) changed = true;
     }
-    return changed;
+    return (changed: changed, urgent: urgent);
   }
 
   Future<void> _markAllLocalDirty(String uid, int generation) async {
@@ -1128,8 +1131,21 @@ class SyncService {
     });
   }
 
-  void _onLocalStatsChanged(String uid, int generation) {
+  void _onLocalStatsChanged(
+    String uid,
+    int generation, {
+    bool urgent = false,
+  }) {
     unawaited(_refreshPending(uid, generation));
+    if (urgent) {
+      _statsTimer?.cancel();
+      _statsTimer = Timer(Duration.zero, () {
+        if (generation == _generation && _ready) {
+          unawaited(_pushStatsDirty(uid, generation));
+        }
+      });
+      return;
+    }
     final Duration interval = _stretch(kStatsMinInterval);
     final DateTime now = _clock().toUtc();
     final DateTime? last = _lastStatsPush?.toUtc();
@@ -1241,7 +1257,7 @@ class SyncService {
     if (!queued) return;
     unawaited(_refreshPending(uid, generation));
     _settingsDebounceTimer?.cancel();
-    _settingsDebounceTimer = Timer(_stretch(kSettingsDebounce), () {
+    _settingsDebounceTimer = Timer(kSettingsDebounce, () {
       if (generation == _generation && _ready) {
         unawaited(_pushSettingsDirty(uid, generation));
       }
@@ -1260,11 +1276,12 @@ class SyncService {
   // ------------------------------------------------------ remote listeners
 
   Future<void> _attachRemoteListeners(String uid, int generation) async {
-    if (_mode != SyncMode.instant || _throttled || !_ready) return;
+    if (_mode.isOff || _throttled || _backgroundRun || !_ready) return;
     if (generation != _generation) return;
     await _detachRemoteListeners();
-    if (_mode != SyncMode.instant ||
+    if (_mode.isOff ||
         _throttled ||
+        _backgroundRun ||
         !_ready ||
         generation != _generation) {
       return;
@@ -1281,8 +1298,9 @@ class SyncService {
             onDocs: (List<RemoteDoc> docs) {
               if (generation != _generation ||
                   !_ready ||
-                  _mode != SyncMode.instant ||
-                  _throttled) {
+                  _mode.isOff ||
+                  _throttled ||
+                  _backgroundRun) {
                 return;
               }
               unawaited(_onRemoteDocs(uid, generation, collection, docs));
@@ -1305,8 +1323,9 @@ class SyncService {
       onDoc: (RemoteDoc? doc) {
         if (generation != _generation ||
             !_ready ||
-            _mode != SyncMode.instant ||
-            _throttled) {
+            _mode.isOff ||
+            _throttled ||
+            _backgroundRun) {
           return;
         }
         if (doc == null) return;
@@ -1342,7 +1361,7 @@ class SyncService {
     _listenerRetryTimer = Timer(delay, () {
       if (generation != _generation ||
           !_ready ||
-          _mode != SyncMode.instant ||
+          _mode.isOff ||
           _throttled ||
           _backgroundListenersDetached) {
         return;
@@ -1385,11 +1404,20 @@ class SyncService {
     if (_outboxEntries('stats').isNotEmpty) {
       _scheduleStatsFlushSoon(uid, generation);
     }
+    if (_outboxEntries('progress').isNotEmpty &&
+        collection == 'progress') {
+      _progressTimer?.cancel();
+      _progressTimer = Timer(kSettingsDebounce, () {
+        if (generation == _generation && _ready) {
+          unawaited(_pushProgressDirty(uid, generation, force: true));
+        }
+      });
+    }
   }
 
   void _scheduleStatsFlushSoon(String uid, int generation) {
     _statsTimer?.cancel();
-    _statsTimer = Timer(_stretch(kSettingsDebounce), () {
+    _statsTimer = Timer(kSettingsDebounce, () {
       if (generation == _generation && _ready) {
         unawaited(_pushStatsDirty(uid, generation));
       }
@@ -1866,15 +1894,22 @@ class SyncService {
         continue;
       }
       final WatchProgress merged = mergeProgress(local, remote);
+      final String mergedSignature = _progressSignature(merged);
       final bool localChanged =
-          merged.positionMs != local.positionMs ||
-          merged.isWatched != local.isWatched ||
-          merged.updatedAt.isAfter(local.updatedAt);
+          canonicalValue(merged.toJson()) != canonicalValue(local.toJson());
       if (localChanged) {
         await _progress.importRemote(merged);
       }
-      if (_progressSignature(merged) == _signature(data)) {
-        _sentProgress[doc.id] = _progressSignature(merged);
+      if (mergedSignature == _signature(data)) {
+        _sentProgress[doc.id] = mergedSignature;
+      } else if (mergedSignature != _progressSignature(local)) {
+        // The local copy is newer (or holds a watched mark from here): push
+        // the merged record so both devices and the cloud converge.
+        _sentProgress.remove(doc.id);
+        _enqueueDirty('progress', doc.id, <String, Object?>{
+          ..._withoutUpdatedAt(merged.toJson()),
+          'schemaVersion': kSyncSchemaVersion,
+        });
       }
       _knownProgress[doc.id] = merged.episodeRef;
     }
@@ -2062,8 +2097,7 @@ class SyncService {
     final Map<String, Object?> merged = firstMerge
         ? <String, Object?>{
             ...remote,
-            for (final MapEntry<String, Object?> entry in local.entries)
-              if (!remote.containsKey(entry.key)) entry.key: entry.value,
+            ...local,
           }
         : mergeSettings(
             local: local,
@@ -2093,7 +2127,6 @@ class SyncService {
     }
     if (!_ready || generation != _generation) return;
     final Map<String, Object?> remote = _remoteSettings(data);
-    if (remote.isEmpty) return;
     _applyingRemote = true;
     try {
       _lastRemoteSettings = remote;
@@ -2104,9 +2137,9 @@ class SyncService {
     }
     await _saveOutbox();
     await _refreshPending(uid, generation);
-    if (_outboxEntries('settings').isNotEmpty && _mode.isInstant) {
+    if (_outboxEntries('settings').isNotEmpty && !_mode.isOff) {
       _settingsDebounceTimer?.cancel();
-      _settingsDebounceTimer = Timer(_stretch(kSettingsDebounce), () {
+      _settingsDebounceTimer = Timer(kSettingsDebounce, () {
         if (generation == _generation && _ready) {
           unawaited(_pushSettingsDirty(uid, generation));
         }
@@ -2392,8 +2425,7 @@ class SyncService {
     final Map<String, Object?> merged = firstMerge
         ? <String, Object?>{
             ...remote,
-            for (final MapEntry<String, Object?> entry in local.entries)
-              if (!remote.containsKey(entry.key)) entry.key: entry.value,
+            ...local,
           }
         : mergeSettings(
             local: local,
@@ -2486,7 +2518,7 @@ class SyncService {
       _listenerRetryTimer?.cancel();
       _listenerRetryTimer = null;
       _backgroundListenersDetached = false;
-      if (_mode.isInstant) _startThrottledTimer(uid, generation);
+      _startThrottledTimer(uid, generation);
       _setState(
         syncState.value.copyWith(
           status: SyncStatus.throttled,
@@ -2496,7 +2528,9 @@ class SyncService {
     } else {
       _throttledTimer?.cancel();
       _throttledTimer = null;
-      if (_mode.isInstant && !_backgroundListenersDetached) {
+      if (!_mode.isOff &&
+          !_backgroundRun &&
+          !_backgroundListenersDetached) {
         unawaited(_attachRemoteListeners(uid, generation));
       }
       _setState(

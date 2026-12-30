@@ -7,10 +7,25 @@ import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/features/explore/data/recent_searches.dart';
 import 'package:anilord/features/library/data/continue_watching.dart';
 import 'package:anilord/features/library/data/library_providers.dart';
+import 'package:anilord/features/player/domain/player_preferences.dart';
 import 'package:anilord/features/sync/data/sync_service.dart';
 import 'package:anilord/features/watch_stats/data/watch_stats_providers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Bumped whenever remote settings are applied to the local preferences, so
+/// screens that cache a preference outside a provider rebuild at once.
+class SyncedSettingsRevision extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state = state + 1;
+}
+
+final syncedSettingsRevisionProvider =
+    NotifierProvider<SyncedSettingsRevision, int>(
+      SyncedSettingsRevision.new,
+    );
 
 final syncServiceProvider = Provider<SyncService>((ref) {
   // The service watches the account's repositories. A session scope change
@@ -33,6 +48,8 @@ final syncServiceProvider = Provider<SyncService>((ref) {
         ref.invalidate(adultContentPreferenceProvider);
         ref.invalidate(recentSearchesProvider);
         ref.invalidate(continueWatchingProvider);
+        ref.invalidate(playerPreferencesProvider);
+        ref.read(syncedSettingsRevisionProvider.notifier).bump();
       } on Object {
         // The provider can be disposed when the session scope changes.
       }

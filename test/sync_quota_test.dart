@@ -944,7 +944,11 @@ void main() {
         lessThan(20),
         reason: 'a scheduled pull only reads changes since the cursor',
       );
-      expect(second.service.diagnostics().attachedListeners, isEmpty);
+      expect(
+        second.service.diagnostics().attachedListeners,
+        containsAll(<String>['library', 'progress', 'stats', 'settings']),
+        reason: 'the interval paces pulls, not live receiving',
+      );
       await second.service.detach();
       second.dispose();
     });
@@ -1025,6 +1029,7 @@ void main() {
       expect(b.progress.current.single.positionMs, 1000);
 
       await b.service.detach();
+      b.clock.advance(const Duration(minutes: 2));
       await b.progress.save(
         _watch(key: 'p', positionMs: 9000, at: b.clock.now, watched: true),
       );
@@ -1153,6 +1158,233 @@ void main() {
       expect(diagnostics.cursors.length, 3);
       expect(diagnostics.lastFullReadReason, 'cursorMissing');
 
+      await device.service.detach();
+      device.dispose();
+    });
+  });
+
+  group('instant sync for every feature', () {
+    test('settings and search history reach the other device within two seconds and deletions stick', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final FakeFirebaseFirestore firestore = FakeFirebaseFirestore();
+      final _Device a = _Device(firestore, prefs, 'A');
+      final _Device b = _Device(firestore, prefs, 'B');
+      await a.service.attach('u1', enabled: true);
+      await b.service.attach('u1', enabled: true);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+
+      // Settings: a local change is detected and pushed within two seconds.
+      await a.preferences.setString('appearance.themeMode', 'dark');
+      await Future<void>.delayed(const Duration(milliseconds: 1900));
+      expect(b.preferences.getString('appearance.themeMode'), 'dark');
+
+      // Search history: add on A, B sees it within two seconds.
+      await a.preferences.setStringList('explore.recentSearches', <String>['one', 'two']);
+      await Future<void>.delayed(const Duration(milliseconds: 1900));
+      expect(b.preferences.getStringList('explore.recentSearches'), <String>['one', 'two']);
+
+      // B goes offline; A removes a query while B adds a new one.
+      await b.service.detach();
+      await a.preferences.setStringList('explore.recentSearches', <String>['two']);
+      await Future<void>.delayed(const Duration(milliseconds: 1900));
+      await b.preferences.setStringList(
+        'explore.recentSearches',
+        <String>['three', 'one', 'two'],
+      );
+      await b.service.attach('u1', enabled: true);
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect(b.preferences.getStringList('explore.recentSearches'), <String>['three', 'two']);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(
+        a.preferences.getStringList('explore.recentSearches'),
+        <String>['three', 'two'],
+        reason: 'the removed query never comes back and the new one travels',
+      );
+
+      // Clearing on A clears B as well.
+      await a.preferences.setStringList('explore.recentSearches', <String>[]);
+      await Future<void>.delayed(const Duration(milliseconds: 1900));
+      expect(b.preferences.getStringList('explore.recentSearches'), isEmpty);
+
+      await a.service.detach();
+      await b.service.detach();
+      a.dispose();
+      b.dispose();
+    });
+
+    test('continue-watching hide travels and does not return; restore travels too', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final FakeFirebaseFirestore firestore = FakeFirebaseFirestore();
+      final _Device a = _Device(firestore, prefs, 'A');
+      final _Device b = _Device(firestore, prefs, 'B');
+      await a.service.attach('u1', enabled: true);
+      await b.service.attach('u1', enabled: true);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+
+      await a.preferences.setStringList('library.continueHidden', <String>['animeX']);
+      await Future<void>.delayed(const Duration(milliseconds: 1900));
+      expect(b.preferences.getStringList('library.continueHidden'), contains('animeX'));
+
+      // B changes another setting; its push must keep A's hidden entry.
+      await b.preferences.setString('appearance.themeMode', 'light');
+      await Future<void>.delayed(const Duration(milliseconds: 1900));
+      final Map<String, dynamic> remote = (await firestore
+              .doc('users/u1/settings/app')
+              .get())
+          .data()!;
+      expect(
+        (remote['values'] as Map)['library.continueHidden'],
+        contains('animeX'),
+      );
+      expect(a.preferences.getStringList('library.continueHidden'), contains('animeX'));
+
+      // Restoring on A removes it on B.
+      await a.preferences.setStringList('library.continueHidden', <String>[]);
+      await Future<void>.delayed(const Duration(milliseconds: 1900));
+      expect(b.preferences.getStringList('library.continueHidden'), isEmpty);
+
+      await a.service.detach();
+      await b.service.detach();
+      a.dispose();
+      b.dispose();
+    });
+
+    test('statistics arrive live and concurrent offline days add up without doubling', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final FakeFirebaseFirestore firestore = FakeFirebaseFirestore();
+      final _Device a = _Device(firestore, prefs, 'A');
+      final _Device b = _Device(firestore, prefs, 'B');
+      await a.service.attach('u1', enabled: true);
+      await b.service.attach('u1', enabled: true);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      final DateTime day = DateTime(2026, 6, 1);
+
+      await a.stats.putLocal(_day(day, seconds: 60, episodes: 1));
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(
+        b.stats.current.single.watchedSeconds,
+        60,
+        reason: 'a watched episode flushes statistics within two seconds',
+      );
+      expect(b.stats.current.single.episodes, 1);
+
+      // Both devices are offline relative to each other: A adds 40s, B adds 30s.
+      await b.service.detach();
+      await a.stats.putLocal(_day(day, seconds: 100, episodes: 1));
+      await a.service.flushStats();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final _Device b2 = _Device(firestore, prefs, 'B');
+      // A new device object on B starts from an empty memory store; seed it
+      // with the same day so the local delta is 30 seconds over the baseline.
+      await b2.stats.putLocal(_day(day, seconds: 90, episodes: 1));
+      await b2.service.attach('u1', enabled: true);
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      // The cloud day has both contributions (60 + 40 + 30 = 130), never a
+      // doubled or overwritten total.
+      final DocumentSnapshot<Map<String, dynamic>> remote = await firestore
+          .doc('users/u1/stats/2026-06-01')
+          .get();
+      expect(remote.data()!['watchedSeconds'], 130);
+      expect(b2.stats.current.single.watchedSeconds, 130);
+      await b2.service.detach();
+      b2.dispose();
+
+      await a.service.detach();
+      a.dispose();
+      b.dispose();
+    });
+
+    test('scheduled mode still receives live updates before its interval', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final FakeFirebaseFirestore firestore = FakeFirebaseFirestore();
+      final _Device a = _Device(firestore, prefs, 'A');
+      final _Device b = _Device(firestore, prefs, 'B');
+      await a.service.attach('u1', enabled: true, mode: SyncMode.hourly);
+      await b.service.attach('u1', enabled: true, mode: SyncMode.hourly);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(b.service.diagnostics().attachedListeners, isNotEmpty);
+
+      await a.progress.save(
+        _watch(key: 'scheduled', positionMs: 1200, at: a.clock.now, watched: true),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      expect(b.progress.current.single.isWatched, isTrue);
+      expect(b.progress.current.single.positionMs, 1200);
+
+      await a.preferences.setString('appearance.themeMode', 'dark');
+      await Future<void>.delayed(const Duration(milliseconds: 1900));
+      expect(b.preferences.getString('appearance.themeMode'), 'dark');
+
+      await a.service.detach();
+      await b.service.detach();
+      a.dispose();
+      b.dispose();
+    });
+
+    test('first launch keeps local data, merges settings and uploads local progress', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'appearance.themeMode': 'dark',
+        'library.sort': 'alphabetical',
+      });
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final FakeFirebaseFirestore firestore = FakeFirebaseFirestore();
+      await firestore.doc('users/u1/settings/app').set(<String, Object?>{
+        'values': <String, Object?>{
+          'appearance.themeMode': 'light',
+          'appearance.locale': 'en',
+          'player.preferences': '{"rate":1.5}',
+        },
+        'schemaVersion': 1,
+        'updatedAt': Timestamp.fromDate(DateTime.utc(2026, 6, 1, 12)),
+      });
+      final _Device device = _Device(firestore, prefs, '');
+      await device.progress.save(
+        _watch(key: 'local', positionMs: 4321, at: device.clock.now, watched: true),
+      );
+      await device.service.attach('u1', enabled: true);
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+
+      expect(prefs.getString('appearance.themeMode'), 'dark');
+      expect(prefs.getString('appearance.locale'), 'en');
+      expect(prefs.getString('library.sort'), 'alphabetical');
+      final Map<String, dynamic> values =
+          ((await firestore.doc('users/u1/settings/app').get()).data()!
+              ['values'] as Map)
+              .cast<String, dynamic>();
+      expect(values['appearance.themeMode'], 'dark');
+      expect(values['appearance.locale'], 'en');
+      expect(values['library.sort'], 'alphabetical');
+      expect(values['player.preferences'], '{"rate":1.5}');
+      final DocumentSnapshot<Map<String, dynamic>> progress = await firestore
+          .doc('users/u1/progress/${const EpisodeRef(sourceId: 'test', animeKey: 'alocal', key: 'elocal').opaque}')
+          .get();
+      expect(progress.data()!['positionMs'], 4321);
+
+      await device.service.detach();
+      device.dispose();
+    });
+
+    test('off mode blocks automatic pushes and listeners', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final FakeFirebaseFirestore firestore = FakeFirebaseFirestore();
+      final _Device device = _Device(firestore, prefs, '');
+      await device.service.attach('u1', enabled: true, mode: SyncMode.off);
+      await device.progress.save(
+        _watch(key: 'off', positionMs: 1000, at: device.clock.now, watched: true),
+      );
+      await prefs.setString('appearance.themeMode', 'dark');
+      await Future<void>.delayed(const Duration(milliseconds: 1900));
+      expect(device.service.diagnostics().attachedListeners, isEmpty);
+      expect(device.service.diagnostics().readsToday, 0);
+      expect(device.service.diagnostics().writesToday, 0);
+      final QuerySnapshot<Map<String, dynamic>> progress =
+          await firestore.collection('users/u1/progress').get();
+      expect(progress.docs, isEmpty);
       await device.service.detach();
       device.dispose();
     });

@@ -30,6 +30,7 @@ import 'package:anilord/features/library/domain/library_section.dart';
 import 'package:anilord/features/library/domain/watch_progress.dart';
 import 'package:anilord/features/library/presentation/library_labels.dart';
 import 'package:anilord/features/library/presentation/widgets/library_sort_sheet.dart';
+import 'package:anilord/features/sync/data/sync_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -250,6 +251,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     final ColorScheme scheme = theme.colorScheme;
     final AppLocalizations l10n = AppLocalizations.of(context);
     final bool isDark = theme.brightness == Brightness.dark;
+    ref.watch(syncedSettingsRevisionProvider);
+    final SharedPreferences prefs = ref.read(sharedPreferencesProvider);
+    final LibrarySort syncedSort = LibrarySort.fromName(
+      prefs.getString(StorageKeys.librarySort),
+    );
+    final bool syncedAscending =
+        prefs.getBool(StorageKeys.librarySortAscending) ?? false;
+    if (syncedSort != _sort) _sort = syncedSort;
+    if (syncedAscending != _ascending) _ascending = syncedAscending;
     final AsyncValue<List<LibraryEntry>> entriesAsync = ref.watch(
       libraryEntriesProvider,
     );

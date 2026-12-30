@@ -23,7 +23,7 @@ WatchProgress _progress({
 
 void main() {
   group('mergeProgress', () {
-    test('keeps the furthest position and OR-merges watched', () {
+    test('the newest edit wins the position and watched is OR-merged', () {
       final DateTime now = DateTime.utc(2026, 1, 10);
       final WatchProgress local = _progress(positionMs: 900000, at: now);
       final WatchProgress remote = _progress(
@@ -32,7 +32,7 @@ void main() {
         watched: true,
       );
       final WatchProgress merged = mergeProgress(local, remote);
-      expect(merged.positionMs, 900000);
+      expect(merged.positionMs, 300000);
       expect(merged.isWatched, isTrue);
       expect(merged.updatedAt, remote.updatedAt);
     });
@@ -199,6 +199,57 @@ void main() {
       expect(budget.canWrite(cost: 2), isTrue);
       budget.record(cost: 2);
       expect(store[writeDayKey(day)], 10);
+    });
+  });
+
+  group('conflict and deletion rules', () {
+    test('a newer rewind wins, while watched stays merged', () {
+      final DateTime t1 = DateTime.utc(2026, 1, 10, 10);
+      final DateTime t2 = t1.add(const Duration(minutes: 1));
+      final WatchProgress older = _progress(positionMs: 900000, at: t1);
+      final WatchProgress newer = _progress(positionMs: 1000, at: t2, watched: true);
+      final WatchProgress merged = mergeProgress(older, newer);
+      expect(merged.positionMs, 1000);
+      expect(merged.isWatched, isTrue);
+      expect(merged.updatedAt, t2);
+    });
+
+    test('search history merges additions and deletions against the baseline', () {
+      final Map<String, Object?> merged = mergeSettings(
+        local: <String, Object?>{
+          'explore.recentSearches': <String>['three', 'one', 'two'],
+        },
+        baseline: <String, Object?>{
+          'explore.recentSearches': <String>['one', 'two'],
+        },
+        remote: <String, Object?>{
+          'explore.recentSearches': <String>['two'],
+        },
+      );
+      expect(
+        merged['explore.recentSearches'],
+        <String>['three', 'two'],
+        reason: 'the new search travels and the removed one does not return',
+      );
+    });
+
+    test('continue-watching hidden ids merge hide and restore independently', () {
+      final Map<String, Object?> merged = mergeSettings(
+        local: <String, Object?>{
+          'library.continueHidden': <String>['a', 'b'],
+        },
+        baseline: <String, Object?>{
+          'library.continueHidden': <String>['a'],
+        },
+        remote: <String, Object?>{
+          'library.continueHidden': <String>[],
+        },
+      );
+      expect(
+        merged['library.continueHidden'],
+        <String>['b'],
+        reason: 'b stays hidden and a restored on the other device stays visible',
+      );
     });
   });
 }

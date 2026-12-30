@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:anilord/features/library/domain/watch_progress.dart';
 import 'package:anilord/features/watch_stats/domain/watch_stats_models.dart';
 
@@ -11,9 +13,9 @@ const int kSyncBatchLimit = 500;
 /// Library and profile writes wait for the burst to settle.
 const Duration kLibraryDebounce = Duration(milliseconds: 1500);
 
-/// Progress may be written at most once a minute while playing; pause, an
+/// Progress is written at most once every 30 seconds while playing; pause, an
 /// episode change, exit and backgrounding flush it immediately.
-const Duration kProgressMinInterval = Duration(seconds: 60);
+const Duration kProgressMinInterval = Duration(seconds: 30);
 
 /// Statistics move at most every five minutes, plus on backgrounding.
 const Duration kStatsMinInterval = Duration(minutes: 5);
@@ -22,11 +24,13 @@ const Duration kStatsMinInterval = Duration(minutes: 5);
 /// cadence as the other active modes.
 const Duration kStatsInstantInterval = kStatsMinInterval;
 
-/// A settings burst coalesces into one debounced document write.
-const Duration kSettingsDebounce = Duration(seconds: 1);
+/// A settings burst coalesces into one debounced document write. Detection
+/// plus debounce stays under two seconds so a change reaches the other devices
+/// quickly.
+const Duration kSettingsDebounce = Duration(milliseconds: 600);
 
 /// Local settings prefs are compared this often; it is a local check only.
-const Duration kSettingsLocalCheckInterval = Duration(seconds: 2);
+const Duration kSettingsLocalCheckInterval = Duration(milliseconds: 400);
 
 /// A playing position must move at least this much before the interval push.
 const int kProgressMeaningfulDeltaMs = 5000;
@@ -103,21 +107,26 @@ List<String> removedIds(Set<String> previouslySynced, Set<String> current) {
       .toList(growable: false);
 }
 
-/// Progress keeps the furthest position and OR-merges «watched», so a device
-/// that stopped earlier never rewinds another one.
+/// Progress: the newest edit wins (so a deliberate rewind is respected), while
+/// «watched» is OR-merged so an episode finished on either device stays watched.
 WatchProgress mergeProgress(WatchProgress local, WatchProgress remote) {
-  final WatchProgress newer = remote.updatedAt.isAfter(local.updatedAt)
-      ? remote
-      : local;
-  final WatchProgress older = identical(newer, remote) ? local : remote;
-  final int position = local.positionMs > remote.positionMs
-      ? local.positionMs
-      : remote.positionMs;
+  // Newer timestamp wins; equal timestamps (clocks with second precision or
+  // restored backups) fall back to the further position, then «watched», so
+  // the merge stays commutative and both devices converge.
+  final bool remoteWins =
+      remote.updatedAt.isAfter(local.updatedAt) ||
+      (remote.updatedAt.isAtSameMomentAs(local.updatedAt) &&
+          (remote.positionMs > local.positionMs ||
+              (remote.positionMs == local.positionMs &&
+                  remote.isWatched &&
+                  !local.isWatched)));
+  final WatchProgress newer = remoteWins ? remote : local;
+  final WatchProgress older = remoteWins ? local : remote;
   return WatchProgress(
     animeRef: newer.animeRef,
     episodeRef: newer.episodeRef,
     episodeNumber: newer.episodeNumber,
-    positionMs: position,
+    positionMs: newer.positionMs,
     durationMs: newer.durationMs > 0 ? newer.durationMs : older.durationMs,
     isWatched: local.isWatched || remote.isWatched,
     updatedAt: newer.updatedAt,
@@ -130,13 +139,42 @@ WatchProgress mergeProgress(WatchProgress local, WatchProgress remote) {
   );
 }
 
-/// Whether a remote progress document changes the local one.
+/// Whether a remote progress document changes the local one: a newer edit, or
+/// a watched mark that this device does not have yet.
 bool progressNeedsImport(WatchProgress local, WatchProgress remote) {
-  if (remote.updatedAt.isAfter(local.updatedAt)) return true;
-  if (remote.positionMs > local.positionMs) return true;
+  if (remote.updatedAt.isAfter(local.updatedAt)) {
+    if (remote.positionMs != local.positionMs ||
+        remote.durationMs != local.durationMs ||
+        remote.animeRef != local.animeRef ||
+        remote.episodeNumber != local.episodeNumber ||
+        remote.animeTitle != local.animeTitle ||
+        remote.coverUrl != local.coverUrl ||
+        remote.nextEpisodeRef != local.nextEpisodeRef ||
+        remote.nextEpisodeNumber != local.nextEpisodeNumber) {
+      return true;
+    }
+  }
   if (remote.isWatched && !local.isWatched) return true;
   return false;
 }
+
+/// A stable JSON-like form used to compare settings values (lists and maps
+/// compare by content, never by object identity).
+String canonicalValue(Object? value) {
+  if (value is Map) {
+    final List<String> keys =
+        value.keys.map((Object? key) => key.toString()).toList()..sort();
+    return '{${<String>[for (final String key in keys) '${jsonEncode(key)}:${canonicalValue(value[key])}'].join(',')}}';
+  }
+  if (value is List) {
+    return '[${value.map<Object?>(canonicalValue).join(',')}]';
+  }
+  return jsonEncode(value);
+}
+
+/// Whether two setting values are the same content.
+bool sameSettingValue(Object? a, Object? b) =>
+    canonicalValue(a) == canonicalValue(b);
 
 /// The exact set of general settings that travel with the account. It is an
 /// allow-list, not a deny-list: every other preference (notifications,
@@ -170,6 +208,9 @@ bool isSyncedSettingKey(String key) => kSyncedSettingKeys.contains(key);
 /// The recent search list, the only Explore key that is shared.
 const String kRecentSearchesKey = 'explore.recentSearches';
 
+/// The hidden ids of the «تابع المشاهدة» shelf.
+const String kContinueHiddenKey = 'library.continueHidden';
+
 /// The list keeps the newest ten queries, as the Explore screen does.
 const int kRecentSearchesLimit = 10;
 
@@ -180,14 +221,6 @@ List<String> _stringList(Object? value) {
       if (item != null && item.toString().trim().isNotEmpty)
         item.toString().trim(),
   ];
-}
-
-bool _sameSearches(List<String> a, List<String> b) {
-  if (a.length != b.length) return false;
-  for (int index = 0; index < a.length; index++) {
-    if (a[index] != b[index]) return false;
-  }
-  return true;
 }
 
 /// Joins two recent-search lists: [first] keeps its order, then every query
@@ -207,8 +240,9 @@ List<String> mergeRecentSearches(List<String> first, List<String> second) {
   return out;
 }
 
-/// The recent searches merge as a list, not as a single value: a search made
-/// on another device is added here, and a clear on this device wins.
+/// The recent searches merge as a three-way list against the last synced
+/// baseline: new searches from this device are added to the remote list, while
+/// queries removed on either device stay removed (a clear never comes back).
 List<String> _mergeSearchKey({
   required Object? local,
   required Object? baseline,
@@ -217,17 +251,78 @@ List<String> _mergeSearchKey({
   final List<String> localList = _stringList(local);
   final List<String> remoteList = _stringList(remote);
   final List<String> baselineList = _stringList(baseline);
-  // A clear is a change too: it must reach the other devices.
-  if (localList.isEmpty && baselineList.isNotEmpty) return const <String>[];
-  final bool localChanged = !_sameSearches(localList, baselineList);
-  // Without a local change the remote list is taken as it is, so a clear on
-  // another device also clears this one instead of being merged back.
-  if (!localChanged) return remoteList;
-  return mergeRecentSearches(localList, remoteList);
+  String norm(String value) => value.trim().toLowerCase();
+  final Set<String> baselineKeys = baselineList.map(norm).toSet();
+  final Set<String> localKeys = localList.map(norm).toSet();
+  final List<String> localAdded = <String>[
+    for (final String query in localList)
+      if (!baselineKeys.contains(norm(query))) query,
+  ];
+  final Set<String> localRemoved = <String>{
+    for (final String query in baselineList)
+      if (!localKeys.contains(norm(query))) norm(query),
+  };
+  final List<String> out = <String>[];
+  void add(String raw) {
+    final String query = raw.trim();
+    if (query.isEmpty) return;
+    if (out.any((String item) => item.toLowerCase() == query.toLowerCase())) {
+      return;
+    }
+    if (out.length >= kRecentSearchesLimit) return;
+    out.add(query);
+  }
+
+  for (final String query in localAdded) {
+    add(query);
+  }
+  for (final String query in remoteList) {
+    if (localRemoved.contains(norm(query))) continue;
+    add(query);
+  }
+  return out;
+}
+
+/// «تابع المشاهدة» hidden ids merge as a three-way set against the baseline:
+/// a hide on one device and a restore on another both survive, and a removed
+/// id never returns from a stale copy.
+List<String> _mergeHiddenKey({
+  required Object? local,
+  required Object? baseline,
+  required Object? remote,
+}) {
+  final List<String> localList = _stringListRaw(local);
+  final List<String> remoteList = _stringListRaw(remote);
+  final List<String> baselineList = _stringListRaw(baseline);
+  final Set<String> baselineSet = baselineList.toSet();
+  final Set<String> localSet = localList.toSet();
+  final List<String> localAdded = <String>[
+    for (final String id in localList)
+      if (!baselineSet.contains(id)) id,
+  ];
+  final Set<String> localRemoved = <String>{
+    for (final String id in baselineList)
+      if (!localSet.contains(id)) id,
+  };
+  final Set<String> added = localAdded.toSet();
+  return <String>[
+    ...localAdded,
+    for (final String id in remoteList)
+      if (!localRemoved.contains(id) && !added.contains(id)) id,
+  ];
+}
+
+List<String> _stringListRaw(Object? value) {
+  if (value is! List) return const <String>[];
+  return <String>[
+    for (final Object? item in value)
+      if (item != null && item.toString().isNotEmpty) item.toString(),
+  ];
 }
 
 /// Per-setting merge: a setting the user changed on this device since the last
-/// pull wins; every other setting takes the remote value.
+/// pull wins; every other setting takes the remote value. Recent searches and
+/// the continue-watching hidden list merge by content so deletions travel.
 Map<String, Object?> mergeSettings({
   required Map<String, Object?> local,
   required Map<String, Object?> baseline,
@@ -244,18 +339,44 @@ Map<String, Object?> mergeSettings({
       );
       continue;
     }
+    if (key == kContinueHiddenKey) {
+      result[key] = _mergeHiddenKey(
+        local: local[key],
+        baseline: baseline[key],
+        remote: entry.value,
+      );
+      continue;
+    }
     // A key this device removed since the baseline stays removed.
     if (!local.containsKey(key) && baseline.containsKey(key)) continue;
     final bool localChanged =
-        local.containsKey(key) && baseline[key] != local[key];
+        local.containsKey(key) &&
+        !sameSettingValue(local[key], baseline[key]);
     result[key] = localChanged ? local[key] : entry.value;
   }
   // A key that only exists locally is kept; a merge never drops it. A key the
   // remote removed stays removed unless this device changed it locally.
   for (final MapEntry<String, Object?> entry in local.entries) {
     if (remote.containsKey(entry.key)) continue;
+    if (entry.key == kRecentSearchesKey ||
+        entry.key == kContinueHiddenKey) {
+      final List<String> merged = entry.key == kRecentSearchesKey
+          ? _mergeSearchKey(
+              local: entry.value,
+              baseline: baseline[entry.key],
+              remote: const <String>[],
+            )
+          : _mergeHiddenKey(
+              local: entry.value,
+              baseline: baseline[entry.key],
+              remote: const <String>[],
+            );
+      if (merged.isNotEmpty) result[entry.key] = merged;
+      continue;
+    }
     final bool hadBaseline = baseline.containsKey(entry.key);
-    final bool localChanged = hadBaseline && baseline[entry.key] != entry.value;
+    final bool localChanged =
+        hadBaseline && !sameSettingValue(baseline[entry.key], entry.value);
     if (hadBaseline && !localChanged) continue;
     result[entry.key] = entry.value;
   }
@@ -368,7 +489,7 @@ Map<String, Object?> changedSettings({
   final Map<String, Object?> changed = <String, Object?>{};
   for (final MapEntry<String, Object?> entry in local.entries) {
     if (!baseline.containsKey(entry.key) ||
-        baseline[entry.key] != entry.value) {
+        !sameSettingValue(baseline[entry.key], entry.value)) {
       changed[entry.key] = entry.value;
     }
   }

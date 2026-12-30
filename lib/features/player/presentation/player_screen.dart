@@ -45,6 +45,7 @@ import 'package:anilord/features/player/presentation/widgets/player_server_panel
 import 'package:anilord/features/player/presentation/widgets/player_sheets.dart';
 import 'package:anilord/features/settings/domain/problem_report.dart';
 import 'package:anilord/features/settings/presentation/widgets/problem_report_sheet.dart';
+import 'package:anilord/features/sync/data/sync_providers.dart';
 import 'package:anilord/features/watch_stats/data/watch_stats_providers.dart';
 import 'package:floating/floating.dart';
 import 'package:flutter/foundation.dart';
@@ -1672,6 +1673,24 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   // -------------------------------------------------------------- progress
 
   Future<void> _saveProgress({bool force = false}) async {
+    try {
+      await _saveProgressLocally(force: force);
+    } finally {
+      if (force) _flushSyncProgress();
+    }
+  }
+
+  /// Pushes the dirty progress immediately after a pause, an episode change,
+  /// leaving the player or backgrounding. It never pulls.
+  void _flushSyncProgress() {
+    try {
+      unawaited(ref.read(syncServiceProvider).flushProgress());
+    } on Object {
+      // No account or the service is already gone during dispose.
+    }
+  }
+
+  Future<void> _saveProgressLocally({bool force = false}) async {
     if (!mounted) return;
     // Never write the transient zero of a switch; the old position is kept
     // until the new stream landed on it.
