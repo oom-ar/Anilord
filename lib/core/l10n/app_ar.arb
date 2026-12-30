@@ -653,9 +653,18 @@
   "syncLabel": "المزامنة",
   "deleteAccountAction": "حذف الحساب",
   "deleteAccountTitle": "حذف حسابك؟",
-  "deleteAccountBody": "سيُحذف حسابك وبياناته من هذا الجهاز نهائياً.",
-  "deleteAccountFieldLabel": "اكتب الكلمة للتأكيد",
-  "deleteAccountMismatch": "الكلمة غير مطابقة.",
+  "deleteAccountBody": "سيُحذف حسابك وبياناتك نهائياً من هذا الجهاز ومن السحابة.",
+  "deleteAccountFieldLabel": "اكتب اسم المستخدم {username} للتأكيد",
+  "@deleteAccountFieldLabel": {
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteAccountMismatch": "اسم المستخدم غير مطابق.",
+  "deleteAccountWarning": "تحذير: لا يمكن التراجع عن حذف الحساب بعد تأكيده.",
+  "deleteAccountAgree": "أوافق على حذف حسابي نهائياً ولا يمكن التراجع عن ذلك.",
   "accountDeleted": "تم حذف الحساب",
   "chooseFromGallery": "اختيار من المعرض",
   "removePhoto": "إزالة الصورة",

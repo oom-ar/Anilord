@@ -1302,13 +1302,23 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get deleteAccountBody =>
-      'سيُحذف حسابك وبياناته من هذا الجهاز نهائياً.';
+      'سيُحذف حسابك وبياناتك نهائياً من هذا الجهاز ومن السحابة.';
 
   @override
-  String get deleteAccountFieldLabel => 'اكتب الكلمة للتأكيد';
+  String deleteAccountFieldLabel(String username) {
+    return 'اكتب اسم المستخدم $username للتأكيد';
+  }
 
   @override
-  String get deleteAccountMismatch => 'الكلمة غير مطابقة.';
+  String get deleteAccountMismatch => 'اسم المستخدم غير مطابق.';
+
+  @override
+  String get deleteAccountWarning =>
+      'تحذير: لا يمكن التراجع عن حذف الحساب بعد تأكيده.';
+
+  @override
+  String get deleteAccountAgree =>
+      'أوافق على حذف حسابي نهائياً ولا يمكن التراجع عن ذلك.';
 
   @override
   String get accountDeleted => 'تم حذف الحساب';

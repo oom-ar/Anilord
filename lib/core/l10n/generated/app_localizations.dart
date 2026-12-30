@@ -2369,20 +2369,32 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountBody.
   ///
   /// In ar, this message translates to:
-  /// **'سيُحذف حسابك وبياناته من هذا الجهاز نهائياً.'**
+  /// **'سيُحذف حسابك وبياناتك نهائياً من هذا الجهاز ومن السحابة.'**
   String get deleteAccountBody;
 
   /// No description provided for @deleteAccountFieldLabel.
   ///
   /// In ar, this message translates to:
-  /// **'اكتب الكلمة للتأكيد'**
-  String get deleteAccountFieldLabel;
+  /// **'اكتب اسم المستخدم {username} للتأكيد'**
+  String deleteAccountFieldLabel(String username);
 
   /// No description provided for @deleteAccountMismatch.
   ///
   /// In ar, this message translates to:
-  /// **'الكلمة غير مطابقة.'**
+  /// **'اسم المستخدم غير مطابق.'**
   String get deleteAccountMismatch;
+
+  /// No description provided for @deleteAccountWarning.
+  ///
+  /// In ar, this message translates to:
+  /// **'تحذير: لا يمكن التراجع عن حذف الحساب بعد تأكيده.'**
+  String get deleteAccountWarning;
+
+  /// No description provided for @deleteAccountAgree.
+  ///
+  /// In ar, this message translates to:
+  /// **'أوافق على حذف حسابي نهائياً ولا يمكن التراجع عن ذلك.'**
+  String get deleteAccountAgree;
 
   /// No description provided for @accountDeleted.
   ///

@@ -44,10 +44,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   void initState() {
     super.initState();
-    // A session that ended elsewhere (deleted account) leaves one notice.
+    // A session that ended elsewhere (deleted account) leaves one notice,
+    // and a deletion made on this device confirms itself here.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final prefs = ref.read(sharedPreferencesProvider);
+      if (prefs.getBool('auth.accountDeleted') == true) {
+        unawaited(prefs.setBool('auth.accountDeleted', false));
+        AppToast.success(context, const ToastMessage(ToastKey.accountDeleted));
+      }
       if (prefs.getBool('auth.sessionEnded') != true) return;
       unawaited(prefs.setBool('auth.sessionEnded', false));
       showAuthMessage(context, const ToastMessage(ToastKey.sessionEnded));

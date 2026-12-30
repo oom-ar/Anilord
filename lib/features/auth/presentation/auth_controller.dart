@@ -47,6 +47,18 @@ class AuthController extends AsyncNotifier<AppUser?> {
   bool _signOutLeftPending = false;
   bool get signOutLeftPending => _signOutLeftPending;
 
+  /// True while account deletion is removing the Auth user and the cloud and
+  /// local data. The Auth stream goes empty in the middle of that work; the
+  /// deletion itself owns the single screen change that follows it.
+  bool _deletingAccount = false;
+  bool _sessionEndedDuringDeletion = false;
+
+  /// The verification-email language. Kept locally until the backend exists:
+  /// the first frame sets it before Firebase is ready, so it must never touch
+  /// the repository.
+  String _languageCode = 'ar';
+  AuthRepository? _readyRepository;
+
   /// Cached correction between the device clock and server time.
   Duration? _serverOffset;
 
@@ -62,6 +74,7 @@ class AuthController extends AsyncNotifier<AppUser?> {
 
   @override
   Future<AppUser?> build() async {
+    _readyRepository = null;
     final SharedPreferences preferences = ref.read(sharedPreferencesProvider);
     // Firebase starts behind the splash; a pending Firestore cache wipe must
     // finish after Firebase is ready and before any Firestore read or
@@ -72,6 +85,12 @@ class AuthController extends AsyncNotifier<AppUser?> {
       wipe: ref.watch(firestorePendingWipeProvider),
     );
     final AuthRepository repository = ref.watch(authRepositoryProvider);
+    _readyRepository = repository;
+    try {
+      repository.setLanguageCode(_languageCode);
+    } on Object {
+      // A backend that failed to start keeps the default language.
+    }
     final Completer<AppUser?> first = Completer<AppUser?>();
     late final StreamSubscription<AppUser?> subscription;
     subscription = repository.authStateChanges().listen(
@@ -116,6 +135,10 @@ class AuthController extends AsyncNotifier<AppUser?> {
   /// Keeps the router in step with changes made elsewhere: a deleted or
   /// disabled account signs out cleanly and its synced data is cleared.
   void _onSessionChanged(AppUser? user) {
+    if (_deletingAccount) {
+      if (user == null) _sessionEndedDuringDeletion = true;
+      return;
+    }
     final AppUser? previous = state.asData?.value;
     unawaited(
       _adoptSession(SessionScope.forUser(previous), user).catchError((
@@ -265,9 +288,19 @@ class AuthController extends AsyncNotifier<AppUser?> {
     return user;
   }
 
-  /// Sets the language of verification and reset emails.
-  void setLanguageCode(String languageCode) =>
-      _repository.setLanguageCode(languageCode);
+  /// Sets the language of verification and reset emails. Stored locally and
+  /// applied as soon as the backend repository exists, so calling it before
+  /// Firebase is initialized can never fail.
+  void setLanguageCode(String languageCode) {
+    _languageCode = languageCode;
+    final AuthRepository? repository = _readyRepository;
+    if (repository == null) return;
+    try {
+      repository.setLanguageCode(languageCode);
+    } on Object {
+      // Stored for the next build that has a ready backend.
+    }
+  }
 
   Future<void> sendEmailVerification() => _repository.sendEmailVerification();
 
@@ -483,7 +516,27 @@ class AuthController extends AsyncNotifier<AppUser?> {
       throw const AuthInvalidCredentialsFailure();
     }
     if (!_hasFreshReauth) throw const AuthRequiresRecentLoginFailure();
-    await _repository.deleteAccount();
+    // The Auth user is deleted before the local cleanup finishes. Hold the
+    // stream updates so this deletion is not taken for a session that ended
+    // elsewhere, and the app changes screen once, after the cleanup.
+    _deletingAccount = true;
+    _sessionEndedDuringDeletion = false;
+    _intentionalSignOut = true;
+    try {
+      await _repository.deleteAccount();
+    } catch (_) {
+      _deletingAccount = false;
+      _intentionalSignOut = false;
+      if (_sessionEndedDuringDeletion) {
+        // The Auth user was already removed before the failure: finish the
+        // local cleanup so the app leaves the dead session instead of staying
+        // on it until a restart.
+        _sessionEndedDuringDeletion = false;
+        await _finishLocalDeletion(current.id);
+      }
+      rethrow;
+    }
+    _sessionEndedDuringDeletion = false;
     await _finishLocalDeletion(current.id);
   }
 
@@ -491,7 +544,21 @@ class AuthController extends AsyncNotifier<AppUser?> {
   Future<void> resumeAccountDeletion() async {
     final AppUser? current = state.asData?.value;
     if (!_hasFreshReauth) throw const AuthRequiresRecentLoginFailure();
-    await _repository.resumeDeleteAccount();
+    _deletingAccount = true;
+    _sessionEndedDuringDeletion = false;
+    _intentionalSignOut = true;
+    try {
+      await _repository.resumeDeleteAccount();
+    } catch (_) {
+      _deletingAccount = false;
+      _intentionalSignOut = false;
+      if (_sessionEndedDuringDeletion) {
+        _sessionEndedDuringDeletion = false;
+        await _finishLocalDeletion(current?.id ?? '');
+      }
+      rethrow;
+    }
+    _sessionEndedDuringDeletion = false;
     await _finishLocalDeletion(current?.id ?? '');
   }
 
@@ -529,8 +596,12 @@ class AuthController extends AsyncNotifier<AppUser?> {
       }
       await preferences.remove(StorageKeys.pendingDeletion);
       await preferences.remove(StorageKeys.sessionScope);
+      // The sign-in screen shows the one-time confirmation after the router
+      // lands there, instead of a toast that the route change would drop.
+      await preferences.setBool('auth.accountDeleted', true);
     } catch (_) {}
     _lastReauthAt = null;
+    _deletingAccount = false;
     state = const AsyncData(null);
   }
 

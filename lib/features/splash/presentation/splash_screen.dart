@@ -6,7 +6,6 @@ import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/features/notifications/domain/notification_target.dart';
-import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -54,8 +53,8 @@ class SplashScreen extends ConsumerStatefulWidget {
   /// on every density.
   static const double iconWindow = 288;
 
-  /// The one provider for the splash mark, decoded before the native splash
-  /// is removed so the first Flutter frame already shows it.
+  /// The one provider for the splash mark, decoded before the first screen
+  /// appears so the hand-off never shows an empty frame.
   static const ImageProvider<Object> markImage = AssetImage(
     'assets/branding/splash_icon.png',
   );
@@ -70,6 +69,26 @@ class SplashScreen extends ConsumerStatefulWidget {
 
 class _SplashScreenState extends ConsumerState<SplashScreen> {
   bool _started = false;
+  bool _handedOff = false;
+  Timer? _watchdog;
+
+  @override
+  void initState() {
+    super.initState();
+    // Hard stop: even if a step below never returns, the splash still leaves
+    // after its cap, so the user never has to restart the app.
+    _watchdog = Timer(
+      SplashScreen.maxWait + const Duration(milliseconds: 800),
+      _handoff,
+    );
+  }
+
+  @override
+  void dispose() {
+    _watchdog?.cancel();
+    _watchdog = null;
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -95,24 +114,28 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       }
     }
 
-    // 1. Decode the mark. The native launch window stays on screen meanwhile,
-    //    so the first frame released to the engine already shows the mark.
-    //    A slow decode is cut short so the frame and route keep a share of
-    //    the cap.
+    // 1. Decode the mark so the first Flutter frame already shows it. The
+    //    native launch window is released from main, so this can never hold
+    //    the system splash.
     await withinBudget(_decodeMark(), cap: const Duration(milliseconds: 1400));
-
-    // 2. Release the native splash and wait for the frame it sends to the
-    //    engine. Flutter kept building frames in the background, so the image
-    //    is ready and the hand-off shows the same pixels as the system splash.
-    FlutterNativeSplash.remove();
-    await withinBudget(WidgetsBinding.instance.endOfFrame);
     if (!mounted) return;
 
-    // 3. The local storage the first screen reads, still inside the same cap.
+    // 2. The local storage the first screen reads, still inside the same cap.
     //    No network, no Firebase, no account wait.
     final Future<void> storage = ref.read(minimumStorageReadyProvider);
     await withinBudget(storage);
     if (!mounted) return;
+
+    _handoff();
+  }
+
+  /// Leaves the splash exactly once. The watchdog can fire while [_run] is
+  /// still waiting, so every path goes through here.
+  void _handoff() {
+    if (_handedOff || !mounted) return;
+    _handedOff = true;
+    _watchdog?.cancel();
+    _watchdog = null;
 
     final NotificationTarget? target = notificationIntent.value;
     String next;
@@ -126,7 +149,19 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     }
     notificationIntent.value = null;
     if (!mounted) return;
-    context.go(next);
+    try {
+      context.go(next);
+    } on Object {
+      // A router that is not ready yet gets one more try on the next frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        try {
+          context.go(next);
+        } on Object {
+          // The error screen owns the failure from here.
+        }
+      });
+    }
     // Deferred start-up work (notifications, update check, statistics) waits
     // until the first real screen has painted, so it never competes with the
     // first screen's own data.

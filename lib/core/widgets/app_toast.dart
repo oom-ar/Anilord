@@ -176,21 +176,21 @@ abstract final class AppToast {
   }) {
     final Duration base = switch (kind) {
       AppToastKind.success ||
-      AppToastKind.info => const Duration(milliseconds: 1400),
-      AppToastKind.warning => const Duration(milliseconds: 1900),
-      AppToastKind.error => const Duration(milliseconds: 2100),
+      AppToastKind.info => const Duration(milliseconds: 1000),
+      AppToastKind.warning => const Duration(milliseconds: 1300),
+      AppToastKind.error => const Duration(milliseconds: 1500),
     };
-    final Duration min = hasAction ? const Duration(milliseconds: 3200) : base;
+    final Duration min = hasAction ? const Duration(milliseconds: 2600) : base;
     final Duration max = hasAction
-        ? const Duration(milliseconds: 4200)
+        ? const Duration(milliseconds: 3400)
         : switch (kind) {
             AppToastKind.success ||
-            AppToastKind.info => const Duration(milliseconds: 1900),
-            AppToastKind.warning => const Duration(milliseconds: 2400),
-            AppToastKind.error => const Duration(milliseconds: 2800),
+            AppToastKind.info => const Duration(milliseconds: 1300),
+            AppToastKind.warning => const Duration(milliseconds: 1600),
+            AppToastKind.error => const Duration(milliseconds: 1900),
           };
     final Duration computed =
-        base + Duration(milliseconds: (characters * 14).clamp(0, 700));
+        base + Duration(milliseconds: (characters * 10).clamp(0, 400));
     if (computed < min) return min;
     if (computed > max) return max;
     return computed;
@@ -266,7 +266,7 @@ abstract final class AppToast {
       duration = Duration(
         milliseconds: (duration.inMilliseconds * 0.75).round().clamp(
           1000,
-          2600,
+          2200,
         ),
       );
     }
@@ -620,21 +620,13 @@ class _AppToastHostState extends State<AppToastHost>
   }
 }
 
-class _ToastCard extends StatefulWidget {
+class _ToastCard extends StatelessWidget {
   const _ToastCard({required this.data, super.key});
 
   final AppToastData data;
 
   @override
-  State<_ToastCard> createState() => _ToastCardState();
-}
-
-class _ToastCardState extends State<_ToastCard> {
-  Offset _drag = Offset.zero;
-
-  @override
   Widget build(BuildContext context) {
-    final AppToastData data = widget.data;
     final AppToastRequest request = data.request;
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
@@ -749,31 +741,13 @@ class _ToastCardState extends State<_ToastCard> {
       ),
     );
 
+    // The toast never moves with the finger: it stays in its slot and leaves
+    // on its own timer. A press holds it so it can be read; releasing resumes.
     return Listener(
       onPointerDown: (_) => AppToast.pause(data.id),
       onPointerUp: (_) => AppToast.resume(data.id),
       onPointerCancel: (_) => AppToast.resume(data.id),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onPanUpdate: (DragUpdateDetails details) {
-          setState(() {
-            _drag += details.delta;
-          });
-        },
-        onPanEnd: (DragEndDetails details) {
-          final double dx = _drag.dx.abs();
-          final double dy = _drag.dy;
-          final double velocity = details.velocity.pixelsPerSecond.distance;
-          if (dx > AppMotion.toastSwipeDistance ||
-              dy.abs() > AppMotion.toastSwipeDistance ||
-              velocity > AppMotion.toastSwipeVelocity) {
-            AppToast.dismiss();
-            return;
-          }
-          setState(() => _drag = Offset.zero);
-        },
-        child: Transform.translate(offset: _drag, child: card),
-      ),
+      child: card,
     );
   }
 }

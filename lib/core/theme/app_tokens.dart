@@ -162,8 +162,6 @@ abstract final class AppMotion {
   static const double toastMaxWidth = 400;
   static const double toastMaxWidthFraction = 0.9;
   static const double toastGap = 12;
-  static const double toastSwipeDistance = 24;
-  static const double toastSwipeVelocity = 400;
   static const Duration toastEnter = Duration(milliseconds: 200);
   static const Duration toastExit = Duration(milliseconds: 150);
   static const Duration toastDedupeWindow = Duration(seconds: 5);

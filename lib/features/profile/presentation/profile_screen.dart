@@ -48,6 +48,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _busy = false;
+  bool _signingOut = false;
   bool _syncingNow = false;
   bool _guestPromptChecked = false;
   bool _serverOffsetLoading = false;
@@ -652,8 +653,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       destructive: true,
     );
     if (confirmed != true || !mounted) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _signingOut = true;
+    });
     try {
+      // One short beat with the row indicator visible, so the exit reads as a
+      // deliberate step instead of an instant cut.
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+      if (!mounted) return;
       final AuthController auth = ref.read(authControllerProvider.notifier);
       await auth.signOut();
       // The last flush is bounded; if something could not be sent, say so
@@ -664,8 +672,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           kind: AppToastKind.error,
         );
       }
+    } on Object {
+      if (mounted) {
+        _message(
+          const ToastMessage(ToastKey.errorUnknown),
+          kind: AppToastKind.error,
+        );
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _signingOut = false;
+        });
+      }
     }
   }
 
@@ -732,6 +752,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
 
     if (!mounted) return;
+    final GoRouter router = GoRouter.of(context);
     // A blocking progress dialog: the account, its data and the handle are
     // removed in a batch, and the dialog stays until it finishes.
     await AppSheets.centered<void>(
@@ -740,11 +761,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       builder: (BuildContext dialogContext) => _DeleteProgressDialog(
         l10n: l10n,
         action: () => ref.read(authControllerProvider.notifier).deleteAccount(),
-        onDeleted: () => _message(const ToastMessage(ToastKey.accountDeleted)),
         onFailed: (ToastMessage message) =>
             _message(message, kind: AppToastKind.error),
       ),
     );
+    // The session is empty after a completed deletion: never leave the old
+    // page behind. The router redirect normally does this; this makes it
+    // certain when the page was pushed.
+    if (mounted &&
+        ref.read(authControllerProvider).asData?.value == null &&
+        router.state.uri.path != AppRoutes.signIn) {
+      router.go(AppRoutes.signIn);
+    }
   }
 
   // ----------------------------------------------------------------- view
@@ -937,6 +965,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     icon: AppIcons.signOut,
                     title: l10n.signOutAction,
                     destructive: true,
+                    trailing: _signingOut
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: scheme.primary,
+                            ),
+                          )
+                        : null,
                     onTap: _busy ? null : _signOut,
                   ),
                   SettingsRow(
@@ -2034,6 +2072,7 @@ class _DeleteDialog extends StatefulWidget {
 
 class _DeleteDialogState extends State<_DeleteDialog> {
   final TextEditingController _word = TextEditingController();
+  bool _agreed = false;
 
   @override
   void dispose() {
@@ -2042,7 +2081,10 @@ class _DeleteDialogState extends State<_DeleteDialog> {
   }
 
   bool get _matches =>
+      widget.username.trim().isNotEmpty &&
       _word.text.trim().toLowerCase() == widget.username.trim().toLowerCase();
+
+  bool get _canDelete => _matches && _agreed;
 
   @override
   Widget build(BuildContext context) {
@@ -2050,7 +2092,7 @@ class _DeleteDialogState extends State<_DeleteDialog> {
     final ColorScheme scheme = theme.colorScheme;
     final AppLocalizations l10n = widget.l10n;
 
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.fromSTEB(
         AppSpacing.lg,
         AppSpacing.xs,
@@ -2075,6 +2117,56 @@ class _DeleteDialogState extends State<_DeleteDialog> {
               height: 1.5,
             ),
           ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Icon(AppIcons.warning, size: 18, color: scheme.error),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Text(
+                  l10n.deleteAccountWarning,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.error,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          InkWell(
+            onTap: () => setState(() => _agreed = !_agreed),
+            borderRadius: BorderRadius.circular(AppRadii.small),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
+              child: Row(
+                children: <Widget>[
+                  SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: Checkbox(
+                      value: _agreed,
+                      onChanged: (bool? value) =>
+                          setState(() => _agreed = value ?? false),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      l10n.deleteAccountAgree,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurface,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _word,
@@ -2082,7 +2174,7 @@ class _DeleteDialogState extends State<_DeleteDialog> {
             style: theme.textTheme.bodyLarge,
             cursorColor: scheme.primary,
             decoration: InputDecoration(
-              labelText: l10n.deleteAccountFieldLabel,
+              labelText: l10n.deleteAccountFieldLabel('@${widget.username}'),
               filled: true,
               fillColor: scheme.surfaceContainerHighest.withValues(
                 alpha: theme.brightness == Brightness.dark ? 0.5 : 0.55,
@@ -2124,7 +2216,7 @@ class _DeleteDialogState extends State<_DeleteDialog> {
               ),
               const SizedBox(width: AppSpacing.xs),
               FilledButton(
-                onPressed: _matches
+                onPressed: _canDelete
                     ? () => Navigator.of(context).pop(true)
                     : null,
                 style: FilledButton.styleFrom(
@@ -2465,13 +2557,11 @@ class _DeleteProgressDialog extends StatefulWidget {
   const _DeleteProgressDialog({
     required this.l10n,
     required this.action,
-    required this.onDeleted,
     required this.onFailed,
   });
 
   final AppLocalizations l10n;
   final Future<void> Function() action;
-  final VoidCallback onDeleted;
   final ValueChanged<ToastMessage> onFailed;
 
   @override
@@ -2490,7 +2580,6 @@ class _DeleteProgressDialogState extends State<_DeleteProgressDialog> {
       await widget.action();
       if (!mounted) return;
       Navigator.of(context).pop();
-      widget.onDeleted();
     } on AuthFailure catch (failure) {
       if (!mounted) return;
       Navigator.of(context).pop();

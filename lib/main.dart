@@ -92,13 +92,15 @@ Future<void> main() async {
     return;
   }
 
-  // Firebase starts behind the splash; AuthController waits for it before the
-  // pending Firestore wipe and before any Firestore/auth stream is created.
-  // The splash never waits for that: it leaves on local state alone.
-  final BackendBootstrap backend = BackendBootstrap(
-    () => _initializeBackend(startup),
-  );
   final StartupContentGate contentGate = StartupContentGate();
+  // Firebase starts behind the first screen, never during the splash: the
+  // account is not needed for the first frame, and its native start-up work
+  // must not block the launch or the splash hand-off. AuthController waits for
+  // it before the pending Firestore wipe and before any Firestore/auth stream
+  // is created.
+  final BackendBootstrap backend = BackendBootstrap(
+    () => _initializeBackend(startup, contentGate),
+  );
   final Future<void> storageReady = bootstrap.startStorage();
   final ProviderContainer container = ProviderContainer(
     overrides: [
@@ -115,12 +117,23 @@ Future<void> main() async {
   runApp(
     UncontrolledProviderScope(container: container, child: const AnilordApp()),
   );
+  // Release the native launch window as soon as the first Flutter frame is
+  // produced. SplashScreen draws the same mark at the same place, so the
+  // hand-off is invisible; doing it here means a failing widget can never
+  // leave the system splash on screen forever.
+  FlutterNativeSplash.remove();
   unawaited(_startHeadlessDownloads(container));
 
   // Nothing below is needed for the first frame. Every step is deferred with a
   // small stagger and guarded, so it never competes with the first screen.
   WidgetsBinding.instance.addPostFrameCallback((_) {
     startup.firstFrame();
+    // Deferred work waits for the first real screen; this timer guarantees the
+    // wait ends even if the splash could not hand over.
+    unawaited(
+      Future<void>.delayed(const Duration(seconds: 5))
+          .then((_) => contentGate.markShown()),
+    );
     // Binding the cover placeholder detector is cheap and synchronous.
     CoverPlaceholderDetector.instance.bind(preferences);
     unawaited(
@@ -190,7 +203,13 @@ void _configureSystemChrome() {
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
 }
 
-Future<void> _initializeBackend(StartupGuard startup) async {
+Future<void> _initializeBackend(
+  StartupGuard startup,
+  StartupContentGate contentGate,
+) async {
+  // The backend starts only after the first real screen is on screen, so its
+  // native initialisation never delays the splash or the first frame.
+  await contentGate.whenShown;
   final Object? firebase = await startup.step<Object?>('firebase', () async {
     await Firebase.initializeApp();
     return true;

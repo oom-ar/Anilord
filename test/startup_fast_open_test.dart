@@ -92,8 +92,12 @@ void main() {
     final int run = splash.indexOf('Future<void> _run()');
     final int next = splash.indexOf('Future<void> _decodeMark()', run);
     final String runBody = splash.substring(run, next);
-    // Only the mark, the hand-off frame and the local storage are awaited.
-    expect('withinBudget('.allMatches(runBody).length, 4);
-    expect('await '.allMatches(runBody).length, 4);
+    // Only the mark and the local storage are awaited; the hand-off itself
+    // has a watchdog, and the native splash is released from main.
+    expect('withinBudget('.allMatches(runBody).length, 3);
+    expect('await '.allMatches(runBody).length, 3);
+    expect(splash, contains('_watchdog'));
+    final String mainSource = File('lib/main.dart').readAsStringSync();
+    expect(mainSource, contains('FlutterNativeSplash.remove();'));
   });
 }

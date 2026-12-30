@@ -242,11 +242,11 @@ void main() {
     await tester.pump();
     expect(
       AppToast.current!.request.duration,
-      greaterThanOrEqualTo(const Duration(milliseconds: 1500)),
+      greaterThanOrEqualTo(const Duration(milliseconds: 1400)),
     );
     expect(
       AppToast.current!.request.duration,
-      lessThanOrEqualTo(const Duration(milliseconds: 2800)),
+      lessThanOrEqualTo(const Duration(milliseconds: 2000)),
     );
     AppToast.dismiss();
     await tester.pump(const Duration(milliseconds: 300));
@@ -260,11 +260,11 @@ void main() {
     await tester.pump();
     expect(
       AppToast.current!.request.duration,
-      greaterThanOrEqualTo(const Duration(milliseconds: 3200)),
+      greaterThanOrEqualTo(const Duration(milliseconds: 2600)),
     );
     expect(
       AppToast.current!.request.duration,
-      lessThanOrEqualTo(const Duration(milliseconds: 4200)),
+      lessThanOrEqualTo(const Duration(milliseconds: 3600)),
     );
     await clock.advance(tester, const Duration(seconds: 6));
     await tester.pumpAndSettle();
@@ -380,7 +380,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('swipe dismisses and the action runs once', (
+  testWidgets('a drag does not move or dismiss the toast, the action runs once', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(harness.build());
@@ -389,11 +389,15 @@ void main() {
     AppToast.info(context, const ToastMessage(ToastKey.titleCopied));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    final Rect before = tester.getRect(_toast());
     await tester.drag(find.text('نُسخ الاسم'), const Offset(80, 0));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('نُسخ الاسم'), findsNothing);
-    expect(AppToast.current, isNull);
+    expect(find.text('نُسخ الاسم'), findsOneWidget);
+    expect(AppToast.current, isNotNull);
+    expect(tester.getRect(_toast()), before);
+    AppToast.dismiss();
+    await tester.pump(const Duration(milliseconds: 300));
 
     await clock.advance(tester, const Duration(seconds: 11));
     int runs = 0;

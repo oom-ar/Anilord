@@ -604,9 +604,18 @@
   "syncLabel": "Sync",
   "deleteAccountAction": "Delete account",
   "deleteAccountTitle": "Delete your account?",
-  "deleteAccountBody": "Your account and its data on this device will be permanently deleted.",
-  "deleteAccountFieldLabel": "Type the word to confirm",
-  "deleteAccountMismatch": "The word does not match.",
+  "deleteAccountBody": "Your account and its data will be permanently deleted from this device and from the cloud.",
+  "deleteAccountFieldLabel": "Type the username {username} to confirm",
+  "@deleteAccountFieldLabel": {
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteAccountMismatch": "The username does not match.",
+  "deleteAccountWarning": "Warning: deleting your account cannot be undone.",
+  "deleteAccountAgree": "I understand that my account will be permanently deleted and this cannot be undone.",
   "accountDeleted": "Account deleted",
   "chooseFromGallery": "Choose from gallery",
   "removePhoto": "Remove photo",

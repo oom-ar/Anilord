@@ -1284,13 +1284,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountBody =>
-      'Your account and its data on this device will be permanently deleted.';
+      'Your account and its data will be permanently deleted from this device and from the cloud.';
 
   @override
-  String get deleteAccountFieldLabel => 'Type the word to confirm';
+  String deleteAccountFieldLabel(String username) {
+    return 'Type the username $username to confirm';
+  }
 
   @override
-  String get deleteAccountMismatch => 'The word does not match.';
+  String get deleteAccountMismatch => 'The username does not match.';
+
+  @override
+  String get deleteAccountWarning =>
+      'Warning: deleting your account cannot be undone.';
+
+  @override
+  String get deleteAccountAgree =>
+      'I understand that my account will be permanently deleted and this cannot be undone.';
 
   @override
   String get accountDeleted => 'Account deleted';

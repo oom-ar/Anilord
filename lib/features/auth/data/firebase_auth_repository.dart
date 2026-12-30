@@ -21,7 +21,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 class FirebaseAuthRepository implements AuthRepository {
   FirebaseAuthRepository();
 
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  /// Resolved on first use, never in the constructor: the repository may be
+  /// created before `Firebase.initializeApp()` finishes, and the first frame
+  /// must not depend on Firebase.
+  FirebaseAuth get _auth => FirebaseAuth.instance;
 
   /// Replaced after a cache wipe, so the next read starts a fresh instance
   /// that cannot serve the previous account's documents.
@@ -144,6 +147,9 @@ class FirebaseAuthRepository implements AuthRepository {
   /// never emit after a newer one, and a result for another uid is dropped.
   @override
   Stream<AppUser?> authStateChanges() {
+    // Resolve the instance before the stream exists: a missing Firebase app
+    // must fail this call directly instead of escaping from the listener.
+    final FirebaseAuth auth = _auth;
     // Each listener owns its broadcast controller through the subscription;
     // there is no single owner that could close the sink for every listener.
     // ignore: close_sinks
@@ -221,7 +227,7 @@ class FirebaseAuthRepository implements AuthRepository {
 
     controller = StreamController<AppUser?>.broadcast(
       onListen: () {
-        subscription = _auth.idTokenChanges().listen((User? user) {
+        subscription = auth.idTokenChanges().listen((User? user) {
           final int generation = gate.begin();
           unawaited(handleUser(user, generation));
         });
