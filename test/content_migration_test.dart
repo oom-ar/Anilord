@@ -19,7 +19,7 @@ void main() {
     test('bundled config and a legacy remote config never build them', () {
       expect(
         SourceConfig.bundled.sources.keys.toSet(),
-        <String>{'catalogue', 'cartoony'},
+        <String>{'catalogue', 'cartoony', 'classics'},
       );
       final SourceConfig legacy = SourceConfig.tryParse(
         jsonEncode(<String, Object?>{
@@ -32,7 +32,7 @@ void main() {
           },
         }),
       )!;
-      expect(_build(legacy).ids, <String>['catalogue', 'cartoony']);
+      expect(_build(legacy).ids, <String>[ 'catalogue', 'cartoony', 'classics']);
       // Even a remote kill switch cannot re-enable a removed source.
       final SourceConfig onlyRemoved = SourceConfig.tryParse(
         jsonEncode(<String, Object?>{
@@ -40,18 +40,19 @@ void main() {
           'sources': <String, Object?>{kRemovedSourceId: <String, Object?>{}},
         }),
       )!;
-      expect(_build(onlyRemoved).ids, <String>['catalogue', 'cartoony']);
+      expect(_build(onlyRemoved).ids, <String>['catalogue', 'cartoony', 'classics']);
     });
 
     test('only the remaining catalogue id is available', () {
       expect(isAvailableSourceId('catalogue'), isTrue);
       expect(isAvailableSourceId('cartoony'), isTrue);
+      expect(isAvailableSourceId('classics'), isTrue);
       expect(isAvailableSourceId(kRemovedDubbedSourceId), isFalse);
       expect(isAvailableSourceId(kRemovedToonsSourceId), isFalse);
       expect(isAvailableSourceId(kRemovedSourceId), isFalse);
       expect(isAvailableSourceId('unknown'), isFalse);
       expect(isAvailableSourceId(null), isFalse);
-      expect(kAvailableSourceIds, <String>{'catalogue', 'cartoony'});
+      expect(kAvailableSourceIds, <String>{'catalogue', 'cartoony', 'classics'});
     });
   });
 

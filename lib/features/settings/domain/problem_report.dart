@@ -64,6 +64,8 @@ abstract final class ProblemReportSchema {
         return 1;
       case 'cartoony':
         return 2;
+      case 'classics':
+        return 3;
       default:
         return 1;
     }

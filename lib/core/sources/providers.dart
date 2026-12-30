@@ -17,6 +17,7 @@ import 'package:anilord/core/sources/models/paged_result.dart';
 import 'package:anilord/core/sources/models/video_stream.dart';
 import 'package:anilord/core/sources/sources/cartoony_source.dart';
 import 'package:anilord/core/sources/sources/catalogue_source.dart';
+import 'package:anilord/core/sources/sources/classics_source.dart';
 import 'package:anilord/core/sources/support/search_index.dart';
 import 'package:anilord/core/sources/support/source_http.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -50,6 +51,24 @@ AnimeRepository buildAnimeRepository({
     };
     sources.add(
       CartoonySource(
+        SourceHttp.textClient(headers: headers),
+        bases: bases,
+        headers: headers,
+      ),
+    );
+  }
+  if (config.isEnabled('classics')) {
+    final SourceOverride? override = config.overrideFor('classics');
+    final List<String> bases = <String>[
+      if (override?.baseUrl != null) override!.baseUrl!,
+      ...?override?.mirrors,
+    ];
+    final Map<String, String> headers = <String, String>{
+      ...?override?.headers,
+      if (override?.userAgent != null) 'User-Agent': override!.userAgent!,
+    };
+    sources.add(
+      ClassicsSource(
         SourceHttp.textClient(headers: headers),
         bases: bases,
         headers: headers,
