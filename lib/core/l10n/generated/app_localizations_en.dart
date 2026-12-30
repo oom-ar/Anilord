@@ -3052,4 +3052,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get whatsNewDismiss => 'Start using the app';
+
+  @override
+  String get remindMe => 'Remind me';
+
+  @override
+  String get reminderSet => 'Reminder set';
+
+  @override
+  String get movieSectionTitle => 'Movie';
+
+  @override
+  String get infoMovieDuration => 'Movie duration';
+
+  @override
+  String durationHours(int hours, int minutes) {
+    return '$hours h $minutes m';
+  }
+
+  @override
+  String get downloadDownloaded => 'Downloaded';
+
+  @override
+  String get downloadWatched => 'Watched';
+
+  @override
+  String durationHoursOnly(int hours) {
+    return '$hours h';
+  }
 }

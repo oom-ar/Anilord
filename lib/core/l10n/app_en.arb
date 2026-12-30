@@ -1382,5 +1382,30 @@
         "type": "String"
       }
     }
+  },
+  "remindMe": "Remind me",
+  "reminderSet": "Reminder set",
+  "movieSectionTitle": "Movie",
+  "infoMovieDuration": "Movie duration",
+  "durationHours": "{hours} h {minutes} m",
+  "@durationHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadDownloaded": "Downloaded",
+  "downloadWatched": "Watched",
+  "durationHoursOnly": "{hours} h",
+  "@durationHoursOnly": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
   }
 }

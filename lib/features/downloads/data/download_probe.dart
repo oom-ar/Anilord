@@ -447,37 +447,42 @@ class DownloadProbe {
     final List<_DeclaredQuality> working = <_DeclaredQuality>[
       for (final _DeclaredQuality? quality in qualities) ?quality,
     ];
-    final List<String> labels = _labelsFor(<String>[
-      for (final _DeclaredQuality quality in working) quality.raw,
-    ]);
+    // One row per real quality: duplicate servers for the same quality are
+    // merged and the best one (fastest, then with a known size) is kept. The
+    // label states the quality the link really has, so a 720p stream that the
+    // source declares as 1080p is offered as 720p with the 720p size.
+    final Map<String, ProbedQuality> byLabel = <String, ProbedQuality>{};
+    for (final _DeclaredQuality quality in working) {
+      final String label = quality.height > 0
+          ? '${quality.height}p'
+          : _realLabel(quality.raw);
+      final ProbedQuality candidate = ProbedQuality(
+        height: quality.height,
+        label: label,
+        bytes: quality.bytes,
+        approximate: quality.bytes != null,
+        entryTag: quality.entryTag,
+        speedBps: quality.speedBps,
+      );
+      final ProbedQuality? existing = byLabel[label];
+      if (existing == null || _faster(candidate, existing)) {
+        byLabel[label] = candidate;
+      }
+    }
     return DownloadEstimate(
-      qualities: <ProbedQuality>[
-        for (int i = 0; i < working.length; i++)
-          ProbedQuality(
-            height: working[i].height,
-            label: labels[i],
-            bytes: working[i].bytes,
-            approximate: working[i].bytes != null,
-            entryTag: working[i].entryTag,
-            speedBps: working[i].speedBps,
-          ),
-      ],
+      qualities: byLabel.values.toList(growable: false),
       duration: duration,
     );
   }
 
-  static List<String> _labelsFor(List<String> raws) {
-    final Map<String, int> counts = <String, int>{};
-    return <String>[
-      for (final String raw in raws)
-        () {
-          final String normalized = normalizedQualityLabel(raw);
-          final String base = normalized.isEmpty ? 'auto' : normalized;
-          final int count = (counts[base] ?? 0) + 1;
-          counts[base] = count;
-          return count == 1 ? base : '$base ($count)';
-        }(),
-    ];
+  /// True when [a] is the better server for the same quality: a measured
+  /// speed wins over an unknown one, a faster one wins, and a known size wins
+  /// over an unknown one.
+  static bool _faster(ProbedQuality a, ProbedQuality b) {
+    if ((a.speedBps > 0) != (b.speedBps > 0)) return a.speedBps > 0;
+    if (a.speedBps != b.speedBps) return a.speedBps > b.speedBps;
+    if ((a.bytes != null) != (b.bytes != null)) return a.bytes != null;
+    return false;
   }
 
   static String _entryTagOf(VideoStream stream) {

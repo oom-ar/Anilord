@@ -6,16 +6,13 @@ extension JsonMapX on Map<String, dynamic>? {
     return value is Map<String, dynamic> ? value : null;
   }
 
-  String? str(String key) {
-    final value = this?[key];
-    if (value == null) return null;
-    if (value is String) {
-      final trimmed = value.trim();
-      return trimmed.isEmpty ? null : trimmed;
-    }
-    if (value is num) return value.toString();
-    return null;
-  }
+  String? str(String key) => cleanSourceText(
+    switch (this?[key]) {
+      final String value => value,
+      final num value => value.toString(),
+      _ => null,
+    },
+  );
 
   double? dbl(String key) {
     final value = this?[key];
@@ -46,10 +43,34 @@ extension JsonMapX on Map<String, dynamic>? {
 }
 
 extension JsonListX on List<dynamic> {
-  List<String> asStringList() =>
-      map((e) => e?.toString().trim() ?? '')
-          .where((e) => e.isNotEmpty)
-          .toList(growable: false);
+  List<String> asStringList() => <String>[
+    for (final Object? item in this)
+      if (cleanSourceText(item?.toString()) case final String value) value,
+  ];
+}
+
+/// Values a source publishes in place of a missing field. They must never
+/// reach the interface as if they were real text.
+const Set<String> _kSourceJunk = <String>{
+  'undefined',
+  'null',
+  'nan',
+  'n/a',
+  'na',
+  'none',
+  '-',
+  '0',
+};
+
+/// Cleans one text field from a source: trims it, and turns an empty value or
+/// a missing-value placeholder (`undefined`, `null`, `0` …) into null so the
+/// screen hides the field instead of printing it.
+String? cleanSourceText(String? value) {
+  if (value == null) return null;
+  final String trimmed = value.trim();
+  if (trimmed.isEmpty) return null;
+  if (_kSourceJunk.contains(trimmed.toLowerCase())) return null;
+  return trimmed;
 }
 
 final RegExp _tags = RegExp(r'<[^>]*>');
@@ -73,5 +94,5 @@ String? cleanHtml(String? value) {
       })
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
-  return text.isEmpty ? null : text;
+  return cleanSourceText(text);
 }

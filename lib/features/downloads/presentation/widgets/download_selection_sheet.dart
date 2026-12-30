@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/sources/models/anime_summary.dart';
@@ -5,7 +7,9 @@ import 'package:anilord/core/sources/models/episode.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
+import 'package:anilord/features/downloads/data/download_probe.dart';
 import 'package:anilord/features/downloads/data/download_providers.dart';
+import 'package:anilord/features/downloads/domain/download_format.dart';
 import 'package:anilord/features/downloads/domain/download_item.dart';
 import 'package:anilord/features/downloads/domain/download_preferences.dart';
 import 'package:anilord/features/downloads/presentation/widgets/download_options_sheet.dart';
@@ -55,6 +59,8 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
   final Set<String> _selected = <String>{};
   RangeValues? _range;
   bool _busy = false;
+  final Map<String, int?> _sizeByEpisode = <String, int?>{};
+  final Set<String> _sizing = <String>{};
 
   late final List<Episode> _episodes = <Episode>[...widget.episodes]
     ..sort((Episode a, Episode b) => a.number.compareTo(b.number));
@@ -73,6 +79,46 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
       );
       if (taken) _selected.add(episode.ref.opaque);
     }
+    _ensureSizes(
+      _episodes.where((Episode e) => _selected.contains(e.ref.opaque)),
+    );
+  }
+
+  /// Estimates the selected episodes in the background so the footer can show
+  /// their total size before anything is queued.
+  void _ensureSizes(Iterable<Episode> episodes) {
+    final DownloadProbe probe = ref.read(downloadProbeProvider);
+    final DownloadQuality quality = ref.read(downloadPreferencesProvider).quality;
+    for (final Episode episode in episodes) {
+      final String key = episode.ref.opaque;
+      if (_sizeByEpisode.containsKey(key) || _sizing.contains(key)) continue;
+      _sizing.add(key);
+      unawaited(
+        probe
+            .estimate(episode)
+            .then((DownloadEstimate estimate) {
+              if (!mounted) return;
+              setState(() {
+                _sizing.remove(key);
+                _sizeByEpisode[key] = estimate.pick(quality.height)?.bytes;
+              });
+            })
+            .catchError((Object _) {
+              if (!mounted) return;
+              setState(() {
+                _sizing.remove(key);
+                _sizeByEpisode[key] = null;
+              });
+            }),
+      );
+    }
+  }
+
+  void _reestimate() {
+    setState(_sizeByEpisode.clear);
+    _ensureSizes(
+      _episodes.where((Episode e) => _selected.contains(e.ref.opaque)),
+    );
   }
 
   Set<String> get _taken {
@@ -97,6 +143,7 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
         _selected.remove(episode.ref.opaque);
       }
     });
+    if (value == true) _ensureSizes(<Episode>[episode]);
   }
 
   void _selectAll() {
@@ -110,6 +157,9 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
               .map((Episode e) => e.ref.opaque),
         );
     });
+    _ensureSizes(
+      _episodes.where((Episode e) => _selected.contains(e.ref.opaque)),
+    );
   }
 
   void _selectUnwatched() {
@@ -127,6 +177,9 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
         if (!watched) _selected.add(episode.ref.opaque);
       }
     });
+    _ensureSizes(
+      _episodes.where((Episode e) => _selected.contains(e.ref.opaque)),
+    );
   }
 
   void _selectCurrent() {
@@ -140,6 +193,9 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
               .map((Episode e) => e.ref.opaque),
         );
     });
+    _ensureSizes(
+      _episodes.where((Episode e) => _selected.contains(e.ref.opaque)),
+    );
     _selectRange();
   }
 
@@ -163,6 +219,9 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
         }
       }
     });
+    _ensureSizes(
+      _episodes.where((Episode e) => _selected.contains(e.ref.opaque)),
+    );
   }
 
   Future<void> _start(DownloadQuality quality) async {
@@ -190,6 +249,23 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final Set<String> taken = _taken;
     final DownloadPreferences prefs = ref.watch(downloadPreferencesProvider);
+    final AppNumbers numbers = appNumbersOf(context);
+    int totalBytes = 0;
+    bool hasSize = false;
+    bool sizing = false;
+    for (final Episode episode in _episodes) {
+      final String key = episode.ref.opaque;
+      if (!_selected.contains(key)) continue;
+      if (_sizing.contains(key)) sizing = true;
+      final int? bytes = _sizeByEpisode[key];
+      if (bytes != null) {
+        hasSize = true;
+        totalBytes += bytes;
+      }
+    }
+    final String sizeLine = hasSize
+        ? '~${formatFileSize(l10n, numbers, totalBytes)}'
+        : (_selected.isEmpty ? '' : (sizing ? '…' : '—'));
 
     return Column(
       children: <Widget>[
@@ -307,6 +383,30 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
               final bool disabled = taken.contains(episode.ref.opaque);
               final bool checked =
                   disabled || _selected.contains(episode.ref.opaque);
+              final bool watched =
+                  ref
+                      .read(watchProgressRepositoryProvider)
+                      .progress(episode.ref)
+                      ?.isWatched ??
+                  false;
+              final String badge = numbers.text(
+                l10n.episodeBadge(episode.number),
+              );
+              final String clock = formatClock(episode.duration, numbers);
+              // The second line is only the length or the state; the title is
+              // never repeated under the episode badge.
+              final List<String> meta = <String>[
+                if (disabled)
+                  l10n.downloadDownloaded
+                else ...<String>[
+                  if (clock.isNotEmpty) clock,
+                  if (watched) l10n.downloadWatched,
+                ],
+              ];
+              final String rawTitle = episode.title?.trim() ?? '';
+              final String? subtitle = meta.isNotEmpty
+                  ? meta.join(' • ')
+                  : (rawTitle.isEmpty || rawTitle == badge ? null : rawTitle);
               return CheckboxListTile(
                 value: checked,
                 onChanged: disabled
@@ -315,17 +415,19 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
                 controlAffinity: ListTileControlAffinity.leading,
                 dense: true,
                 title: Text(
-                  appNumbersOf(context).text(l10n.episodeBadge(episode.number)),
+                  badge,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: disabled
                         ? scheme.onSurfaceVariant
                         : scheme.onSurface,
                   ),
                 ),
-                subtitle: episode.title == null || episode.title!.isEmpty
+                subtitle: subtitle == null
                     ? null
                     : Text(
-                        episode.title!,
+                        subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelSmall?.copyWith(
@@ -345,9 +447,12 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
         ),
         _QualityRow(
           quality: prefs.quality,
-          onChanged: (DownloadQuality value) => ref
-              .read(downloadPreferencesProvider.notifier)
-              .update(prefs.copyWith(quality: value)),
+          onChanged: (DownloadQuality value) {
+            ref
+                .read(downloadPreferencesProvider.notifier)
+                .update(prefs.copyWith(quality: value));
+            _reestimate();
+          },
         ),
         SafeArea(
           top: false,
@@ -361,23 +466,40 @@ class _SelectionSheetState extends ConsumerState<_SelectionSheet> {
             child: Row(
               children: <Widget>[
                 Expanded(
-                  child: Text(
-                    appNumbersOf(context)
-                        .text(l10n.downloadSelectedCount(_selected.length)),
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        numbers.text(
+                          l10n.downloadSelectedCount(_selected.length),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: scheme.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (sizeLine.isNotEmpty)
+                        Text(
+                          sizeLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 FilledButton.icon(
                   onPressed: _selected.isEmpty || _busy
                       ? null
                       : () => _start(prefs.quality),
                   icon: const Icon(AppIcons.downloadSimple, size: 17),
-                  label: Text(
-                    appNumbersOf(context)
-                        .text(l10n.downloadSelectedCount(_selected.length)),
-                  ),
+                  label: Text(l10n.downloadAction),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(0, 46),
                     padding: const EdgeInsetsDirectional.symmetric(
@@ -442,31 +564,46 @@ class _QualityRow extends StatelessWidget {
           top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.2)),
         ),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(AppIcons.gauge, size: 17, color: scheme.onSurfaceVariant),
-          const SizedBox(width: AppSpacing.sm),
-          Text(
-            l10n.downloadSelectQuality,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const Spacer(),
-          for (final DownloadQuality value in DownloadQuality.values)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: 4),
-              child: ChoiceChip(
-                label: Text(value.resolution),
-                selected: value == quality,
-                onSelected: (_) => onChanged(value),
-                showCheckmark: false,
-                shape: const RoundedRectangleBorder(
-                  borderRadius: AppRadii.pillShape,
+          Row(
+            children: <Widget>[
+              Icon(AppIcons.gauge, size: 17, color: scheme.onSurfaceVariant),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  l10n.downloadSelectQuality,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
-                visualDensity: VisualDensity.compact,
               ),
-            ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          // Wraps to a second line on a narrow screen or with large text,
+          // so no chip is ever clipped.
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xxs,
+            children: <Widget>[
+              for (final DownloadQuality value in DownloadQuality.values)
+                ChoiceChip(
+                  label: Text(value.resolution),
+                  selected: value == quality,
+                  onSelected: (_) => onChanged(value),
+                  showCheckmark: false,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: AppRadii.pillShape,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
+          ),
         ],
       ),
     );

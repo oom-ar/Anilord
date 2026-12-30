@@ -5575,6 +5575,54 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'ابدأ استخدام التطبيق'**
   String get whatsNewDismiss;
+
+  /// No description provided for @remindMe.
+  ///
+  /// In ar, this message translates to:
+  /// **'ذكّرني'**
+  String get remindMe;
+
+  /// No description provided for @reminderSet.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم التذكير'**
+  String get reminderSet;
+
+  /// No description provided for @movieSectionTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الفيلم'**
+  String get movieSectionTitle;
+
+  /// No description provided for @infoMovieDuration.
+  ///
+  /// In ar, this message translates to:
+  /// **'مدة الفيلم'**
+  String get infoMovieDuration;
+
+  /// No description provided for @durationHours.
+  ///
+  /// In ar, this message translates to:
+  /// **'{hours} س {minutes} د'**
+  String durationHours(int hours, int minutes);
+
+  /// No description provided for @downloadDownloaded.
+  ///
+  /// In ar, this message translates to:
+  /// **'محمّلة'**
+  String get downloadDownloaded;
+
+  /// No description provided for @downloadWatched.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمت المشاهدة'**
+  String get downloadWatched;
+
+  /// No description provided for @durationHoursOnly.
+  ///
+  /// In ar, this message translates to:
+  /// **'{hours} س'**
+  String durationHoursOnly(int hours);
 }
 
 class _AppLocalizationsDelegate

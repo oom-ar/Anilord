@@ -3065,4 +3065,32 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get whatsNewDismiss => 'ابدأ استخدام التطبيق';
+
+  @override
+  String get remindMe => 'ذكّرني';
+
+  @override
+  String get reminderSet => 'تم التذكير';
+
+  @override
+  String get movieSectionTitle => 'الفيلم';
+
+  @override
+  String get infoMovieDuration => 'مدة الفيلم';
+
+  @override
+  String durationHours(int hours, int minutes) {
+    return '$hours س $minutes د';
+  }
+
+  @override
+  String get downloadDownloaded => 'محمّلة';
+
+  @override
+  String get downloadWatched => 'تمت المشاهدة';
+
+  @override
+  String durationHoursOnly(int hours) {
+    return '$hours س';
+  }
 }

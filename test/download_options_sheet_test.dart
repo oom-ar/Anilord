@@ -46,6 +46,7 @@ Future<void> _pumpSheet(
   WidgetTester tester, {
   required List<Episode> episodes,
   required Map<String, DownloadEstimate> estimates,
+  AnimeSummary anime = _anime,
   int freeBytes = 10 * 1024 * 1024 * 1024,
   DownloadStarter? onStart,
   DetailedDownloadStarter? onStartDetailed,
@@ -62,7 +63,7 @@ Future<void> _pumpSheet(
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: DownloadOptionsSheet(
-            anime: _anime,
+            anime: anime,
             episodes: episodes,
             defaultQuality: DownloadQuality.p720,
             fallbackQuality: DownloadQuality.p480,
@@ -246,13 +247,23 @@ void main() {
   );
 
   testWidgets(
-    'declared quality-as-server chips show only the working labelled set',
+    'each quality appears once, with the best server behind it',
     (WidgetTester tester) async {
       final Episode episode = _episode(9);
       const DownloadEstimate declared = DownloadEstimate(
         qualities: <ProbedQuality>[
-          ProbedQuality(height: 1080, label: '1080p', entryTag: 't1'),
-          ProbedQuality(height: 1080, label: '1080p (2)', entryTag: 't2'),
+          ProbedQuality(
+            height: 1080,
+            label: '1080p (2)',
+            entryTag: 'slow',
+            speedBps: 500000,
+          ),
+          ProbedQuality(
+            height: 1080,
+            label: '1080p',
+            entryTag: 'fast',
+            speedBps: 4000000,
+          ),
           ProbedQuality(height: 720, label: '720p', entryTag: 't3'),
         ],
         duration: Duration(minutes: 23, seconds: 40),
@@ -266,18 +277,133 @@ void main() {
           started = choices[episode.ref.opaque];
         },
       );
-      for (final String label in <String>['1080p', '1080p (2)', '720p']) {
-        expect(find.text(label), findsWidgets);
-      }
+      // «1080p (2)» is gone: one row for each quality.
+      expect(find.textContaining('(2)'), findsNothing);
+      expect(find.text('1080p'), findsOneWidget);
+      expect(find.text('720p'), findsOneWidget);
       expect(find.text('480p'), findsNothing);
-      await tester.tap(find.text('1080p (2)').first);
+      await tester.tap(find.text('1080p'));
       await tester.pump();
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
       expect(started, isNotNull);
-      expect(started!.label, '1080p (2)');
       expect(started!.height, 1080);
-      expect(started!.entryTag, 't2');
+      // The faster server of the two 1080p entries is chosen automatically.
+      expect(started!.entryTag, 'fast');
     },
   );
+
+  for (final Brightness brightness in Brightness.values) {
+    testWidgets('360dp with large text and ${brightness.name} theme never '
+        'overflows or clips', (WidgetTester tester) async {
+      final List<Episode> episodes = <Episode>[_episode(1), _episode(2)];
+      tester.view.physicalSize = const Size(360 * 3, 740 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [dataSaverActiveProvider.overrideWithValue(false)],
+          child: MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('ar'),
+            builder: (BuildContext context, Widget? child) =>
+                MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: const TextScaler.linear(1.6),
+                  ),
+                  child: child!,
+                ),
+            home: Scaffold(
+              body: DownloadOptionsSheet(
+                anime: _anime,
+                episodes: episodes,
+                defaultQuality: DownloadQuality.p720,
+                fallbackQuality: DownloadQuality.p480,
+                loadEstimate: (Episode episode) async =>
+                    _estimate(bytes: 367 * 1024 * 1024),
+                loadFreeBytes: () async => 10 * 1024 * 1024 * 1024,
+                onStart: (
+                  Map<String, DownloadQuality> qualityByRef,
+                  Map<String, String> namesByRef,
+                ) async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // The row line reads «الحلقة 1 · 367 …» in Arabic, right to left.
+      expect(find.textContaining('الحلقة 1 · '), findsOneWidget);
+    });
+  }
+
+  testWidgets('an episode missing the chosen quality shows the real one', (
+    WidgetTester tester,
+  ) async {
+    final Episode first = _episode(1);
+    final Episode second = _episode(2);
+    await _pumpSheet(
+      tester,
+      episodes: <Episode>[first, second],
+      estimates: <String, DownloadEstimate>{
+        first.ref.opaque: _estimate(),
+        second.ref.opaque: const DownloadEstimate(
+          qualities: <ProbedQuality>[
+            ProbedQuality(height: 480, label: '480p', bytes: 100 * 1024 * 1024),
+          ],
+          duration: Duration(minutes: 23, seconds: 40),
+        ),
+      },
+    );
+    // The sheet defaults to 720p, which the second episode does not have:
+    // its row says 480p, the quality it really serves, not the chosen 720p.
+    // 720p: the quality row + episode 1 row. 480p: the quality row +
+    // episode 2 row.
+    expect(find.text('720p'), findsNWidgets(2));
+    expect(find.text('480p'), findsNWidgets(2));
+  });
+
+  testWidgets('an episode row reads «Episode 1 · size» and keeps a clean name',
+      (WidgetTester tester) async {
+    final List<Episode> episodes = <Episode>[_episode(1), _episode(2)];
+    const AnimeSummary anime = AnimeSummary(
+      ref: AnimeRef(sourceId: 's1', key: 'a1', path: '/anime/a1'),
+      title: 'Dr. Stone: Ryuusui',
+      coverUrl: '',
+    );
+    await _pumpSheet(
+      tester,
+      episodes: episodes,
+      estimates: <String, DownloadEstimate>{
+        for (final Episode episode in episodes) episode.ref.opaque: _estimate(),
+      },
+      anime: anime,
+    );
+    expect(find.textContaining('Episode 1 · '), findsOneWidget);
+    expect(find.textContaining('Episode 2 · '), findsOneWidget);
+    // A colon is not a legal file name character: it is removed.
+    expect(find.text('Dr. Stone Ryuusui 1'), findsOneWidget);
+    expect(find.text('Dr. Stone Ryuusui 2'), findsOneWidget);
+    expect(find.text('Dr. Stone: Ryuusui 1'), findsNothing);
+    expect(find.text('Dr. Stone: Ryuusui 2'), findsNothing);
+  });
+
+  test('the default file name drops forbidden characters', () {
+    final Episode episode = _episode(3);
+    const AnimeSummary anime = AnimeSummary(
+      ref: AnimeRef(sourceId: 's1', key: 'a1', path: '/anime/a1'),
+      title: 'Re:Zero / Part 2',
+      coverUrl: '',
+    );
+    final String name = defaultDownloadName(anime, episode);
+    expect(name, isNot(contains(':')));
+    expect(name, isNot(contains('/')));
+    expect(name, contains('3'));
+  });
 }

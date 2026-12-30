@@ -1,4 +1,5 @@
 import 'package:anilord/core/sources/models/anime_summary.dart';
+import 'package:anilord/core/sources/support/json_x.dart';
 import 'package:flutter/foundation.dart';
 
 /// Everything the details screen shows about one title.
@@ -63,13 +64,18 @@ class AnimeDetails {
       (json['summary'] as Map? ?? const <String, Object?>{})
           .cast<String, Object?>(),
     ),
-    synopsis: json['synopsis'] as String?,
-    studio: json['studio'] as String?,
-    season: json['season'] as String?,
-    episodeDuration: json['episodeDurationSeconds'] is num
+    synopsis: cleanSourceText(json['synopsis'] as String?),
+    studio: cleanSourceText(json['studio'] as String?),
+    season: cleanSourceText(json['season'] as String?),
+    episodeDuration:
+        json['episodeDurationSeconds'] is num &&
+            (json['episodeDurationSeconds'] as num) > 0
         ? Duration(seconds: (json['episodeDurationSeconds'] as num).toInt())
         : null,
-    totalEpisodes: (json['totalEpisodes'] as num?)?.toInt(),
+    totalEpisodes: (json['totalEpisodes'] as num?) != null &&
+            (json['totalEpisodes'] as num) > 0
+        ? (json['totalEpisodes'] as num).toInt()
+        : null,
     related: <AnimeSummary>[
       for (final item in (json['related'] as List? ?? const <Object?>[]))
         if (item is Map) AnimeSummary.fromJson(item.cast<String, Object?>()),

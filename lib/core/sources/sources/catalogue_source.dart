@@ -512,17 +512,21 @@ class CatalogueSource implements AnimeSource, DeclaredStreamSource {
         details.integer('eps_num') ??
         details.integer('episodes') ??
         hit.integer('episodes');
-    final alternative =
-        details.str('english_title') ??
-        hit.str('english_title') ??
-        hit.obj('alternative_titles').str('en') ??
+    String? alternative =
+        cleanSourceText(details.str('english_title')) ??
+        cleanSourceText(hit.str('english_title')) ??
+        cleanSourceText(hit.obj('alternative_titles').str('en')) ??
         hit.list('other_names').asStringList().firstOrNull;
-
     final String title =
         hit.str('name') ??
         hit.str('english_title') ??
         details.str('english_title') ??
         itemId;
+    // A source that repeats the main title as the English one adds nothing.
+    if (alternative != null &&
+        alternative.toLowerCase() == title.toLowerCase()) {
+      alternative = null;
+    }
     final Object? rawDubbed = hit['dubbed'];
     final bool dubbed =
         rawDubbed == true ||
@@ -550,8 +554,8 @@ class CatalogueSource implements AnimeSource, DeclaredStreamSource {
         sourceType: AnimeType.fromRaw(details.str('type') ?? hit.str('type')),
         title: title,
       ),
-      year: details.integer('year') ?? hit.integer('year'),
-      totalEpisodes: episodes,
+      year: _validYear(details.integer('year') ?? hit.integer('year')),
+      totalEpisodes: episodes != null && episodes > 0 ? episodes : null,
       dubbed: dubbed,
     );
   }
@@ -559,15 +563,16 @@ class CatalogueSource implements AnimeSource, DeclaredStreamSource {
   Future<AnimeDetails> _mapDetails(Map<String, dynamic> hit) async {
     final summary = _mapSummary(hit);
     final details = hit.obj('details');
+    // A missing story is hidden; the title is never repeated as the synopsis.
     final synopsis = cleanHtml(
-      hit.str('story') ?? details.str('description') ?? summary.title,
+      hit.str('story') ?? details.str('description'),
     );
     final episodes =
         details.integer('eps_num') ??
         details.integer('episodes') ??
         hit.integer('episodes');
-    final minutes = details.integer('duration') ?? hit.integer('duration');
-    final studio = details.list('studio').asStringList();
+    final int? minutes = details.integer('duration') ?? hit.integer('duration');
+    final List<String> studio = details.list('studio').asStringList();
 
     List<AnimeSummary> related = const <AnimeSummary>[];
     try {
@@ -579,10 +584,14 @@ class CatalogueSource implements AnimeSource, DeclaredStreamSource {
     return AnimeDetails(
       summary: summary,
       synopsis: synopsis,
-      studio: studio.isEmpty ? null : studio.first,
-      season: details.str('season_name') ?? details.str('season'),
-      episodeDuration: minutes == null ? null : Duration(minutes: minutes),
-      totalEpisodes: episodes,
+      studio: studio.isEmpty ? null : _field(studio.first),
+      season: _field(
+        cleanSourceText(details.str('season_name')) ?? details.str('season'),
+      ),
+      episodeDuration: minutes != null && minutes > 0
+          ? Duration(minutes: minutes)
+          : null,
+      totalEpisodes: episodes != null && episodes > 0 ? episodes : null,
       related: related,
     );
   }
@@ -795,6 +804,20 @@ class CatalogueSource implements AnimeSource, DeclaredStreamSource {
     }
     if (raw is num) return raw.toDouble();
     return hit.dbl('average_rate');
+  }
+
+  static int? _validYear(int? year) =>
+      year != null && year >= 1900 && year <= 2100 ? year : null;
+
+  /// A text field with the source's missing-value placeholders removed.
+  static String? _field(String? raw) {
+    final String? value = cleanSourceText(raw);
+    if (value == null) return null;
+    final String folded = value.toLowerCase();
+    if (folded == 'غير معروف' || folded == 'unknown' || folded == 'بدون') {
+      return null;
+    }
+    return value;
   }
 
   static double? _saneRating(double? rating) {

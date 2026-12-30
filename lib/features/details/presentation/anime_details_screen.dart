@@ -17,6 +17,7 @@ import 'package:anilord/core/sources/models/anime_summary.dart';
 import 'package:anilord/core/sources/models/enums.dart';
 import 'package:anilord/core/sources/models/episode.dart';
 import 'package:anilord/core/sources/providers.dart';
+import 'package:anilord/core/sources/support/title_normalization.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_surfaces.dart';
@@ -29,18 +30,22 @@ import 'package:anilord/core/widgets/anime_type_badge.dart';
 import 'package:anilord/core/widgets/app_divider.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_title_text.dart';
+import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/balanced_text.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/core/widgets/rating_star.dart';
 import 'package:anilord/core/widgets/section_header.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/auth/presentation/widgets/guest_prompt.dart';
+import 'package:anilord/features/details/domain/details_format.dart';
 import 'package:anilord/features/details/presentation/share_card.dart';
 import 'package:anilord/features/downloads/presentation/widgets/download_button.dart';
 import 'package:anilord/features/downloads/presentation/widgets/download_sheets.dart';
 import 'package:anilord/features/explore/domain/explore_request.dart';
 import 'package:anilord/features/library/data/library_providers.dart';
 import 'package:anilord/features/library/domain/library_entry.dart';
+import 'package:anilord/features/library/domain/library_section.dart';
 import 'package:anilord/features/library/domain/watch_progress.dart';
 import 'package:anilord/features/library/presentation/library_labels.dart';
 import 'package:anilord/features/library/presentation/widgets/library_sheet.dart';
@@ -205,7 +210,16 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
           ),
         );
       }
-      if (known != null) return _loadingKnown(known);
+      if (known != null) {
+        return _loadingKnown(
+          known,
+          animeRef,
+          episodesAsync,
+          episodes,
+          progress,
+          l10n,
+        );
+      }
       return const _DetailsSkeleton();
     }
 
@@ -219,6 +233,12 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
               b.updatedAt.compareTo(a.updatedAt),
         );
 
+    final bool isMovie = summary.type == AnimeType.movie;
+    // A work that is still marked upcoming and has no episode yet shows the
+    // reminder state; as soon as one episode exists it behaves as normal.
+    final bool upcoming =
+        isUpcoming(status: summary.status, title: summary.title) &&
+        episodes.isEmpty;
     final _WatchPlan? plan = _plan(episodes, progresses);
     final List<Episode> chronological = <Episode>[...episodes]
       ..sort((Episode a, Episode b) => a.number.compareTo(b.number));
@@ -242,7 +262,7 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
 
     return _shell(
       summary: summary,
-      header: _identity(summary, details),
+      header: _identity(summary, details, upcoming: upcoming),
       sliver: SliverToBoxAdapter(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -259,12 +279,19 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                     entry,
                     progresses,
                     chronological,
+                    isMovie: isMovie,
+                    upcoming: upcoming,
                   ),
                   if (summary.genres.isNotEmpty) _genres(summary, l10n),
                   if (details.synopsis != null &&
                       details.synopsis!.trim().isNotEmpty)
                     _synopsis(details.synopsis!, l10n),
-                  if (_infoRows(details).isNotEmpty) _infoCard(details, l10n),
+                  if (_infoRows(
+                    details,
+                    isMovie: isMovie,
+                    upcoming: upcoming,
+                  ).isNotEmpty)
+                    _infoCard(details, l10n, isMovie: isMovie, upcoming: upcoming),
                   Center(
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
@@ -275,46 +302,28 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                       ),
                     ),
                   ),
-                  _episodesHeader(episodes.length, visible, summary, l10n),
-                  if (rangeCount > 1)
-                    _ranges(chronological, activeRange, rangeCount, l10n),
-                  AppStateSwitcher(
-                    child: episodes.isEmpty && episodesAsync.isLoading
-                        ? const Padding(
-                            key: ValueKey<String>('episodes-loading'),
-                            padding: EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                            ),
-                            child: _EpisodeSkeletonList(),
-                          )
-                        : episodes.isEmpty && episodesAsync.hasError
-                        ? AppErrorState(
-                            key: const ValueKey<String>('episodes-error'),
-                            icon: AppIcons.wifiSlash,
-                            message: l10n.errorLoad,
-                            retryLabel: l10n.retry,
-                            onRetry: () =>
-                                ref.invalidate(animeEpisodesProvider(animeRef)),
-                          )
-                        : episodes.isEmpty
-                        ? AppEmptyState(
-                            key: const ValueKey<String>('episodes-empty'),
-                            icon: AppIcons.playCircle,
-                            message: l10n.detailsNoEpisodes,
-                          )
-                        : Column(
-                            key: const ValueKey<String>('episodes-list'),
-                            children: <Widget>[
-                              for (final Episode episode in visible)
-                                _episodeTile(
-                                  episode,
-                                  summary,
-                                  progresses,
-                                  l10n,
-                                ),
-                            ],
-                          ),
-                  ),
+                  if (!upcoming) ...<Widget>[
+                    if (!_episodesLoading(episodesAsync, episodes))
+                      _episodesHeader(
+                        episodes.length,
+                        visible,
+                        summary,
+                        l10n,
+                        isMovie: isMovie,
+                      ),
+                    if (rangeCount > 1 && !isMovie)
+                      _ranges(chronological, activeRange, rangeCount, l10n),
+                    _episodesBody(
+                      animeRef: animeRef,
+                      episodesAsync: episodesAsync,
+                      episodes: episodes,
+                      visible: visible,
+                      summary: summary,
+                      progresses: progresses,
+                      l10n: l10n,
+                      isMovie: isMovie,
+                    ),
+                  ],
                   _relatedSection(animeRef, l10n),
                   SizedBox(
                     height:
@@ -633,18 +642,21 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
               ),
         ),
         actions: <Widget>[
-          IconButton(
-            onPressed: () {
-              unawaited(
-                AppSheets.raw<void>(
-                  context,
-                  builder: (BuildContext ctx) =>
-                      ProblemReportSheet(animeTitle: summary.title),
-                ),
-              );
-            },
-            icon: const Icon(AppIcons.flag),
-            tooltip: AppLocalizations.of(context).reportProblemAction,
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.xs),
+            child: _CircleIconButton(
+              icon: AppIcons.flag,
+              tooltip: AppLocalizations.of(context).reportProblemAction,
+              onPressed: () {
+                unawaited(
+                  AppSheets.raw<void>(
+                    context,
+                    builder: (BuildContext ctx) =>
+                        ProblemReportSheet(animeTitle: summary.title),
+                  ),
+                );
+              },
+            ),
           ),
         ],
       ),
@@ -658,17 +670,30 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
     );
   }
 
-  Widget _identity(AnimeSummary summary, AnimeDetails? details) {
+  Widget _identity(
+    AnimeSummary summary,
+    AnimeDetails? details, {
+    bool upcoming = false,
+  }) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final AppLocalizations l10n = AppLocalizations.of(context);
     final double ratio = MediaQuery.devicePixelRatioOf(context);
     final AppNumbers numbers = ref.watch(appNumbersProvider);
 
+    final bool arabic = l10n.localeName.startsWith('ar');
+    final String? season = details?.season == null
+        ? null
+        : formatSeasonYear(details!.season, summary.year, arabic: arabic);
     final List<String> meta = <String>[
-      if (summary.year != null) numbers.integer(summary.year!),
+      // The year is a plain number («2026»), and with a season it reads
+      // «خريف 2026» / «Fall 2026».
+      if (season != null && season.trim().isNotEmpty)
+        numbers.text(season)
+      else if (summary.year != null)
+        formatYearPlain(summary.year, numbers),
       if (summary.type != AnimeType.unknown) _typeLabel(l10n, summary.type),
-      if (details?.totalEpisodes != null)
+      if (summary.type != AnimeType.movie && details?.totalEpisodes != null)
         numbers.text(l10n.episodeCountLabel(details!.totalEpisodes!)),
     ];
 
@@ -710,11 +735,17 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   GestureDetector(
+                    onTap: () => _showFullTitle(summary),
                     onLongPress: () => copyAnimeTitle(context, summary.title),
                     child: BalancedText(
                       AppTitleText.isolate(summary.title),
-                      maxLines: 3,
+                      maxLines: 4,
                       style: theme.textTheme.headlineSmall?.copyWith(
+                        // A long title steps down instead of being cut.
+                        fontSize: titleFontSize(
+                          theme.textTheme.headlineSmall?.fontSize ?? 24,
+                          summary.title,
+                        ),
                         fontWeight: FontWeight.w700,
                         height: 1.15,
                       ),
@@ -769,11 +800,17 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                       ],
                     ),
                   ],
-                  if (summary.status != AnimeStatus.unknown) ...<Widget>[
+                  // An upcoming work always carries the «قريبًا» badge, even
+                  // when only its title says so.
+                  if (upcoming || summary.status != AnimeStatus.unknown) ...<Widget>[
                     const SizedBox(height: AppSpacing.xs),
                     Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: AnimeStatusPill(status: summary.status),
+                      child: AnimeStatusPill(
+                        status: upcoming
+                            ? AnimeStatus.upcoming
+                            : summary.status,
+                      ),
                     ),
                   ],
                 ],
@@ -785,14 +822,86 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
     );
   }
 
+  /// Shows the whole title, also the alternative one, when the title is
+  /// tapped. No title is ever cut without a way to read it in full.
+  Future<void> _showFullTitle(AnimeSummary summary) async {
+    final ThemeData theme = Theme.of(context);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String? alternative = summary.alternativeTitle?.trim();
+    await AppSheets.raw<void>(
+      context,
+      builder: (BuildContext ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              AppTitleText(
+                summary.title,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  height: 1.25,
+                ),
+              ),
+              if (alternative != null && alternative.isNotEmpty) ...<Widget>[
+                const SizedBox(height: AppSpacing.xs),
+                AppTitleText(
+                  alternative,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text(l10n.cancel),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Adds an upcoming work to the library under «سأشاهده قريباً»; the library
+  /// alerts then notify the first episode when it appears.
+  Future<void> _remind(AnimeSummary summary, bool alreadySet) async {
+    if (alreadySet) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool blocked = await showGuestAccountPrompt(context, ref);
+    if (blocked || !mounted) return;
+    try {
+      await ref
+          .read(libraryRepositoryProvider)
+          .add(summary, LibrarySection.soon);
+      if (!mounted) return;
+      await HapticFeedback.selectionClick();
+      if (!mounted) return;
+      AppToast.success(
+        context,
+        ToastMessage(ToastKey.libraryAddedTo, arg: l10n.sectionSoon),
+      );
+    } on Object {
+      if (!mounted) return;
+      AppToast.error(context, const ToastMessage(ToastKey.librarySaveFailed));
+    }
+  }
+
   Widget _actions(
     AnimeSummary summary,
     AnimeDetails details,
     _WatchPlan? plan,
     LibraryEntry? entry,
     List<WatchProgress> progresses,
-    List<Episode> episodes,
-  ) {
+    List<Episode> episodes, {
+    required bool isMovie,
+    required bool upcoming,
+  }) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -805,7 +914,7 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
         ? numbers.text(l10n.continueWatching(plan.number))
         : l10n.watchNow;
 
-    final Widget button = FilledButton(
+    final Widget watchButton = FilledButton(
       onPressed: plan == null
           ? null
           : () => AppNavigation.pushOnce(
@@ -855,6 +964,31 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
       ),
     );
 
+    // An upcoming work offers «ذكّرني» instead of «شاهد الآن» and does not
+    // pulse: there is nothing to watch yet.
+    final bool reminded = entry != null;
+    final Widget button = upcoming
+        ? FilledButton.icon(
+            onPressed: () => unawaited(_remind(summary, reminded)),
+            icon: Icon(
+              reminded ? AppIcons.bellRinging : AppIcons.bell,
+              size: 18,
+            ),
+            label: Text(
+              reminded ? l10n.reminderSet : l10n.remindMe,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 52),
+              shape: const RoundedRectangleBorder(
+                borderRadius: AppRadii.pillShape,
+              ),
+              textStyle: theme.textTheme.labelLarge,
+            ),
+          )
+        : watchButton;
+
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(
         AppSpacing.md,
@@ -865,15 +999,17 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
       child: Row(
         children: [
           Expanded(
-            child: AvatarGlow(
-              glowColor: scheme.primary,
-              glowRadiusFactor: 0.12,
-              glowCount: 2,
-              duration: const Duration(seconds: 3),
-              repeat: true,
-              animate: !prefersReducedMotion(context),
-              child: button,
-            ),
+            child: upcoming
+                ? button
+                : AvatarGlow(
+                    glowColor: scheme.primary,
+                    glowRadiusFactor: 0.12,
+                    glowCount: 2,
+                    duration: const Duration(seconds: 3),
+                    repeat: true,
+                    animate: !prefersReducedMotion(context),
+                    child: button,
+                  ),
           ),
           const SizedBox(width: AppSpacing.sm),
           _RoundAction(
@@ -890,17 +1026,38 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
               }());
             },
           ),
-          const SizedBox(width: AppSpacing.xs),
-          _RoundAction(
-            tooltip: l10n.downloadAction,
-            icon: AppIcons.downloadSimple,
-            onPressed: () => showEpisodeDownloadMenu(
-              context,
-              summary,
-              episodes,
-              plan?.number,
-            ),
-          ),
+          if (!upcoming) ...<Widget>[
+            const SizedBox(width: AppSpacing.xs),
+            // A film has one episode: the top button carries that episode's
+            // download state, exactly like the card button below it.
+            if (isMovie && episodes.isNotEmpty)
+              SizedBox(
+                width: 52,
+                height: 52,
+                child: Material(
+                  color: scheme.surfaceContainerHighest,
+                  shape: const CircleBorder(),
+                  child: Center(
+                    child: DownloadButton(
+                      anime: summary,
+                      episode: episodes.first,
+                      size: 22,
+                    ),
+                  ),
+                ),
+              )
+            else
+              _RoundAction(
+                tooltip: l10n.downloadAction,
+                icon: AppIcons.downloadSimple,
+                onPressed: () => showEpisodeDownloadMenu(
+                  context,
+                  summary,
+                  episodes,
+                  plan?.number,
+                ),
+              ),
+          ],
           const SizedBox(width: AppSpacing.xs),
           _RoundAction(
             tooltip: l10n.shareAction,
@@ -972,15 +1129,21 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
             duration: AppDurations.normal,
             curve: AppCurves.standard,
             alignment: AlignmentDirectional.topStart,
-            child: Text(
-              synopsis,
-              maxLines: _expandedSynopsis ? null : 3,
-              overflow: _expandedSynopsis
-                  ? TextOverflow.visible
-                  : TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                height: 1.55,
-                color: theme.colorScheme.onSurfaceVariant,
+            child: Directionality(
+              // Arabic text with English names or numbers keeps its right
+              // reading direction with mixed digits in the right order.
+              textDirection: AppTitleText.directionOf(synopsis),
+              child: Text(
+                synopsis,
+                textAlign: TextAlign.start,
+                maxLines: _expandedSynopsis ? null : 3,
+                overflow: _expandedSynopsis
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  height: 1.55,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),
@@ -1001,26 +1164,49 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
     );
   }
 
-  List<(String, String)> _infoRows(AnimeDetails details) {
+  /// Only fields with a real value: an empty, zero or placeholder value from
+  /// the source is left out instead of shown as an empty row.
+  List<(String, String)> _infoRows(
+    AnimeDetails details, {
+    required bool isMovie,
+    required bool upcoming,
+  }) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final AppNumbers numbers = appNumbersOf(context);
+    final String? studio = details.studio?.trim();
+    final String? season = details.season == null
+        ? null
+        : formatSeasonYear(
+            details.season,
+            details.summary.year,
+            arabic: l10n.localeName.startsWith('ar'),
+          );
+    final Duration? duration = details.episodeDuration;
     return <(String, String)>[
-      if (details.studio != null && details.studio!.trim().isNotEmpty)
-        (l10n.infoStudio, details.studio!),
-      if (details.season != null && details.season!.trim().isNotEmpty)
-        (l10n.infoSeason, details.season!),
-      if (details.episodeDuration != null)
+      if (studio != null && studio.isNotEmpty) (l10n.infoStudio, studio),
+      if (season != null && season.trim().isNotEmpty)
+        (l10n.infoSeason, numbers.text(season)),
+      if (!upcoming && duration != null && duration > Duration.zero)
         (
-          l10n.infoEpisodeDuration,
-          appNumbersOf(context)
-              .text(l10n.durationMinutes(details.episodeDuration!.inMinutes)),
+          isMovie ? l10n.infoMovieDuration : l10n.infoEpisodeDuration,
+          formatEpisodeDuration(duration, l10n, numbers, isMovie: isMovie),
         ),
     ];
   }
 
-  Widget _infoCard(AnimeDetails details, AppLocalizations l10n) {
+  Widget _infoCard(
+    AnimeDetails details,
+    AppLocalizations l10n, {
+    required bool isMovie,
+    required bool upcoming,
+  }) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
-    final List<(String, String)> rows = _infoRows(details);
+    final List<(String, String)> rows = _infoRows(
+      details,
+      isMovie: isMovie,
+      upcoming: upcoming,
+    );
 
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(
@@ -1077,12 +1263,66 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
     );
   }
 
+  /// True while the episodes are being fetched for the first time.
+  static bool _episodesLoading(
+    AsyncValue<List<Episode>> episodesAsync,
+    List<Episode> episodes,
+  ) =>
+      episodes.isEmpty && episodesAsync.isLoading && !episodesAsync.hasValue;
+
+  /// The episodes shelf: a skeleton while loading, a retry on error, an empty
+  /// state when the source has none, and the cards once episodes arrive.
+  Widget _episodesBody({
+    required AnimeRef animeRef,
+    required AsyncValue<List<Episode>> episodesAsync,
+    required List<Episode> episodes,
+    required List<Episode> visible,
+    required AnimeSummary summary,
+    required List<WatchProgress> progresses,
+    required AppLocalizations l10n,
+    required bool isMovie,
+  }) {
+    return AppStateSwitcher(
+      child: _episodesLoading(episodesAsync, episodes)
+          ? const Padding(
+              key: ValueKey<String>('episodes-loading'),
+              padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: _EpisodeSkeletonList(),
+            )
+          : episodes.isEmpty && episodesAsync.hasError
+          ? AppErrorState(
+              key: const ValueKey<String>('episodes-error'),
+              icon: AppIcons.wifiSlash,
+              message: l10n.errorLoad,
+              retryLabel: l10n.retry,
+              onRetry: () => ref.invalidate(animeEpisodesProvider(animeRef)),
+            )
+          : episodes.isEmpty
+          ? AppEmptyState(
+              key: const ValueKey<String>('episodes-empty'),
+              icon: AppIcons.playCircle,
+              message: l10n.detailsNoEpisodes,
+            )
+          : Column(
+              key: const ValueKey<String>('episodes-list'),
+              children: <Widget>[
+                if (isMovie)
+                  _movieCard(visible.first, summary, progresses, l10n)
+                else
+                  for (final Episode episode in visible)
+                    _episodeTile(episode, summary, progresses, l10n),
+              ],
+            ),
+    );
+  }
+
   Widget _episodesHeader(
     int count,
     List<Episode> visible,
     AnimeSummary summary,
-    AppLocalizations l10n,
-  ) {
+    AppLocalizations l10n, {
+    required bool isMovie,
+  }) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
 
@@ -1106,38 +1346,48 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              ref.watch(appNumbersProvider).text(l10n.episodesTitle(count)),
+              // A film has one card titled «الفيلم», with no count.
+              isMovie
+                  ? l10n.movieSectionTitle
+                  : ref
+                        .watch(appNumbersProvider)
+                        .text(l10n.episodesTitle(count)),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
-          IconButton(
-            onPressed: visible.isEmpty
-                ? null
-                : () {
-                    unawaited(() async {
-                      final blocked = await showGuestAccountPrompt(
-                        context,
-                        ref,
-                      );
-                      if (blocked || !mounted) return;
-                      await showDownloadAllRange(context, summary, visible);
-                    }());
-                  },
-            tooltip: l10n.downloadAll,
-            icon: const Icon(AppIcons.downloadSimple),
-          ),
-          IconButton(
-            onPressed: () => setState(() => _ascending = !_ascending),
-            tooltip: l10n.episodeSort,
-            icon: AnimatedRotation(
-              turns: _ascending ? 0 : 0.5,
-              duration: motionDuration(context, AppDurations.fast),
-              curve: AppCurves.standard,
-              child: const Icon(AppIcons.sortAscending),
+          // One film card needs neither «download all» nor a sort button.
+          if (!isMovie) ...<Widget>[
+            IconButton(
+              onPressed: visible.isEmpty
+                  ? null
+                  : () {
+                      unawaited(() async {
+                        final blocked = await showGuestAccountPrompt(
+                          context,
+                          ref,
+                        );
+                        if (blocked || !mounted) return;
+                        await showDownloadAllRange(context, summary, visible);
+                      }());
+                    },
+              tooltip: l10n.downloadAll,
+              icon: const Icon(AppIcons.downloadSimple),
             ),
-          ),
+            IconButton(
+              onPressed: () => setState(() => _ascending = !_ascending),
+              tooltip: l10n.episodeSort,
+              icon: AnimatedRotation(
+                turns: _ascending ? 0 : 0.5,
+                duration: motionDuration(context, AppDurations.fast),
+                curve: AppCurves.standard,
+                child: const Icon(AppIcons.sortAscending),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1319,21 +1569,24 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                   if (episode.title != null &&
                       episode.title!.trim().isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(
+                    AppTitleText(
                       episode.title!,
                       maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],
-                  if (episode.duration != null) ...[
+                  if (episode.duration != null &&
+                      episode.duration! > Duration.zero) ...[
                     const SizedBox(height: 2),
                     Text(
-                      appNumbersOf(
-                        context,
-                      ).text(l10n.durationMinutes(episode.duration!.inMinutes)),
+                      formatEpisodeDuration(
+                        episode.duration,
+                        l10n,
+                        appNumbersOf(context),
+                        isMovie: false,
+                      ),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -1362,6 +1615,133 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
         borderRadius: AppRadii.largeShape,
       ),
       child: tile,
+    );
+  }
+
+  /// The single card of a film: a wide cover that fills its frame without
+  /// stretching, the title, its length («2 س 35 د») and the download button
+  /// that shares its state with the top download button.
+  Widget _movieCard(
+    Episode episode,
+    AnimeSummary summary,
+    List<WatchProgress> progresses,
+    AppLocalizations l10n,
+  ) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    final AppNumbers numbers = appNumbersOf(context);
+    final double ratio = MediaQuery.devicePixelRatioOf(context);
+    final double width = MediaQuery.sizeOf(context).width - AppSpacing.md * 2;
+    final String duration = formatEpisodeDuration(
+      episode.duration,
+      l10n,
+      numbers,
+      isMovie: true,
+    );
+    WatchProgress? current;
+    for (final WatchProgress item in progresses) {
+      if (item.episodeRef == episode.ref) {
+        current = item;
+        break;
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
+      child: Material(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: AppRadii.largeShape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => AppNavigation.pushOnce(
+            context,
+            '/watch/${episode.ref.opaque}',
+            extra: PlayerLaunch(
+              anime: summary,
+              episodeRef: episode.ref,
+              episodeNumber: episode.number,
+              episodeTitle: episode.title,
+            ),
+          ),
+          onLongPress: () => _episodeActions(episode),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    EpisodeCover(
+                      episodeUrl: episode.thumbnailUrl,
+                      wideUrl: summary.bannerUrl,
+                      posterUrl: summary.coverUrl,
+                      sourceId: summary.ref.sourceId,
+                      animeKey: summary.ref.key,
+                      radius: 0,
+                      cacheWidth: (width * ratio).round(),
+                    ),
+                    if (current != null)
+                      PositionedDirectional(
+                        start: 0,
+                        end: 0,
+                        bottom: 0,
+                        child: LinearProgressIndicator(
+                          value: current.isWatched ? 1 : current.fraction,
+                          minHeight: 3,
+                          backgroundColor: AppColors.transparent,
+                          color: scheme.primary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.xs,
+                  AppSpacing.sm,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          AppTitleText(
+                            summary.title,
+                            maxLines: 2,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (duration.isNotEmpty) ...<Widget>[
+                            const SizedBox(height: 2),
+                            Text(
+                              duration,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    DownloadButton(anime: summary, episode: episode),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1537,7 +1917,23 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
 
   // ---------------------------------------------------------- known states
 
-  Widget _loadingKnown(AnimeSummary summary) {
+  Widget _loadingKnown(
+    AnimeSummary summary,
+    AnimeRef animeRef,
+    AsyncValue<List<Episode>> episodesAsync,
+    List<Episode> episodes,
+    List<WatchProgress> progresses,
+    AppLocalizations l10n,
+  ) {
+    final bool isMovie = summary.type == AnimeType.movie;
+    final bool upcoming =
+        isUpcoming(status: summary.status, title: summary.title) &&
+        episodes.isEmpty;
+    final List<Episode> chronological = <Episode>[...episodes]
+      ..sort((Episode a, Episode b) => a.number.compareTo(b.number));
+    final List<Episode> visible = chronological.length <= _episodesPerRange
+        ? chronological
+        : chronological.sublist(0, _episodesPerRange);
     return _shell(
       summary: summary,
       sliver: SliverToBoxAdapter(
@@ -1546,7 +1942,7 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _identity(summary, null),
+              _identity(summary, null, upcoming: upcoming),
               const Skeletonizer(
                 ignorePointers: true,
                 child: Padding(
@@ -1554,10 +1950,26 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
                   child: _DetailLines(),
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                child: _EpisodeSkeletonList(),
-              ),
+              if (!upcoming) ...<Widget>[
+                if (!_episodesLoading(episodesAsync, episodes))
+                  _episodesHeader(
+                    episodes.length,
+                    visible,
+                    summary,
+                    l10n,
+                    isMovie: isMovie,
+                  ),
+                _episodesBody(
+                  animeRef: animeRef,
+                  episodesAsync: episodesAsync,
+                  episodes: episodes,
+                  visible: visible,
+                  summary: summary,
+                  progresses: progresses,
+                  l10n: l10n,
+                  isMovie: isMovie,
+                ),
+              ],
               SizedBox(
                 height:
                     MediaQuery.viewPaddingOf(context).bottom + AppSpacing.xl,
@@ -1572,15 +1984,22 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
 
 typedef _WatchPlan = ({int number, EpisodeRef ref, bool started});
 
-class _BackButton extends StatelessWidget {
-  const _BackButton({required this.onPressed});
+/// A round blurred button over the banner artwork: the back button and the
+/// report button share it, so both carry the same circle.
+class _CircleIconButton extends StatelessWidget {
+  const _CircleIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
 
+  final IconData icon;
+  final String tooltip;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
-    final String tooltip = AppLocalizations.of(context).backLabel;
 
     return Center(
       child: Tooltip(
@@ -1599,17 +2018,28 @@ class _BackButton extends StatelessWidget {
                   height: AppSizes.touchTarget,
                   alignment: Alignment.center,
                   color: scheme.surface.withValues(alpha: 0.35),
-                  child: Icon(
-                    AppIcons.arrowLeft,
-                    size: 20,
-                    color: scheme.onSurface,
-                  ),
+                  child: Icon(icon, size: 20, color: scheme.onSurface),
                 ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _BackButton extends StatelessWidget {
+  const _BackButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return _CircleIconButton(
+      icon: AppIcons.arrowLeft,
+      tooltip: AppLocalizations.of(context).backLabel,
+      onPressed: onPressed,
     );
   }
 }

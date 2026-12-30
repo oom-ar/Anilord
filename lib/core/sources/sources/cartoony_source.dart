@@ -294,8 +294,9 @@ class CartoonySource implements AnimeSource, NoLatestFeedSource {
     final String? synopsis = cleanHtml(
       show.str('description') ?? show.str('pref'),
     );
-    final String? studio =
-        tech['انتاج شركة'] ?? tech['إنتاج شركة'] ?? show.str('studio');
+    final String? studio = _field(
+      tech['انتاج شركة'] ?? tech['إنتاج شركة'] ?? show.str('studio'),
+    );
     final Duration? duration = _durationOf(kind, show, tech);
     final List<AnimeSummary> related = <AnimeSummary>[];
     final Set<String> seen = <String>{summary.ref.opaque};
@@ -850,10 +851,22 @@ class CartoonySource implements AnimeSource, NoLatestFeedSource {
     if (raw == null || raw.trim().isEmpty) return const <String>[];
     final Set<String> values = <String>{};
     for (final String part in raw.split(RegExp(r'[,،/|\t]+'))) {
-      final String value = part.trim();
-      if (value.isNotEmpty) values.add(value);
+      final String? value = _field(part);
+      if (value != null) values.add(value);
     }
     return values.toList(growable: false);
+  }
+
+  /// A text field from the source with the placeholders removed: empty,
+  /// `undefined`, `null`, `0`, and the source's own «غير معروف» / «unknown».
+  static String? _field(String? raw) {
+    final String? value = cleanSourceText(raw);
+    if (value == null) return null;
+    final String folded = value.toLowerCase();
+    if (folded == 'غير معروف' || folded == 'unknown' || folded == 'بدون') {
+      return null;
+    }
+    return value;
   }
 
   static Map<String, String> _parseTechnical(String? raw) {

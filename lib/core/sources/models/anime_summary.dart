@@ -1,6 +1,10 @@
 import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/core/sources/models/enums.dart';
+import 'package:anilord/core/sources/support/json_x.dart';
 import 'package:flutter/foundation.dart';
+
+int? _validYear(int? year) =>
+    year != null && year >= 1900 && year <= 2100 ? year : null;
 
 /// A title as shown in every list of the app.
 @immutable
@@ -90,18 +94,25 @@ class AnimeSummary {
           .cast<String, Object?>(),
     ),
     title: json['title'] as String? ?? '',
-    alternativeTitle: json['alternativeTitle'] as String?,
+    alternativeTitle: cleanSourceText(json['alternativeTitle'] as String?),
     coverUrl: json['coverUrl'] as String? ?? '',
-    bannerUrl: json['bannerUrl'] as String?,
+    bannerUrl: cleanSourceText(json['bannerUrl'] as String?),
     genres: <String>[
-      for (final genre in (json['genres'] as List? ?? const <Object?>[]))
-        if (genre != null) genre.toString(),
+      for (final Object? genre
+          in (json['genres'] as List? ?? const <Object?>[]))
+        if (cleanSourceText(genre?.toString()) case final String value) value,
     ],
-    rating: (json['rating'] as num?)?.toDouble(),
+    rating: (json['rating'] as num?) != null &&
+            (json['rating'] as num) > 0
+        ? (json['rating'] as num).toDouble()
+        : null,
     status: AnimeStatus.fromJson(json['status']),
     type: AnimeType.fromJson(json['type']),
-    year: (json['year'] as num?)?.toInt(),
-    totalEpisodes: (json['totalEpisodes'] as num?)?.toInt(),
+    year: _validYear((json['year'] as num?)?.toInt()),
+    totalEpisodes: (json['totalEpisodes'] as num?) != null &&
+            (json['totalEpisodes'] as num) > 0
+        ? (json['totalEpisodes'] as num).toInt()
+        : null,
     dubbed: json['dubbed'] == true,
   );
 

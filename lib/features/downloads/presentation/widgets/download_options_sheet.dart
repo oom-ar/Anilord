@@ -9,6 +9,7 @@ import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
+import 'package:anilord/core/widgets/app_title_text.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/episode_cover.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
@@ -17,10 +18,10 @@ import 'package:anilord/features/downloads/data/download_probe.dart';
 import 'package:anilord/features/downloads/data/download_providers.dart';
 import 'package:anilord/features/downloads/domain/download_format.dart';
 import 'package:anilord/features/downloads/domain/download_preferences.dart';
+import 'package:anilord/features/downloads/domain/download_rules.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 /// Reads what an episode will cost before anything is queued.
 typedef EstimateLoader = Future<DownloadEstimate> Function(Episode episode);
@@ -196,11 +197,14 @@ Future<void> _startManyDetailed(
   }
 }
 
-/// The name an episode takes before the user edits it.
+/// The name an episode takes before the user edits it. Characters a file name
+/// cannot carry (such as `:`) are removed from the start.
 String defaultDownloadName(AnimeSummary anime, Episode episode) =>
-    anime.type == AnimeType.movie
-    ? '${anime.title} 🍿'
-    : '${anime.title} ${episode.number}';
+    sanitizeDownloadName(
+      anime.type == AnimeType.movie
+          ? '${anime.title} 🍿'
+          : '${anime.title} ${episode.number}',
+    );
 
 class DownloadOptionsSheet extends StatefulWidget {
   const DownloadOptionsSheet({
@@ -247,9 +251,11 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
   final Map<String, DownloadEstimate> _estimated = <String, DownloadEstimate>{};
   final Map<String, String> _customNames = <String, String>{};
   late final TextEditingController _baseName = TextEditingController(
-    text: widget.anime.type == AnimeType.movie
-        ? '${widget.anime.title} 🍿'
-        : widget.anime.title,
+    text: sanitizeDownloadName(
+      widget.anime.type == AnimeType.movie
+          ? '${widget.anime.title} 🍿'
+          : widget.anime.title,
+    ),
   );
 
   int? _height;
@@ -360,25 +366,17 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     _label = chosen.label;
   }
 
+  /// One option per quality, with the best server of that quality kept.
   List<ProbedQuality> _availableOptions() {
     final Map<String, ProbedQuality> byKey = <String, ProbedQuality>{};
     for (final DownloadEstimate estimate in _estimated.values) {
       for (final ProbedQuality quality in estimate.qualities) {
-        final String key = '${quality.label}|${quality.height}';
+        final String key = quality.height > 0
+            ? 'h${quality.height}'
+            : 'q${quality.label}';
         final ProbedQuality? existing = byKey[key];
-        if (existing == null) {
+        if (existing == null || _betterServer(quality, existing)) {
           byKey[key] = quality;
-        } else if (quality.speedBps > existing.speedBps) {
-          byKey[key] = ProbedQuality(
-            height: existing.height,
-            label: existing.label,
-            bytes: existing.bytes ?? quality.bytes,
-            approximate: existing.bytes == null
-                ? quality.approximate
-                : existing.approximate,
-            entryTag: existing.entryTag ?? quality.entryTag,
-            speedBps: quality.speedBps,
-          );
         }
       }
     }
@@ -390,6 +388,15 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
       return byHeight != 0 ? byHeight : a.compareTo(b);
     });
     return <ProbedQuality>[for (final int i in order) options[i]];
+  }
+
+  /// A measured speed beats an unknown one, a faster server beats a slower
+  /// one, and a known size beats an unknown one.
+  static bool _betterServer(ProbedQuality a, ProbedQuality b) {
+    if ((a.speedBps > 0) != (b.speedBps > 0)) return a.speedBps > 0;
+    if (a.speedBps != b.speedBps) return a.speedBps > b.speedBps;
+    if ((a.bytes != null) != (b.bytes != null)) return a.bytes != null;
+    return false;
   }
 
   static int? _nearest(List<int> heights, int wanted) {
@@ -477,14 +484,16 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
 
   String _nameFor(Episode episode) {
     final String? custom = _customNames[episode.ref.opaque];
-    if (custom != null) return custom;
+    if (custom != null && custom.trim().isNotEmpty) {
+      return sanitizeDownloadName(custom);
+    }
     if (!_multiple) return defaultDownloadName(widget.anime, episode);
     final String base = _baseName.text.trim().isEmpty
         ? widget.anime.title
         : _baseName.text.trim();
-    return widget.anime.type == AnimeType.movie
-        ? base
-        : '$base ${episode.number}';
+    return sanitizeDownloadName(
+      widget.anime.type == AnimeType.movie ? base : '$base ${episode.number}',
+    );
   }
 
   Future<void> _rename(Episode episode) async {
@@ -512,7 +521,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
       if (name.isEmpty) {
         _customNames.remove(episode.ref.opaque);
       } else {
-        _customNames[episode.ref.opaque] = name;
+        _customNames[episode.ref.opaque] = sanitizeDownloadName(name);
       }
     });
   }
@@ -595,6 +604,9 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     final Duration? duration = _totalDuration;
     final bool? room = _hasRoom;
     final bool probing = _probing.values.any((bool active) => active);
+    final bool approximate = _episodes.any(
+      (Episode episode) => _approximateFor(episode) ?? false,
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -614,9 +626,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
               children: <Widget>[
                 _header(theme, scheme, l10n),
                 const SizedBox(height: AppSpacing.md),
-                _qualityChips(options, theme, scheme, l10n, probing),
-                const SizedBox(height: AppSpacing.sm),
-                _summaryLine(theme, scheme, l10n, total, duration),
+                _qualityRows(options, theme, scheme, l10n, probing),
                 const SizedBox(height: AppSpacing.md),
                 if (_multiple) ...<Widget>[
                   TextField(
@@ -639,7 +649,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
             ),
           ),
         ),
-        _footer(theme, scheme, l10n, total, duration, room),
+        _footer(theme, scheme, l10n, total, duration, room, approximate),
       ],
     );
   }
@@ -666,10 +676,9 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Text(
+              AppTitleText(
                 widget.anime.title,
                 maxLines: 2,
-                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                   height: 1.25,
@@ -696,7 +705,9 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     );
   }
 
-  Widget _qualityChips(
+  /// One equal row per quality: quality, size, «● الأسرع» and a tick on the
+  /// selected one. Rows keep the same columns, so sizes line up under sizes.
+  Widget _qualityRows(
     List<ProbedQuality> options,
     ThemeData theme,
     ColorScheme scheme,
@@ -724,124 +735,115 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
         ? AppColors.successOnDark
         : AppColors.successOnLight;
     final AppNumbers numbers = appNumbersOf(context);
-    return Wrap(
-      spacing: AppSpacing.xs,
-      runSpacing: AppSpacing.xxs,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         for (final ProbedQuality option in options)
-          ChoiceChip(
-            label: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(option.label),
-                if (option.bytes != null) ...<Widget>[
-                  const SizedBox(width: 4),
-                  Text(
-                    '${option.approximate ? '~' : ''}'
-                    '${formatFileSize(l10n, numbers, option.bytes!)}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w400,
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.xs),
+            child: Builder(
+              builder: (BuildContext context) {
+                final bool selected = selectedLabel != null
+                    ? option.label == selectedLabel
+                    : option.height == selectedHeight;
+                return Material(
+                  color: selected
+                      ? scheme.primary.withValues(alpha: 0.12)
+                      : scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(AppRadii.medium),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadii.medium),
+                    onTap: () => setState(() {
+                      _picked = true;
+                      _height = option.height;
+                      _label = option.label;
+                    }),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: AppSpacing.xs,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              flex: 3,
+                              child: Text(
+                                option.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 3,
+                              child: Text(
+                                option.bytes == null
+                                    ? '—'
+                                    : '${option.approximate ? '~' : ''}'
+                                          '${formatFileSize(l10n, numbers, option.bytes!)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 3,
+                              child: identical(option, fastest)
+                                  ? Row(
+                                      children: <Widget>[
+                                        Container(
+                                          width: 6,
+                                          height: 6,
+                                          decoration: BoxDecoration(
+                                            color: fastColor,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: Text(
+                                            l10n.downloadFastest,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                            SizedBox(
+                              width: 24,
+                              child: selected
+                                  ? Icon(
+                                      AppIcons.check,
+                                      size: 18,
+                                      color: scheme.primary,
+                                    )
+                                  : null,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                ],
-                if (identical(option, fastest))
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      start: AppSpacing.xxs,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: fastColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          l10n.downloadFastest,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+                );
+              },
             ),
-            selected: selectedLabel != null
-                ? option.label == selectedLabel
-                : option.height == selectedHeight,
-            showCheckmark: false,
-            onSelected: (_) => setState(() {
-              _picked = true;
-              _height = option.height;
-              _label = option.label;
-            }),
-            shape: const RoundedRectangleBorder(
-              borderRadius: AppRadii.pillShape,
-            ),
-            visualDensity: VisualDensity.compact,
           ),
       ],
-    );
-  }
-
-  Widget _summaryLine(
-    ThemeData theme,
-    ColorScheme scheme,
-    AppLocalizations l10n,
-    int? total,
-    Duration? duration,
-  ) {
-    if (_multiple) return const SizedBox.shrink();
-    final AppNumbers numbers = appNumbersOf(context);
-    final String rawSize = total == null
-        ? ''
-        : formatFileSize(l10n, numbers, total);
-    final bool approximate = _approximateFor(_episodes.first) ?? false;
-    final String size = rawSize.isEmpty
-        ? ''
-        : '${approximate ? '~' : ''}$rawSize';
-    final String clock = formatClock(duration, numbers);
-    return Skeletonizer(
-      enabled:
-          _probing.values.any((bool active) => active) &&
-          _totalBytes == null &&
-          _totalDuration == null,
-      child: Row(
-        children: <Widget>[
-          if (size.isNotEmpty) ...<Widget>[
-            Text(
-              size,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-          ],
-          if (clock.isNotEmpty)
-            Text(
-              clock,
-              textDirection: TextDirection.ltr,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          if (size.isEmpty && clock.isEmpty)
-            Text(
-              '—',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-        ],
-      ),
     );
   }
 
@@ -872,6 +874,14 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     );
   }
 
+  /// The quality this episode really gets: the selected one when the source
+  /// has it, otherwise the closest offer the source does have.
+  String _actualLabel(Episode episode) {
+    final ProbedQuality? quality = _qualityFor(episode);
+    if (quality != null) return quality.label;
+    return _labelFor(episode) ?? '${_heightFor(episode)}p';
+  }
+
   Widget _episodeRow(
     Episode episode,
     ThemeData theme,
@@ -879,56 +889,46 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     AppLocalizations l10n,
   ) {
     final int height = _heightFor(episode);
-    final int? bytes = _bytesFor(episode);
-    final Duration? duration = _durationFor(episode);
+    final ProbedQuality? quality = _qualityFor(episode);
+    final int? bytes = quality?.bytes;
     final bool loading = _probing[episode.ref.opaque] ?? false;
+    final AppNumbers numbers = appNumbersOf(context);
+    final String label = _actualLabel(episode);
+    final String badge = episode.number == 0
+        ? l10n.downloadAction
+        : numbers.text(l10n.episodeBadge(episode.number));
+    final String size = bytes == null
+        ? (loading ? '…' : '—')
+        : '${quality?.approximate == true ? '~' : ''}'
+              '${formatFileSize(l10n, numbers, bytes)}';
 
     return Padding(
       padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.xs),
       child: Row(
         children: <Widget>[
-          SizedBox(
-            width: 46,
-            child: Text(
-              appNumbersOf(context).integer(episode.number),
-              textDirection: TextDirection.ltr,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: scheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
+                // «الحلقة 1 · 367 م.ب»: one line, in the direction of the
+                // interface, with exactly one size for this episode.
+                AppTitleText(
+                  '$badge · $size',
+                  maxLines: 1,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
                 Text(
                   _nameFor(episode),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 2),
-                Skeletonizer(
-                  enabled: loading,
-                  child: Text(
-                    <String>[
-                      if (bytes != null)
-                        formatFileSize(l10n, appNumbersOf(context), bytes),
-                      if (formatClock(
-                        duration,
-                        appNumbersOf(context),
-                      ).isNotEmpty)
-                        formatClock(duration, appNumbersOf(context)),
-                      if (bytes == null &&
-                          formatClock(duration, appNumbersOf(context)).isEmpty)
-                        '—',
-                    ].join(' • '),
-                    textDirection: TextDirection.ltr,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                  textAlign: TextAlign.start,
+                  textDirection: AppTitleText.directionOf(_nameFor(episode)),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -936,7 +936,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
           ),
           PopupMenuButton<String>(
             tooltip: l10n.downloadSelectQuality,
-            initialValue: _labelFor(episode) ?? '${height}p',
+            initialValue: label,
             onSelected: (String value) {
               final ProbedQuality? option = _availableOptions()
                   .cast<ProbedQuality?>()
@@ -956,7 +956,7 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
                   child: Text(
                     option.label,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: option.label == _labelFor(episode)
+                      fontWeight: option.label == label
                           ? FontWeight.w700
                           : null,
                     ),
@@ -972,9 +972,10 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Text(
-                    _labelFor(episode) ?? '${height}p',
-                    style: theme.textTheme.labelSmall?.copyWith(
+                    label,
+                    style: theme.textTheme.labelMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   Icon(
@@ -1005,11 +1006,12 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
     int? total,
     Duration? duration,
     bool? room,
+    bool approximate,
   ) {
     final AppNumbers numbers = appNumbersOf(context);
     final String size = total == null
         ? '—'
-        : formatFileSize(l10n, numbers, total);
+        : '${approximate ? '~' : ''}${formatFileSize(l10n, numbers, total)}';
     final String clock = formatClock(duration, numbers);
     final String free = _freeBytes == null
         ? '—'
@@ -1054,10 +1056,16 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
                     ),
                   ),
                 ),
-                Text(
-                  l10n.downloadFreeSpace(free),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: blocked ? scheme.error : scheme.onSurfaceVariant,
+                const SizedBox(width: AppSpacing.xs),
+                Flexible(
+                  child: Text(
+                    l10n.downloadFreeSpace(free),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: blocked ? scheme.error : scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
