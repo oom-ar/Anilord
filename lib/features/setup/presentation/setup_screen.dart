@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/l10n/locale_controller.dart';
@@ -10,9 +12,11 @@ import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/notifications/data/notification_settings_controller.dart';
+import 'package:anilord/features/notifications/data/notification_worker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 
 /// The three first-run pages: language, appearance and notifications.
@@ -58,13 +62,15 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   Future<void> _finish() async {
     if (_finishing) return;
     setState(() => _finishing = true);
-    await ref
-        .read(sharedPreferencesProvider)
-        .setBool(StorageKeys.setupDone, true);
+    final SharedPreferences preferences = ref.read(sharedPreferencesProvider);
+    await preferences.setBool(StorageKeys.setupDone, true);
     if (!mounted) return;
     final bool signedIn =
         ref.read(authControllerProvider).asData?.value != null;
     context.go(signedIn ? AppRoutes.latest : AppRoutes.signIn);
+    // The initial setup is done now: ask for the notification permission here,
+    // not during the launch.
+    unawaited(NotificationRunner.requestPermissionIfEnabled(preferences));
   }
 
   @override

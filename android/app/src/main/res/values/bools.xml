@@ -2,8 +2,8 @@
 <resources>
     <!-- Manifest defaults. Values read from the manifest cannot vary by night
          mode, so these are fixed: the light alias is the install-time entry.
-         NightMode.applyLauncherIcon switches to the dark alias at app start
-         when the effective appearance is dark. -->
+         LauncherIconScheduler switches the alias after the app goes to the
+         background when the effective appearance changes. -->
     <bool name="launcher_light_enabled">true</bool>
     <bool name="launcher_dark_enabled">false</bool>
 </resources>

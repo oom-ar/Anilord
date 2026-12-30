@@ -52,8 +52,8 @@
               />
         </activity>
         <!-- One launcher entry per appearance variant. Only one is enabled at
-             a time; NightMode.applyLauncherIcon keeps the state in step with
-             the effective theme. The manifest default is the light entry,
+             a time; the LauncherIconScheduler switches it after the app goes
+             to the background. The manifest default is the light entry,
              because values read from the manifest cannot vary by night mode. -->
         <activity-alias
             android:name=".LightIcon"

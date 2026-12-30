@@ -36,7 +36,6 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 bool _crashlyticsReady = false;
@@ -76,8 +75,7 @@ Future<void> main() async {
   final StartupGuard startup = StartupGuard();
   final AppBootstrap bootstrap = AppBootstrap(
     guard: startup,
-    openDiagnostics: () =>
-        DiagnosticsLog.instance.initialize(trim: false),
+    openDiagnostics: () => DiagnosticsLog.instance.initialize(trim: false),
     loadPreferences: _loadPreferences,
     applyNightMode: _applyNightMode,
     openMinimumStorage: _openMinimumStorage,
@@ -100,12 +98,14 @@ Future<void> main() async {
   final BackendBootstrap backend = BackendBootstrap(
     () => _initializeBackend(startup),
   );
+  final StartupContentGate contentGate = StartupContentGate();
   final Future<void> storageReady = bootstrap.startStorage();
   final ProviderContainer container = ProviderContainer(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(preferences),
       backendBootstrapperProvider.overrideWithValue(backend),
       minimumStorageReadyProvider.overrideWithValue(storageReady),
+      startupContentGateProvider.overrideWithValue(contentGate),
     ],
   );
   // Diagnostics, the native night-mode sync and the system chrome start in
@@ -113,10 +113,7 @@ Future<void> main() async {
   bootstrap.startBackground(preferences: preferences);
   startup.stepSync('runApp', () {});
   runApp(
-    UncontrolledProviderScope(
-      container: container,
-      child: const AnilordApp(),
-    ),
+    UncontrolledProviderScope(container: container, child: const AnilordApp()),
   );
   unawaited(_startHeadlessDownloads(container));
 
@@ -129,12 +126,19 @@ Future<void> main() async {
     unawaited(
       runRemovedSourceCleanup(
         preferences: preferences,
-        purgeCache: (String sourceId) => container
-            .read(animeRepositoryProvider)
-            .purgeSourceCache(sourceId),
+        purgeCache: (String sourceId) =>
+            container.read(animeRepositoryProvider).purgeSourceCache(sourceId),
       ),
     );
-    unawaited(_afterFirstFrame(preferences, startup, container, storageReady));
+    unawaited(
+      _afterFirstFrame(
+        preferences,
+        startup,
+        container,
+        storageReady,
+        contentGate,
+      ),
+    );
   });
 }
 
@@ -184,14 +188,10 @@ void _configureSystemChrome() {
 }
 
 Future<void> _initializeBackend(StartupGuard startup) async {
-  final Object? firebase = await startup.step<Object?>(
-    'firebase',
-    () async {
-      await Firebase.initializeApp();
-      return true;
-    },
-    timeout: const Duration(seconds: 6),
-  );
+  final Object? firebase = await startup.step<Object?>('firebase', () async {
+    await Firebase.initializeApp();
+    return true;
+  }, timeout: const Duration(seconds: 6));
   _crashlyticsReady = firebase != null;
 }
 
@@ -212,15 +212,18 @@ Future<void> _startHeadlessDownloads(ProviderContainer container) async {
   }
 }
 
-/// Deferred start-up work, run once the first frame is on screen. Delays are
-/// cumulative: each step starts only after the previous delay has passed, and
-/// no step waits for another.
+/// Deferred start-up work, run only after the splash has handed over and the
+/// first real screen content is on screen. Steps run one after another; each
+/// delay precedes its own step.
 Future<void> _afterFirstFrame(
   SharedPreferences preferences,
   StartupGuard startup,
   ProviderContainer container,
   Future<void> storageReady,
+  StartupContentGate contentGate,
 ) async {
+  await contentGate.whenShown;
+
   // The boxes opened here share Hive's initialisation with the minimum
   // storage; waiting for that future keeps the order without blocking the
   // first frame.
@@ -232,11 +235,6 @@ Future<void> _afterFirstFrame(
   // The pending Firestore wipe runs inside AuthController.build before any
   // Firestore read, so it is not started here in parallel.
   await runDeferredSteps(startup, <DeferredStep>[
-    const DeferredStep(
-      name: 'mediaKit',
-      delay: Duration(milliseconds: 120),
-      run: _initMediaKit,
-    ),
     DeferredStep(
       name: 'downloadStorage',
       delay: const Duration(milliseconds: 120),
@@ -275,6 +273,12 @@ Future<void> _afterFirstFrame(
       run: () => _startNotifications(preferences),
     ),
     DeferredStep(
+      name: 'notificationCheck',
+      delay: const Duration(milliseconds: 200),
+      timeout: const Duration(seconds: 12),
+      run: () => NotificationRunner.checkNow(preferences),
+    ),
+    DeferredStep(
       name: 'updates',
       delay: const Duration(milliseconds: 350),
       run: () => UpdateCenter.instance.initialize(preferences: preferences),
@@ -287,8 +291,6 @@ Future<void> _afterFirstFrame(
     ),
   ]);
 }
-
-Future<void> _initMediaKit() async => MediaKit.ensureInitialized();
 
 /// Prepares the channels in the app language, keeps the periodic check in
 /// step with the switches, and delivers anything the quiet hours held back.
@@ -318,10 +320,10 @@ Future<void> _startNotifications(SharedPreferences preferences) async {
     await NotificationScheduler.initialize();
     await NotificationScheduler.sync(alerts);
     // Both alerts are on by default, so no switch ever asked for the Android
-    // 13+ permission. Ask once here; the system shows its dialog only once.
-    if (alerts.anyEnabled &&
-        !await NotificationService.instance.areEnabled()) {
-      await NotificationService.instance.requestPermission();
+    // 13+ permission. Never ask during the first-run setup: ask once after
+    // setup completes, or on later launches once the first content is shown.
+    if (preferences.getBool(StorageKeys.setupDone) == true) {
+      await NotificationRunner.requestPermissionIfEnabled(preferences);
     }
     await NotificationRunner.flushIfDue(preferences);
   } on Object catch (error) {
@@ -351,9 +353,8 @@ Future<void> _startNotifications(SharedPreferences preferences) async {
     DiagnosticsLog.instance.error('notify', error);
   }
 
-  // The newest episodes reach the shade as the app opens; waiting for the
-  // periodic check would leave a fresh launch silent.
-  unawaited(NotificationRunner.checkNow(preferences));
+  // The newest episodes are checked by the following deferred step, after
+  // this one has finished. Consume the launch tap here.
   try {
     await NotificationService.instance.consumeLaunch();
   } on Object catch (error) {

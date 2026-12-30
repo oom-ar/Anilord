@@ -18,7 +18,7 @@ Future<void> syncNativeNightMode(String mode) async {
 }
 
 /// Applies the pending launcher-icon variant. Called only while the app is in
-/// the background (after the debounce) or by the native cold-start path.
+/// the background, after the debounce.
 Future<void> syncNativeLauncherIcon(String mode) async {
   try {
     await _channel.invokeMethod<void>('syncLauncherIcon', <String, Object?>{

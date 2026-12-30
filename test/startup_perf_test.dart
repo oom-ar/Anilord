@@ -41,8 +41,8 @@ void main() {
       configureSystemChrome: () => events.add('chrome'),
     );
 
-    final Future<SharedPreferences?> prefsFuture =
-        bootstrap.preparePreferences();
+    final Future<SharedPreferences?> prefsFuture = bootstrap
+        .preparePreferences();
     await Future<void>.delayed(Duration.zero);
     // Nothing but the local store runs before runApp.
     expect(events, <String>['preferences.start']);
@@ -94,88 +94,117 @@ void main() {
     }
   });
 
-  test('failing or slow steps time out with fallbacks and never block', () async {
-    final List<String> errors = <String>[];
-    final StartupGuard guard = StartupGuard();
-    final AppBootstrap bootstrap = AppBootstrap(
-      guard: guard,
-      diagnosticsTimeout: const Duration(milliseconds: 30),
-      preferencesTimeout: const Duration(milliseconds: 30),
-      nightModeTimeout: const Duration(milliseconds: 30),
-      storageTimeout: const Duration(milliseconds: 30),
-      openDiagnostics: () => Completer<void>().future,
-      loadPreferences: () async {
-        errors.add('prefs');
-        throw StateError('broken preferences');
-      },
-      applyNightMode: (SharedPreferences? prefs) async => errors.add('night'),
-      openMinimumStorage: () => Completer<void>().future,
-      configureSystemChrome: () => errors.add('chrome'),
-    );
+  test(
+    'failing or slow steps time out with fallbacks and never block',
+    () async {
+      final List<String> errors = <String>[];
+      final StartupGuard guard = StartupGuard();
+      final AppBootstrap bootstrap = AppBootstrap(
+        guard: guard,
+        diagnosticsTimeout: const Duration(milliseconds: 30),
+        preferencesTimeout: const Duration(milliseconds: 30),
+        nightModeTimeout: const Duration(milliseconds: 30),
+        storageTimeout: const Duration(milliseconds: 30),
+        openDiagnostics: () => Completer<void>().future,
+        loadPreferences: () async {
+          errors.add('prefs');
+          throw StateError('broken preferences');
+        },
+        applyNightMode: (SharedPreferences? prefs) async => errors.add('night'),
+        openMinimumStorage: () => Completer<void>().future,
+        configureSystemChrome: () => errors.add('chrome'),
+      );
 
-    final Stopwatch watch = Stopwatch()..start();
-    expect(await bootstrap.preparePreferences(), isNull);
-    watch.stop();
-    expect(watch.elapsedMilliseconds, lessThan(500));
+      final Stopwatch watch = Stopwatch()..start();
+      expect(await bootstrap.preparePreferences(), isNull);
+      watch.stop();
+      expect(watch.elapsedMilliseconds, lessThan(500));
 
-    final Future<void> storageReady = bootstrap.startStorage();
-    bootstrap.startBackground(preferences: null);
-    await storageReady.timeout(const Duration(milliseconds: 500));
-    // Let the equally bounded diagnostics step record its timeout too.
-    await Future<void>.delayed(const Duration(milliseconds: 60));
-    expect(errors, containsAll(<String>['prefs', 'night', 'chrome']));
-    final Map<String, StartupPhase> phases = <String, StartupPhase>{
-      for (final StartupPhase phase in guard.phases) phase.name: phase,
-    };
-    expect(phases['diagnostics']!.failed, isTrue);
-    expect(phases['preferences']!.failed, isTrue);
-    expect(phases['storage']!.failed, isTrue);
-  });
+      final Future<void> storageReady = bootstrap.startStorage();
+      bootstrap.startBackground(preferences: null);
+      await storageReady.timeout(const Duration(milliseconds: 500));
+      // Let the equally bounded diagnostics step record its timeout too.
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(errors, containsAll(<String>['prefs', 'night', 'chrome']));
+      final Map<String, StartupPhase> phases = <String, StartupPhase>{
+        for (final StartupPhase phase in guard.phases) phase.name: phase,
+      };
+      expect(phases['diagnostics']!.failed, isTrue);
+      expect(phases['preferences']!.failed, isTrue);
+      expect(phases['storage']!.failed, isTrue);
+    },
+  );
 
-  test('deferred steps never start before runApp and run staggered', () async {
-    final List<String> events = <String>[];
-    final StartupGuard guard = StartupGuard();
-    final AppBootstrap bootstrap = AppBootstrap(
-      guard: guard,
-      openDiagnostics: () async {},
-      loadPreferences: () async => null,
-      applyNightMode: (SharedPreferences? prefs) async {},
-      openMinimumStorage: () async {},
-      configureSystemChrome: () {},
-    );
-    await bootstrap.preparePreferences();
-    expect(events, isEmpty);
+  test(
+    'deferred steps never start before runApp and run sequentially',
+    () async {
+      final List<String> events = <String>[];
+      final StartupGuard guard = StartupGuard();
+      final AppBootstrap bootstrap = AppBootstrap(
+        guard: guard,
+        openDiagnostics: () async {},
+        loadPreferences: () async => null,
+        applyNightMode: (SharedPreferences? prefs) async {},
+        openMinimumStorage: () async {},
+        configureSystemChrome: () {},
+      );
+      await bootstrap.preparePreferences();
+      expect(events, isEmpty);
 
-    events.add('runApp');
-    final Completer<void> slow = Completer<void>();
-    final Future<void> running = runDeferredSteps(guard, <DeferredStep>[
-      DeferredStep(
-        name: 'first',
-        delay: const Duration(milliseconds: 5),
-        run: () async => events.add('first'),
-      ),
-      DeferredStep(
-        name: 'slowSecond',
-        delay: const Duration(milliseconds: 5),
-        run: () => slow.future,
-      ),
-      DeferredStep(
-        name: 'third',
-        delay: const Duration(milliseconds: 5),
-        run: () async => events.add('third'),
-      ),
-    ]);
-    // The launcher returns without awaiting the slow work.
-    await running.timeout(const Duration(milliseconds: 200));
-    expect(events, <String>['runApp', 'first', 'third']);
-    expect(guard.phases.where((p) => p.name == 'slowSecond'), isEmpty);
-    slow.complete();
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(
-      guard.phases.map((p) => p.name),
-      containsAll(<String>['first', 'slowSecond', 'third']),
-    );
-  });
+      events.add('runApp');
+      final Completer<void> slow = Completer<void>();
+      final Future<void> running = runDeferredSteps(guard, <DeferredStep>[
+        DeferredStep(
+          name: 'first',
+          delay: const Duration(milliseconds: 5),
+          run: () async => events.add('first'),
+        ),
+        DeferredStep(
+          name: 'slowSecond',
+          timeout: const Duration(milliseconds: 60),
+          run: () {
+            events.add('second.start');
+            return slow.future;
+          },
+        ),
+        DeferredStep(
+          name: 'third',
+          delay: const Duration(milliseconds: 5),
+          run: () async => events.add('third'),
+        ),
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(events, <String>['runApp', 'first', 'second.start']);
+      await running;
+      expect(events, <String>['runApp', 'first', 'second.start', 'third']);
+      expect(
+        guard.phases.map((p) => p.name),
+        containsAll(<String>['first', 'slowSecond', 'third']),
+      );
+      expect(
+        guard.phases.firstWhere((p) => p.name == 'slowSecond').failed,
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'content gate holds deferred work until the first screen is shown',
+    () async {
+      final StartupContentGate gate = StartupContentGate();
+      expect(gate.isShown, isFalse);
+      bool done = false;
+      final Future<void> waiting = gate.whenShown.then((_) => done = true);
+      await Future<void>.delayed(Duration.zero);
+      expect(done, isFalse);
+      gate.markShown();
+      await waiting;
+      expect(done, isTrue);
+      // A second signal is harmless.
+      gate.markShown();
+      await gate.whenShown;
+    },
+  );
 
   test('backend starts once and finishes before the pending wipe', () async {
     final List<String> events = <String>[];

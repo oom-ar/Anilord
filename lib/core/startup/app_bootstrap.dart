@@ -54,9 +54,12 @@ class AppBootstrap {
 
   /// Reads the local preference store. The only awaited startup step; it is
   /// bounded and returns null when the store cannot be read at all.
-  Future<SharedPreferences?> preparePreferences() => guard.step<
-    SharedPreferences?
-  >('preferences', loadPreferences, timeout: preferencesTimeout);
+  Future<SharedPreferences?> preparePreferences() =>
+      guard.step<SharedPreferences?>(
+        'preferences',
+        loadPreferences,
+        timeout: preferencesTimeout,
+      );
 
   /// Starts diagnostics, the native night-mode sync and the system chrome
   /// without awaiting any of them.
@@ -100,9 +103,9 @@ class AppBootstrap {
   }
 }
 
-/// Starts deferred steps one after another with their small delays, without
-/// awaiting their work: they run in the background after the first frame.
-/// Every step is guarded and bounded, so a failing plugin never hurts the app.
+/// Runs deferred steps one after another with their small delays, after the
+/// first screen content is visible. Each step is guarded and bounded: a
+/// failing or slow plugin is skipped and never hurts the app.
 Future<void> runDeferredSteps(
   StartupGuard guard,
   List<DeferredStep> steps,
@@ -111,9 +114,7 @@ Future<void> runDeferredSteps(
     if (step.delay > Duration.zero) {
       await Future<void>.delayed(step.delay);
     }
-    unawaited(
-      guard.step<void>(step.name, step.run, timeout: step.timeout),
-    );
+    await guard.step<void>(step.name, step.run, timeout: step.timeout);
   }
 }
 
@@ -121,11 +122,7 @@ Future<void> runDeferredSteps(
 void markFirstContent() => StartupGuard.markFirstContent();
 
 /// A no-op logger used by tests or when diagnostics is unavailable.
-void logStartupTimeline(
-  String name, {
-  int? startMs,
-  int? endMs,
-}) {
+void logStartupTimeline(String name, {int? startMs, int? endMs}) {
   DiagnosticsLog.instance.event(
     'startup',
     '$name start=${startMs ?? 0}ms end=${endMs ?? 0}ms',

@@ -20,7 +20,9 @@ String splashDestination({
   NotificationTarget? target,
 }) {
   if (target != null) return target.path;
-  if (preferences.getBool(StorageKeys.setupDone) != true) return AppRoutes.setup;
+  if (preferences.getBool(StorageKeys.setupDone) != true) {
+    return AppRoutes.setup;
+  }
   final String? kind = preferences.getString(StorageKeys.lastAuthKind);
   final String? scope = preferences.getString(StorageKeys.sessionScope);
   final bool account =
@@ -97,10 +99,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     //    so the first frame released to the engine already shows the mark.
     //    A slow decode is cut short so the frame and route keep a share of
     //    the cap.
-    await withinBudget(
-      _decodeMark(),
-      cap: const Duration(milliseconds: 1400),
-    );
+    await withinBudget(_decodeMark(), cap: const Duration(milliseconds: 1400));
 
     // 2. Release the native splash and wait for the frame it sends to the
     //    engine. Flutter kept building frames in the background, so the image
@@ -128,6 +127,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     notificationIntent.value = null;
     if (!mounted) return;
     context.go(next);
+    // Deferred start-up work (notifications, update check, statistics) waits
+    // until the first real screen has painted, so it never competes with the
+    // first screen's own data.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(startupContentGateProvider).markShown();
+    });
   }
 
   Future<void> _decodeMark() {

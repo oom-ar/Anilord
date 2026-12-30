@@ -16,6 +16,7 @@ import 'package:anilord/core/sources/providers.dart';
 import 'package:anilord/core/sources/stream_resolver.dart';
 import 'package:anilord/core/sources/support/source_http.dart';
 import 'package:anilord/core/system/connectivity_status.dart';
+import 'package:anilord/core/system/media_kit_bootstrap.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
@@ -418,6 +419,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _fit = remembered.fit ?? PlayerFit.contain;
       _subtitleLanguage = remembered.subtitleLanguage;
 
+      // media_kit is prepared on the first player use, never during launch.
+      MediaKitBootstrap.ensureReady();
       await _disposePlayer();
       final Player created = Player(
         configuration: PlayerConfiguration(
@@ -3772,28 +3775,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   Expanded(
                     child: ValueListenableBuilder<Duration>(
                       valueListenable: _bufferListenable,
-                      builder: (
-                        BuildContext context,
-                        Duration buffer,
-                        Widget? _,
-                      ) => _SeekBar(
-                        position: position,
-                        duration: _duration,
-                        buffer: buffer,
-                        activeColor: scheme.primary,
-                        introStartSeconds: introStart,
-                        introEndSeconds: introEnd,
-                        onSeek: _seekTo,
-                        bubbleBuilder: _format,
-                        previewEnabled: _prefs.seekPreview,
-                        previewLoader: _localPath == null
-                            ? null
-                            : (Duration value) =>
-                                  _seekPreviewService.frameAt(
-                                    path: _localPath!,
-                                    position: value,
-                                  ),
-                      ),
+                      builder:
+                          (BuildContext context, Duration buffer, Widget? _) =>
+                              _SeekBar(
+                                position: position,
+                                duration: _duration,
+                                buffer: buffer,
+                                activeColor: scheme.primary,
+                                introStartSeconds: introStart,
+                                introEndSeconds: introEnd,
+                                onSeek: _seekTo,
+                                bubbleBuilder: _format,
+                                previewEnabled: _prefs.seekPreview,
+                                previewLoader: _localPath == null
+                                    ? null
+                                    : (Duration value) =>
+                                          _seekPreviewService.frameAt(
+                                            path: _localPath!,
+                                            position: value,
+                                          ),
+                              ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.xs),

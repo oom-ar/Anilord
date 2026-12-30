@@ -113,6 +113,5 @@ class AnilordApplication : Application() {
         super.onCreate()
         val mode = NightMode.readMode(this)
         NightMode.applyNightMode(this, mode)
-        NightMode.applyLauncherIcon(this, NightMode.isDark(this, mode))
     }
 }

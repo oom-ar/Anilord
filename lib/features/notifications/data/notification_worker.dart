@@ -96,7 +96,8 @@ final class _WorkmanagerBackend implements NotificationTaskBackend {
   const _WorkmanagerBackend();
 
   @override
-  Future<void> initialize(Function callback) => Workmanager().initialize(callback);
+  Future<void> initialize(Function callback) =>
+      Workmanager().initialize(callback);
 
   @override
   Future<void> registerPeriodic({
@@ -228,7 +229,8 @@ abstract final class NotificationRunner {
     if (_running) return;
     _running = true;
     try {
-      final SharedPreferences preferences = await SharedPreferences.getInstance();
+      final SharedPreferences preferences =
+          await SharedPreferences.getInstance();
       await _reload(preferences);
       final NotificationPreferences settings = NotificationPreferences.load(
         preferences,
@@ -261,14 +263,10 @@ abstract final class NotificationRunner {
       );
       if (!settings.anyEnabled) return;
       await _ensureService(preferences);
-      // The app is in front here, so this is the right moment to ask for the
-      // Android 13+ permission when it was never granted.
-      try {
-        if (!await NotificationService.instance.areEnabled()) {
-          await NotificationService.instance.requestPermission();
-        }
-      } on Object catch (error) {
-        DiagnosticsLog.instance.error('notify', error);
+      // On later launches the first content is already on screen; on a first
+      // run never ask before the initial setup is complete.
+      if (preferences.getBool(StorageKeys.setupDone) == true) {
+        await requestPermissionIfEnabled(preferences);
       }
       await _flushIfDue(preferences, settings);
       await _check(preferences, settings, trigger: 'app');
@@ -276,6 +274,24 @@ abstract final class NotificationRunner {
       DiagnosticsLog.instance.error('notify', error, stack);
     } finally {
       _running = false;
+    }
+  }
+
+  /// Asks for the notification permission once when alerts are on and the
+  /// permission is still missing. Called after setup completes or after the
+  /// first screen content is shown, never during launch.
+  static Future<void> requestPermissionIfEnabled(
+    SharedPreferences preferences,
+  ) async {
+    try {
+      final NotificationPreferences settings = NotificationPreferences.load(
+        preferences,
+      );
+      if (!settings.anyEnabled) return;
+      if (await NotificationService.instance.areEnabled()) return;
+      await NotificationService.instance.requestPermission();
+    } on Object catch (error) {
+      DiagnosticsLog.instance.error('notify', error);
     }
   }
 
@@ -329,9 +345,8 @@ abstract final class NotificationRunner {
   }) async {
     final DateTime now = DateTime.now();
     final NotificationSeenStore seenStore = NotificationSeenStore(preferences);
-    final NotificationDiagnosticsStore diagnostics = NotificationDiagnosticsStore(
-      preferences,
-    );
+    final NotificationDiagnosticsStore diagnostics =
+        NotificationDiagnosticsStore(preferences);
     final NotificationSeen seen = await seenStore.load();
     final ContentGate gate = ContentGate(
       hidesAdult: !(preferences.getBool(StorageKeys.adultContent) ?? false),
@@ -448,9 +463,7 @@ abstract final class NotificationRunner {
 
     if (settings.isQuietAt(now)) {
       final int queued = await _queue(preferences, selection.fresh, seen.keys);
-      await NotificationScheduler.scheduleFlush(
-        settings.quietRemaining(now),
-      );
+      await NotificationScheduler.scheduleFlush(settings.quietRemaining(now));
       await seenStore.save(
         NotificationSeen(primed: true, keys: seen.keys, lastRunAt: now),
       );
@@ -542,9 +555,7 @@ abstract final class NotificationRunner {
     List<EpisodeAlert> alerts,
     Set<String> seenKeys,
   ) async {
-    final List<EpisodeAlert> queued = _alertsFromQueue(
-      _readQueue(preferences),
-    );
+    final List<EpisodeAlert> queued = _alertsFromQueue(_readQueue(preferences));
     final Set<String> queuedKeys = <String>{
       for (final EpisodeAlert alert in queued) alert.episodeId,
     };
@@ -593,9 +604,7 @@ abstract final class NotificationRunner {
     for (final Map<String, Object?> entry in entries) {
       final Object? alert = entry['alert'];
       if (alert is Map) {
-        alerts.add(
-          EpisodeAlert.fromJson(alert.cast<String, Object?>()),
-        );
+        alerts.add(EpisodeAlert.fromJson(alert.cast<String, Object?>()));
         continue;
       }
       final Object? item = entry['item'];
@@ -625,9 +634,7 @@ abstract final class NotificationRunner {
     if (preferences.getString(StorageKeys.notificationQueue) == null) return;
     if (settings.isQuietAt(DateTime.now())) return;
 
-    final List<EpisodeAlert> queued = _alertsFromQueue(
-      _readQueue(preferences),
-    );
+    final List<EpisodeAlert> queued = _alertsFromQueue(_readQueue(preferences));
     await preferences.remove(StorageKeys.notificationQueue);
     if (queued.isEmpty) return;
     final NotificationSeenStore seenStore = NotificationSeenStore(preferences);
@@ -725,9 +732,7 @@ abstract final class NotificationRunner {
 
     if (plan.digest.isNotEmpty) {
       final bool posted = await NotificationService.instance.showDigest(
-        title: numbers.text(
-          l10n.notificationsEpisodeGroup(plan.digest.length),
-        ),
+        title: numbers.text(l10n.notificationsEpisodeGroup(plan.digest.length)),
         lines: <String>[
           for (final EpisodeAlert alert in plan.digest.take(8)) alert.title,
         ],
