@@ -1287,9 +1287,14 @@ class SyncService {
       return;
     }
     for (final String collection in <String>['library', 'progress', 'stats']) {
+      // A device that has never synced has no cursor yet; listen from the
+      // beginning so changes from other devices still arrive live instead of
+      // being dropped until the next full pull.
       final _Cursor? cursor = _cursors[collection];
-      if (cursor == null) continue;
-      final DateTime since = cursor.at.subtract(kCursorOverlap);
+      final DateTime since = (cursor == null
+              ? DateTime.utc(1970)
+              : cursor.at)
+          .subtract(kCursorOverlap);
       // ignore: cancel_subscriptions
       final StreamSubscription<QuerySnapshot<Map<String, dynamic>>> sub =
           _access.watchCollection(

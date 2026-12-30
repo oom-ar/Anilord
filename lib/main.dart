@@ -176,6 +176,9 @@ Future<void> _applyNightMode(SharedPreferences? preferences) async {
 Future<void> _openMinimumStorage() async {
   await Hive.initFlutter();
   await openMinimumLibraryStorage();
+  // Watch statistics must be readable as soon as an account attaches, so the
+  // sync service can import a returning user's cloud data on the first launch.
+  await openWatchStatsStorage();
 }
 
 void _configureSystemChrome() {
