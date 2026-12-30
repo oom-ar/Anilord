@@ -9,6 +9,7 @@ import 'package:anilord/features/library/domain/watch_progress.dart';
 import 'package:anilord/features/sync/data/sync_firestore.dart';
 import 'package:anilord/features/sync/domain/sync_mode.dart';
 import 'package:anilord/features/sync/domain/sync_rules.dart';
+import 'package:anilord/features/sync/domain/sync_toggles.dart';
 import 'package:anilord/features/sync/domain/sync_usage.dart';
 import 'package:anilord/features/watch_stats/domain/watch_stats_models.dart';
 import 'package:anilord/features/watch_stats/domain/watch_stats_repository.dart';
@@ -942,25 +943,74 @@ class SyncService {
     unawaited(_saveOutbox());
   }
 
+  // ------------------------------------------------------- sync categories
+
+  bool _categoryEnabled(SyncCategory category) =>
+      SyncToggles.enabled(_preferences, category);
+
+  bool _collectionEnabled(String collection) {
+    final SyncCategory? category = SyncToggles.forCollection(collection);
+    return category == null || _categoryEnabled(category);
+  }
+
+  bool _searchEnabled() => _categoryEnabled(SyncCategory.searchHistory);
+
+  Map<String, Object?> _localSettingsForSync() => settingsWithoutDisabledSearch(
+    _localSettings(),
+    searchEnabled: _searchEnabled(),
+  );
+
+  Map<String, Object?> _mergedSettingsForSync(Map<String, Object?> remote) {
+    final bool search = _searchEnabled();
+    final Map<String, Object?> local = settingsWithoutDisabledSearch(
+      _localSettings(),
+      searchEnabled: search,
+    );
+    final Map<String, Object?> baseline = settingsWithoutDisabledSearch(
+      _settingsBaseline,
+      searchEnabled: search,
+    );
+    final bool firstMerge = _settingsBaseline.isEmpty && remote.isNotEmpty;
+    final Map<String, Object?> draft = firstMerge
+        ? <String, Object?>{...remote, ...local}
+        : mergeSettings(local: local, baseline: baseline, remote: remote);
+    return preserveRemoteSearch(draft, remote, searchEnabled: search);
+  }
+
+  /// Re-applies the category switches on this device: enabled categories pull
+  /// and push again, and their pending changes merge without duplicates.
+  Future<void> applyToggleChange() async {
+    if (!_ready) return;
+    final String? uid = _uid;
+    if (uid == null || _mode.isOff || !_verified) return;
+    await attach(uid, enabled: true, mode: _mode, verified: true);
+  }
+
   // ------------------------------------------------------ local listeners
 
   void _startLocalListeners(String uid, int generation) {
-    _localLibrarySub = _library.watchAll().listen((List<LibraryEntry> entries) {
-      if (generation != _generation || !_ready || _applyingRemote) return;
-      final bool changed = _markLibraryFromLocal(entries);
-      if (!changed) return;
-      _onLocalLibraryChanged(uid, generation);
-    });
-    _localProgressSub = _progress.watchAll().listen((
-      List<WatchProgress> items,
-    ) {
-      if (generation != _generation || !_ready || _applyingRemote) return;
-      final _ProgressMark mark = _markProgressFromLocal(items);
-      if (!mark.changed) return;
-      _onLocalProgressChanged(uid, generation, mark);
-    });
+    if (_categoryEnabled(SyncCategory.library)) {
+      _localLibrarySub = _library.watchAll().listen((
+        List<LibraryEntry> entries,
+      ) {
+        if (generation != _generation || !_ready || _applyingRemote) return;
+        final bool changed = _markLibraryFromLocal(entries);
+        if (!changed) return;
+        _onLocalLibraryChanged(uid, generation);
+      });
+    }
+    if (_categoryEnabled(SyncCategory.progress)) {
+      _localProgressSub = _progress.watchAll().listen((
+        List<WatchProgress> items,
+      ) {
+        if (generation != _generation || !_ready || _applyingRemote) return;
+        final _ProgressMark mark = _markProgressFromLocal(items);
+        if (!mark.changed) return;
+        _onLocalProgressChanged(uid, generation, mark);
+      });
+    }
     final WatchStatsRepository? stats = _stats;
-    if (stats != null) {
+    if (stats != null && _categoryEnabled(SyncCategory.stats)) {
       _localStatsSub = stats.watchDaily().listen((List<DailyWatchStats> days) {
         if (generation != _generation || !_ready || _applyingRemote) return;
         final ({bool changed, bool urgent}) mark = _markStatsFromLocal(days);
@@ -1248,10 +1298,17 @@ class SyncService {
   }
 
   void _checkLocalSettings(String uid, int generation) {
-    final Map<String, Object?> local = _localSettings();
+    final bool search = _searchEnabled();
+    final Map<String, Object?> local = settingsWithoutDisabledSearch(
+      _localSettings(),
+      searchEnabled: search,
+    );
     final Map<String, Object?> changed = changedSettings(
       local: local,
-      baseline: _settingsBaseline,
+      baseline: settingsWithoutDisabledSearch(
+        _settingsBaseline,
+        searchEnabled: search,
+      ),
     );
     if (changed.isEmpty) return;
     final bool queued = _enqueueDirty('settings', 'app', <String, Object?>{
@@ -1291,6 +1348,7 @@ class SyncService {
       return;
     }
     for (final String collection in <String>['library', 'progress', 'stats']) {
+      if (!_collectionEnabled(collection)) continue;
       // A device that has never synced has no cursor yet; listen from the
       // beginning so changes from other devices still arrive live instead of
       // being dropped until the next full pull.
@@ -1326,24 +1384,26 @@ class SyncService {
           _remoteStatsSub = sub;
       }
     }
-    _remoteSettingsSub = _access.watchDoc(
-      'settings',
-      'app',
-      onDoc: (RemoteDoc? doc) {
-        if (generation != _generation ||
-            !_ready ||
-            _mode.isOff ||
-            _throttled ||
-            _backgroundRun) {
-          return;
-        }
-        if (doc == null) return;
-        _attachedCollections.add('settings');
-        unawaited(_onRemoteSettings(uid, generation, doc.data));
-      },
-      onError: (Object _) => _handleListenerError(uid, generation),
-    );
-    _attachedCollections.add('settings');
+    if (_categoryEnabled(SyncCategory.settings)) {
+      _remoteSettingsSub = _access.watchDoc(
+        'settings',
+        'app',
+        onDoc: (RemoteDoc? doc) {
+          if (generation != _generation ||
+              !_ready ||
+              _mode.isOff ||
+              _throttled ||
+              _backgroundRun) {
+            return;
+          }
+          if (doc == null) return;
+          _attachedCollections.add('settings');
+          unawaited(_onRemoteSettings(uid, generation, doc.data));
+        },
+        onError: (Object _) => _handleListenerError(uid, generation),
+      );
+      _attachedCollections.add('settings');
+    }
     _listenerRetryAttempt = 0;
   }
 
@@ -1590,6 +1650,7 @@ class SyncService {
         'stats',
       ]) {
         if (generation != _generation || _uid != uid) return false;
+        if (!_collectionEnabled(collection)) continue;
         await _pullCollection(
           collection,
           manual: manual,
@@ -1597,7 +1658,9 @@ class SyncService {
         );
       }
       if (generation != _generation || _uid != uid) return false;
-      await _pullSettings();
+      if (_categoryEnabled(SyncCategory.settings)) {
+        await _pullSettings();
+      }
       if (generation != _generation || _uid != uid) return false;
       await _markAllLocalDirty(uid, generation);
       await _flushOutboxInternal(uid, generation);
@@ -1609,7 +1672,11 @@ class SyncService {
       await _saveOutbox();
       await _persistCursors(force: true);
       await _refreshPending(uid, generation);
-      if (_writeFailed || _outbox.isNotEmpty) {
+      final bool pendingEnabled = _outbox.any((Map<String, Object?> item) {
+        final Object? collection = item['collection'];
+        return collection is String && _collectionEnabled(collection);
+      });
+      if (_writeFailed || pendingEnabled) {
         if (_uid == uid && generation == _generation) {
           _setState(
             syncState.value.copyWith(
@@ -2101,18 +2168,8 @@ class SyncService {
   }
 
   Future<void> _mergeSettingsAndApply(Map<String, Object?> remote) async {
-    final Map<String, Object?> local = _localSettings();
-    final bool firstMerge = _settingsBaseline.isEmpty && remote.isNotEmpty;
-    final Map<String, Object?> merged = firstMerge
-        ? <String, Object?>{
-            ...remote,
-            ...local,
-          }
-        : mergeSettings(
-            local: local,
-            baseline: _settingsBaseline,
-            remote: remote,
-          );
+    final Map<String, Object?> local = _localSettingsForSync();
+    final Map<String, Object?> merged = _mergedSettingsForSync(remote);
     await _applySettingsToPreferences(local: local, merged: merged);
     if (merged.isNotEmpty && canonical(merged) != canonical(remote)) {
       _enqueueDirty('settings', 'app', <String, Object?>{
@@ -2161,12 +2218,16 @@ class SyncService {
     required Map<String, Object?> merged,
   }) async {
     bool changed = false;
+    final bool search = _searchEnabled();
     for (final MapEntry<String, Object?> entry in merged.entries) {
+      // A disabled search history is neither downloaded nor removed.
+      if (!search && entry.key == kRecentSearchesKey) continue;
       if (canonical(local[entry.key]) == canonical(entry.value)) continue;
       await _writePreference(entry.key, entry.value);
       changed = true;
     }
     for (final String key in local.keys) {
+      if (!search && key == kRecentSearchesKey) continue;
       if (merged.containsKey(key)) continue;
       await _preferences.remove(key);
       changed = true;
@@ -2204,16 +2265,20 @@ class SyncService {
     _writingOutbox = true;
     bool ok = true;
     try {
-      if (collections == null || collections.contains('library')) {
+      if ((collections == null || collections.contains('library')) &&
+          _collectionEnabled('library')) {
         if (!await _flushLibrary()) ok = false;
       }
-      if (collections == null || collections.contains('progress')) {
+      if ((collections == null || collections.contains('progress')) &&
+          _collectionEnabled('progress')) {
         if (!await _flushProgress()) ok = false;
       }
-      if (collections == null || collections.contains('stats')) {
+      if ((collections == null || collections.contains('stats')) &&
+          _collectionEnabled('stats')) {
         if (!await _flushStats()) ok = false;
       }
-      if (collections == null || collections.contains('settings')) {
+      if ((collections == null || collections.contains('settings')) &&
+          _collectionEnabled('settings')) {
         if (!await _flushSettings()) ok = false;
       }
       await _saveOutbox();
@@ -2429,18 +2494,7 @@ class SyncService {
         return false;
       }
     }
-    final Map<String, Object?> local = _localSettings();
-    final bool firstMerge = _settingsBaseline.isEmpty && remote.isNotEmpty;
-    final Map<String, Object?> merged = firstMerge
-        ? <String, Object?>{
-            ...remote,
-            ...local,
-          }
-        : mergeSettings(
-            local: local,
-            baseline: _settingsBaseline,
-            remote: remote,
-          );
+    final Map<String, Object?> merged = _mergedSettingsForSync(remote);
     if (merged.isEmpty || canonical(merged) == canonical(remote)) {
       _settingsBaseline = merged;
       _persistSettingsBaseline();

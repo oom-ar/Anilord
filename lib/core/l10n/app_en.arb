@@ -1416,5 +1416,37 @@
         "type": "int"
       }
     }
-  }
+  },
+  "securitySection": "Security",
+  "@securitySection": {},
+  "linkedAccountsSection": "Linked accounts",
+  "@linkedAccountsSection": {},
+  "consentAgreePrefix": "I agree to",
+  "@consentAgreePrefix": {},
+  "consentTermsLink": "Terms of Service",
+  "@consentTermsLink": {},
+  "consentAnd": "and",
+  "@consentAnd": {},
+  "consentPrivacyLink": "Privacy Policy",
+  "@consentPrivacyLink": {},
+  "consentDialogTitle": "Terms and Privacy",
+  "@consentDialogTitle": {},
+  "consentDialogBody": "Review the Terms of Service and Privacy Policy to continue.",
+  "@consentDialogBody": {},
+  "consentAction": "Agree",
+  "@consentAction": {},
+  "consentSaveFailed": "Could not save. Check your connection and try again.",
+  "@consentSaveFailed": {},
+  "syncCategoriesTitle": "What syncs",
+  "@syncCategoriesTitle": {},
+  "syncToggleLibrary": "Library",
+  "@syncToggleLibrary": {},
+  "syncToggleProgress": "Progress and watched episodes",
+  "@syncToggleProgress": {},
+  "syncToggleStats": "Statistics",
+  "@syncToggleStats": {},
+  "syncToggleSettings": "Settings",
+  "@syncToggleSettings": {},
+  "syncToggleSearch": "Search history",
+  "@syncToggleSearch": {}
 }

@@ -1514,5 +1514,37 @@
         "type": "int"
       }
     }
-  }
+  },
+  "securitySection": "الأمان",
+  "@securitySection": {},
+  "linkedAccountsSection": "ربط الحسابات",
+  "@linkedAccountsSection": {},
+  "consentAgreePrefix": "أوافق على",
+  "@consentAgreePrefix": {},
+  "consentTermsLink": "الشروط والأحكام",
+  "@consentTermsLink": {},
+  "consentAnd": "و",
+  "@consentAnd": {},
+  "consentPrivacyLink": "سياسة الخصوصية",
+  "@consentPrivacyLink": {},
+  "consentDialogTitle": "الشروط والخصوصية",
+  "@consentDialogTitle": {},
+  "consentDialogBody": "راجع الشروط والأحكام وسياسة الخصوصية للمتابعة.",
+  "@consentDialogBody": {},
+  "consentAction": "موافقة",
+  "@consentAction": {},
+  "consentSaveFailed": "تعذر الحفظ. تحقق من اتصالك وحاول مرة أخرى.",
+  "@consentSaveFailed": {},
+  "syncCategoriesTitle": "ما تتم مزامنته",
+  "@syncCategoriesTitle": {},
+  "syncToggleLibrary": "المكتبة",
+  "@syncToggleLibrary": {},
+  "syncToggleProgress": "التقدم والحلقات المشاهدة",
+  "@syncToggleProgress": {},
+  "syncToggleStats": "الإحصائيات",
+  "@syncToggleStats": {},
+  "syncToggleSettings": "الإعدادات",
+  "@syncToggleSettings": {},
+  "syncToggleSearch": "سجل البحث",
+  "@syncToggleSearch": {}
 }

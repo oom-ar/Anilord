@@ -1550,6 +1550,8 @@ Future<void> _deleteUserSubcollections(
     firestore.doc('users/$uid/settings/app'),
     firestore.doc('users/$uid/meta/avatar'),
     firestore.doc('users/$uid/meta/clock'),
+    firestore.doc('users/$uid/meta/consent'),
+    firestore.doc('users/$uid/meta/wipes'),
   ];
   for (final DocumentReference<Map<String, dynamic>> ref in singletonRefs) {
     try {
@@ -1564,6 +1566,7 @@ Future<void> _deleteUserSubcollections(
     'library',
     'progress',
     'stats',
+    'devices',
   ];
   const int page = 500;
   for (final String name in collections) {

@@ -10,6 +10,8 @@ import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_avatar.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
+import 'package:anilord/features/account/data/consent_repository.dart';
+import 'package:anilord/features/account/presentation/consent_agreement.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
@@ -57,6 +59,7 @@ class _ProfileCompletionSheetState
   int _step = _usernameStep;
   bool _forward = true;
   bool _submitting = false;
+  bool _consent = false;
   bool _suggesting = false;
   String _initialUsername = '';
   String _usernameAvailable = '';
@@ -342,6 +345,7 @@ class _ProfileCompletionSheetState
     final String username = normalizeUsername(_usernameCtrl.text);
     final String displayName = _nameCtrl.text.trim();
     if (birth == null || country == null) return;
+    if (!_consent) return;
     setState(() {
       _submitting = true;
       _error = null;
@@ -361,6 +365,17 @@ class _ProfileCompletionSheetState
                 : null,
           );
       _clearDraft();
+      // The consent record is best effort here: when it cannot be written,
+      // the consent gate asks again once the profile is complete.
+      try {
+        final String? uid =
+            ref.read(authControllerProvider).asData?.value?.id;
+        if (uid != null) {
+          await ref.read(consentRepositoryProvider).accept(uid);
+        }
+      } on Object {
+        // Asked again by the consent gate.
+      }
       if (!mounted) return;
       widget.onCompleted?.call();
     } on AuthFailure catch (failure) {
@@ -551,28 +566,41 @@ class _ProfileCompletionSheetState
                   ),
               ],
             ),
-            _countryStep => Builder(
-              builder: (BuildContext context) {
-                final AppCountry? country = countryByCode(_countryCode);
-                final bool arabic =
-                    Localizations.localeOf(context).languageCode == 'ar';
-                return OutlinedButton.icon(
-                  onPressed: _submitting ? null : _pickCountry,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 56),
-                    alignment: AlignmentDirectional.centerStart,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: AppRadii.largeShape,
-                    ),
+            _countryStep => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Builder(
+                  builder: (BuildContext context) {
+                    final AppCountry? country = countryByCode(_countryCode);
+                    final bool arabic =
+                        Localizations.localeOf(context).languageCode == 'ar';
+                    return OutlinedButton.icon(
+                      onPressed: _submitting ? null : _pickCountry,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 56),
+                        alignment: AlignmentDirectional.centerStart,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadii.largeShape,
+                        ),
+                      ),
+                      icon: const Icon(AppIcons.globe, size: 20),
+                      label: Text(
+                        country == null
+                            ? l10n.labelCountry
+                            : '${country.flag}  ${country.name(arabic)}',
+                      ),
+                    );
+                  },
+                ),
+                if (user != null && user.hasProvider('google')) ...<Widget>[
+                  const SizedBox(height: AppSpacing.md),
+                  ConsentAgreement(
+                    value: _consent,
+                    enabled: !_submitting,
+                    onChanged: (bool next) => setState(() => _consent = next),
                   ),
-                  icon: const Icon(AppIcons.globe, size: 20),
-                  label: Text(
-                    country == null
-                        ? l10n.labelCountry
-                        : '${country.flag}  ${country.name(arabic)}',
-                  ),
-                );
-              },
+                ],
+              ],
             ),
             _ => const SizedBox.shrink(),
           },
@@ -726,7 +754,9 @@ class _ProfileCompletionSheetState
                     const SizedBox(height: AppSpacing.sm),
                   ],
                   FilledButton(
-                    onPressed: _submitting || !valid ? null : _next,
+                    onPressed: _submitting || !valid || !_consent
+                        ? null
+                        : _next,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 52),
                       shape: const RoundedRectangleBorder(

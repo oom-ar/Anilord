@@ -5635,6 +5635,102 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'{hours} س'**
   String durationHoursOnly(int hours);
+
+  /// No description provided for @securitySection.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأمان'**
+  String get securitySection;
+
+  /// No description provided for @linkedAccountsSection.
+  ///
+  /// In ar, this message translates to:
+  /// **'ربط الحسابات'**
+  String get linkedAccountsSection;
+
+  /// No description provided for @consentAgreePrefix.
+  ///
+  /// In ar, this message translates to:
+  /// **'أوافق على'**
+  String get consentAgreePrefix;
+
+  /// No description provided for @consentTermsLink.
+  ///
+  /// In ar, this message translates to:
+  /// **'الشروط والأحكام'**
+  String get consentTermsLink;
+
+  /// No description provided for @consentAnd.
+  ///
+  /// In ar, this message translates to:
+  /// **'و'**
+  String get consentAnd;
+
+  /// No description provided for @consentPrivacyLink.
+  ///
+  /// In ar, this message translates to:
+  /// **'سياسة الخصوصية'**
+  String get consentPrivacyLink;
+
+  /// No description provided for @consentDialogTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الشروط والخصوصية'**
+  String get consentDialogTitle;
+
+  /// No description provided for @consentDialogBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'راجع الشروط والأحكام وسياسة الخصوصية للمتابعة.'**
+  String get consentDialogBody;
+
+  /// No description provided for @consentAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'موافقة'**
+  String get consentAction;
+
+  /// No description provided for @consentSaveFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذر الحفظ. تحقق من اتصالك وحاول مرة أخرى.'**
+  String get consentSaveFailed;
+
+  /// No description provided for @syncCategoriesTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ما تتم مزامنته'**
+  String get syncCategoriesTitle;
+
+  /// No description provided for @syncToggleLibrary.
+  ///
+  /// In ar, this message translates to:
+  /// **'المكتبة'**
+  String get syncToggleLibrary;
+
+  /// No description provided for @syncToggleProgress.
+  ///
+  /// In ar, this message translates to:
+  /// **'التقدم والحلقات المشاهدة'**
+  String get syncToggleProgress;
+
+  /// No description provided for @syncToggleStats.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإحصائيات'**
+  String get syncToggleStats;
+
+  /// No description provided for @syncToggleSettings.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإعدادات'**
+  String get syncToggleSettings;
+
+  /// No description provided for @syncToggleSearch.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجل البحث'**
+  String get syncToggleSearch;
 }
 
 class _AppLocalizationsDelegate

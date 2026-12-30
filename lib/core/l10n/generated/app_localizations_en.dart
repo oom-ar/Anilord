@@ -3091,4 +3091,54 @@ class AppLocalizationsEn extends AppLocalizations {
   String durationHoursOnly(int hours) {
     return '$hours h';
   }
+
+  @override
+  String get securitySection => 'Security';
+
+  @override
+  String get linkedAccountsSection => 'Linked accounts';
+
+  @override
+  String get consentAgreePrefix => 'I agree to';
+
+  @override
+  String get consentTermsLink => 'Terms of Service';
+
+  @override
+  String get consentAnd => 'and';
+
+  @override
+  String get consentPrivacyLink => 'Privacy Policy';
+
+  @override
+  String get consentDialogTitle => 'Terms and Privacy';
+
+  @override
+  String get consentDialogBody =>
+      'Review the Terms of Service and Privacy Policy to continue.';
+
+  @override
+  String get consentAction => 'Agree';
+
+  @override
+  String get consentSaveFailed =>
+      'Could not save. Check your connection and try again.';
+
+  @override
+  String get syncCategoriesTitle => 'What syncs';
+
+  @override
+  String get syncToggleLibrary => 'Library';
+
+  @override
+  String get syncToggleProgress => 'Progress and watched episodes';
+
+  @override
+  String get syncToggleStats => 'Statistics';
+
+  @override
+  String get syncToggleSettings => 'Settings';
+
+  @override
+  String get syncToggleSearch => 'Search history';
 }

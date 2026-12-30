@@ -3104,4 +3104,53 @@ class AppLocalizationsAr extends AppLocalizations {
   String durationHoursOnly(int hours) {
     return '$hours س';
   }
+
+  @override
+  String get securitySection => 'الأمان';
+
+  @override
+  String get linkedAccountsSection => 'ربط الحسابات';
+
+  @override
+  String get consentAgreePrefix => 'أوافق على';
+
+  @override
+  String get consentTermsLink => 'الشروط والأحكام';
+
+  @override
+  String get consentAnd => 'و';
+
+  @override
+  String get consentPrivacyLink => 'سياسة الخصوصية';
+
+  @override
+  String get consentDialogTitle => 'الشروط والخصوصية';
+
+  @override
+  String get consentDialogBody =>
+      'راجع الشروط والأحكام وسياسة الخصوصية للمتابعة.';
+
+  @override
+  String get consentAction => 'موافقة';
+
+  @override
+  String get consentSaveFailed => 'تعذر الحفظ. تحقق من اتصالك وحاول مرة أخرى.';
+
+  @override
+  String get syncCategoriesTitle => 'ما تتم مزامنته';
+
+  @override
+  String get syncToggleLibrary => 'المكتبة';
+
+  @override
+  String get syncToggleProgress => 'التقدم والحلقات المشاهدة';
+
+  @override
+  String get syncToggleStats => 'الإحصائيات';
+
+  @override
+  String get syncToggleSettings => 'الإعدادات';
+
+  @override
+  String get syncToggleSearch => 'سجل البحث';
 }

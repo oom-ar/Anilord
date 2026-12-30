@@ -34,6 +34,7 @@ import 'package:anilord/features/settings/presentation/widgets/settings_group.da
 import 'package:anilord/features/sync/data/sync_providers.dart';
 import 'package:anilord/features/sync/data/sync_scheduler.dart';
 import 'package:anilord/features/sync/data/sync_service.dart';
+import 'package:anilord/features/sync/domain/sync_toggles.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -514,11 +515,43 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       title: l10n.syncModeTitle,
       subtitle: l10n.syncModeSubtitle,
       body: Builder(
-        builder: (BuildContext sheetContext) => _SyncModeList(
-          selected: current,
-          l10n: l10n,
-          onSelected: (SyncMode mode) => Navigator.of(sheetContext).pop(mode),
-        ),
+        builder: (BuildContext sheetContext) {
+          final ThemeData theme = Theme.of(context);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _SyncModeList(
+                selected: current,
+                l10n: l10n,
+                onSelected: (SyncMode mode) =>
+                    Navigator.of(sheetContext).pop(mode),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                child: Divider(height: 1),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  top: AppSpacing.xs,
+                  bottom: AppSpacing.xs,
+                ),
+                child: Text(
+                  l10n.syncCategoriesTitle,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              _SyncToggleList(
+                onChanged: () => unawaited(
+                  ref.read(syncServiceProvider).applyToggleChange(),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (selected == null || selected == current || !mounted) return;
@@ -920,6 +953,53 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ],
               ),
+              SettingsSection(
+                title: l10n.securitySection,
+                children: <Widget>[
+                  SettingsRow(
+                    icon: AppIcons.lockSimple,
+                    title: l10n.changePasswordTitle,
+                    onTap: _busy ? null : _editPassword,
+                  ),
+                ],
+              ),
+              SettingsSection(
+                title: l10n.linkedAccountsSection,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                      AppSpacing.md,
+                      AppSpacing.xs,
+                    ),
+                    child: _linkedRow(
+                      l10n.googleProviderLabel,
+                      user.hasProvider('google'),
+                      l10n,
+                      scheme,
+                      provider: 'google',
+                      canUnlink: user.providers.length > 1,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      AppSpacing.md,
+                      AppSpacing.xs,
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                    ),
+                    child: _linkedRow(
+                      l10n.emailProviderLabel,
+                      user.hasProvider('email'),
+                      l10n,
+                      scheme,
+                      provider: 'email',
+                      canUnlink: user.providers.length > 1,
+                    ),
+                  ),
+                ],
+              ),
               ValueListenableBuilder<SyncState>(
                 valueListenable: ref.read(syncServiceProvider).syncState,
                 builder: (
@@ -929,38 +1009,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ) => _syncSection(context, state),
               ),
               SettingsSection(
-                title: l10n.accountSettingsSection,
                 children: <Widget>[
-                  SettingsRow(
-                    icon: AppIcons.lockSimple,
-                    title: l10n.changePasswordTitle,
-                    onTap: _busy ? null : _editPassword,
-                  ),
-                  SettingsRow(
-                    icon: AppIcons.linkSimple,
-                    title: l10n.linkingTitle,
-                    footer: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        _linkedRow(
-                          l10n.googleProviderLabel,
-                          user.hasProvider('google'),
-                          l10n,
-                          scheme,
-                          provider: 'google',
-                          canUnlink: user.providers.length > 1,
-                        ),
-                        _linkedRow(
-                          l10n.emailProviderLabel,
-                          user.hasProvider('email'),
-                          l10n,
-                          scheme,
-                          provider: 'email',
-                          canUnlink: user.providers.length > 1,
-                        ),
-                      ],
-                    ),
-                  ),
                   SettingsRow(
                     icon: AppIcons.signOut,
                     title: l10n.signOutAction,
@@ -2329,6 +2378,87 @@ class _SyncModeList extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The per-category sync switches inside the sync sheet. Every switch starts
+/// on; turning one off only stops this device from uploading or downloading
+/// that category and deletes nothing.
+class _SyncToggleList extends ConsumerStatefulWidget {
+  const _SyncToggleList({required this.onChanged});
+
+  final VoidCallback onChanged;
+
+  @override
+  ConsumerState<_SyncToggleList> createState() => _SyncToggleListState();
+}
+
+class _SyncToggleListState extends ConsumerState<_SyncToggleList> {
+  bool _busy = false;
+
+  Future<void> _toggle(SyncCategory category, bool value) async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      await SyncToggles.set(ref.read(sharedPreferencesProvider), category, value);
+      if (!mounted) return;
+      setState(() {});
+      widget.onChanged();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final SharedPreferences prefs = ref.read(sharedPreferencesProvider);
+    final List<(SyncCategory, IconData, String)> items =
+        <(SyncCategory, IconData, String)>[
+          (SyncCategory.library, AppIcons.books, l10n.syncToggleLibrary),
+          (
+            SyncCategory.progress,
+            AppIcons.playCircle,
+            l10n.syncToggleProgress,
+          ),
+          (SyncCategory.stats, AppIcons.chartBar, l10n.syncToggleStats),
+          (SyncCategory.settings, AppIcons.gearSix, l10n.syncToggleSettings),
+          (
+            SyncCategory.searchHistory,
+            AppIcons.magnifyingGlass,
+            l10n.syncToggleSearch,
+          ),
+        ];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (final (SyncCategory category, IconData icon, String label)
+            in items)
+          Padding(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.xxs,
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(icon, size: 20, color: scheme.onSurfaceVariant),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(label, style: theme.textTheme.bodyLarge),
+                ),
+                Switch.adaptive(
+                  value: SyncToggles.enabled(prefs, category),
+                  onChanged: _busy
+                      ? null
+                      : (bool value) => unawaited(_toggle(category, value)),
+                ),
+              ],
             ),
           ),
       ],

@@ -11,6 +11,8 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_avatar.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
+import 'package:anilord/features/account/data/consent_repository.dart';
+import 'package:anilord/features/account/presentation/consent_agreement.dart';
 import 'package:anilord/features/auth/domain/account_state.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
@@ -76,6 +78,7 @@ class _ProgressiveRegisterScreenState
   bool _obscure = true;
   bool _googleMode = false;
   bool _accountCreated = false;
+  bool _consent = false;
 
   String _email = '';
   String? _emailError;
@@ -270,6 +273,7 @@ class _ProgressiveRegisterScreenState
         }
         _password = password;
         if (!_googleMode) {
+          if (!_consent) return;
           await _createAccount(l10n);
           return;
         }
@@ -318,6 +322,16 @@ class _ProgressiveRegisterScreenState
           .read(authControllerProvider.notifier)
           .registerWithEmail(email: _email, password: _password);
       _accountCreated = true;
+      // The consent record is best effort here: when it cannot be written,
+      // the consent gate asks again once the profile is complete.
+      try {
+        final String? uid = ref.read(authControllerProvider).asData?.value?.id;
+        if (uid != null) {
+          await ref.read(consentRepositoryProvider).accept(uid);
+        }
+      } on Object {
+        // Asked again by the consent gate.
+      }
       // The verification email is sent in the background; the flow goes on.
       unawaited(() async {
         try {
@@ -714,7 +728,12 @@ class _ProgressiveRegisterScreenState
     return AuthPrimaryButton(
       label: _step == _countryStep ? l10n.registerAction : l10n.authNext,
       loading: _busy,
-      onPressed: _busy || (offline && !_accountCreated) ? null : _advance,
+      onPressed:
+          _busy ||
+              (offline && !_accountCreated) ||
+              (_step == _confirmStep && !_googleMode && !_consent)
+          ? null
+          : _advance,
     );
   }
 
@@ -899,18 +918,30 @@ class _ProgressiveRegisterScreenState
           ],
         );
       case _confirmStep:
-        return AuthTextField(
-          controller: _confirmCtrl,
-          focusNode: _confirmFocus,
-          label: l10n.labelConfirmPassword,
-          icon: AppIcons.lockSimple,
-          obscureText: _obscure,
-          textInputAction: TextInputAction.done,
-          enabled: !_busy,
-          visibilityLabel: l10n.passwordVisibility,
-          onToggleVisibility: () => setState(() => _obscure = !_obscure),
-          onFieldSubmitted: (_) => _advance(),
-          onChanged: (_) => setState(() {}),
+        final bool consent = _consent;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            AuthTextField(
+              controller: _confirmCtrl,
+              focusNode: _confirmFocus,
+              label: l10n.labelConfirmPassword,
+              icon: AppIcons.lockSimple,
+              obscureText: _obscure,
+              textInputAction: TextInputAction.done,
+              enabled: !_busy,
+              visibilityLabel: l10n.passwordVisibility,
+              onToggleVisibility: () => setState(() => _obscure = !_obscure),
+              onFieldSubmitted: (_) => _advance(),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            ConsentAgreement(
+              value: consent,
+              enabled: !_busy,
+              onChanged: (bool next) => setState(() => _consent = next),
+            ),
+          ],
         );
       case _nameStep:
         return AuthTextField(

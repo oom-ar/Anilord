@@ -793,6 +793,120 @@ describe('avatar and clock documents', () => {
   });
 });
 
+describe('consent, devices and wipe markers', () => {
+  const DEVICE = 'device_abcdefghijklmnop12';
+  function deviceDoc(overrides = {}) {
+    return {
+      name: 'Phone',
+      platform: 'android',
+      appVersion: '1.0.0',
+      lastActiveAt: serverTimestamp(),
+      signedOut: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+  function wipeDoc(overrides = {}) {
+    return {
+      libraryAt: serverTimestamp(),
+      progressAt: serverTimestamp(),
+      statsAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  it('accepts only a server-stamped terms version from the owner', async () => {
+    await assertSucceeds(createMinimal(aliceDb()));
+    const db = aliceDb();
+    await assertSucceeds(
+      setDoc(doc(db, 'users/alice/meta/consent'), {
+        termsVersion: '1',
+        acceptedAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(db, 'users/alice/meta/consent'), {
+        termsVersion: '2',
+        acceptedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(db, 'users/alice/meta/consent'), {
+        termsVersion: '1',
+        acceptedAt: clientTime(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(db, 'users/alice/meta/consent'), {
+        termsVersion: '1',
+        acceptedAt: serverTimestamp(),
+        extra: true,
+      }),
+    );
+    await assertFails(
+      setDoc(doc(db, 'users/alice/meta/consent'), { termsVersion: '' , acceptedAt: serverTimestamp() }),
+    );
+    await assertFails(
+      setDoc(doc(bobDb(), 'users/alice/meta/consent'), {
+        termsVersion: '1',
+        acceptedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it('accepts wipe markers only with four server-stamped fields', async () => {
+    await assertSucceeds(seedComplete(aliceDb()));
+    const db = aliceDb();
+    await assertSucceeds(
+      setDoc(doc(db, 'users/alice/meta/wipes'), wipeDoc()),
+    );
+    await assertFails(
+      setDoc(doc(db, 'users/alice/meta/wipes'), wipeDoc({ updatedAt: clientTime() })),
+    );
+    const { statsAt, ...missing } = wipeDoc();
+    await assertFails(
+      setDoc(doc(db, 'users/alice/meta/wipes'), missing),
+    );
+    await assertFails(
+      setDoc(doc(bobDb(), 'users/alice/meta/wipes'), wipeDoc()),
+    );
+    await assertFails(
+      setDoc(doc(unverified().firestore(), 'users/carol/meta/wipes'), wipeDoc()),
+    );
+  });
+
+  it('accepts device documents from the owner only and locks sign-out', async () => {
+    await assertSucceeds(seedComplete(aliceDb()));
+    const db = aliceDb();
+    const ref = doc(db, `users/alice/devices/${DEVICE}`);
+    await assertSucceeds(setDoc(ref, deviceDoc()));
+    await assertSucceeds(
+      updateDoc(ref, { signedOut: true, signedOutAt: serverTimestamp(), updatedAt: serverTimestamp() }),
+    );
+    // A signed-out device cannot clear its own flag.
+    await assertFails(
+      updateDoc(ref, { signedOut: false, updatedAt: serverTimestamp() }),
+    );
+    await assertFails(
+      setDoc(doc(db, 'users/alice/devices/short'), deviceDoc()),
+    );
+    await assertFails(
+      setDoc(doc(db, 'users/alice/devices/device_abcdefghijklmnop99'), deviceDoc({ name: 'x'.repeat(61) })),
+    );
+    await assertFails(
+      setDoc(doc(db, 'users/alice/devices/device_abcdefghijklmnop98'), deviceDoc({ extra: true })),
+    );
+    await assertFails(
+      setDoc(doc(bobDb(), `users/alice/devices/${DEVICE}`), deviceDoc()),
+    );
+    await assertFails(
+      updateDoc(doc(bobDb(), `users/alice/devices/${DEVICE}`), { signedOut: true, updatedAt: serverTimestamp() }),
+    );
+  });
+});
+
 describe('reports', () => {
   it('accepts a well-formed report and refuses the rest', async () => {
     const db = aliceDb();

@@ -622,6 +622,89 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
     }
 
+    // Legal consent: the accepted terms version and the server time of
+    // acceptance. A newer version replaces the record. Owner only.
+    match /users/{uid}/meta/consent {
+      allow get, list: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['termsVersion', 'acceptedAt'])
+          && request.resource.data.keys().hasAll(['termsVersion', 'acceptedAt'])
+          && validString(request.resource.data.termsVersion, 1, 20)
+          && atServerTime(request.resource.data.acceptedAt)
+          && request.resource.data.size() == 2;
+      allow delete: if isOwner(uid);
+    }
+
+    // Viewing-data wipe markers: one server time per wiped category. The
+    // owner only; other devices read it to clear local data and to refuse
+    // uploading data older than the wipe.
+    match /users/{uid}/meta/wipes {
+      allow get, list, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+          && isVerified()
+          && request.resource.data.keys().hasOnly([
+               'libraryAt', 'progressAt', 'statsAt', 'updatedAt'
+             ])
+          && request.resource.data.keys().hasAll([
+               'libraryAt', 'progressAt', 'statsAt', 'updatedAt'
+             ])
+          && request.resource.data.libraryAt is timestamp
+          && request.resource.data.progressAt is timestamp
+          && request.resource.data.statsAt is timestamp
+          && atServerTime(request.resource.data.updatedAt)
+          && request.resource.data.size() == 4;
+    }
+
+    // Devices of the account: one document per device. Owner only, verified
+    // only, fixed shape with bounded text and a server-time activity stamp. A
+    // signed-out device can never clear its own sign-out flag.
+    match /users/{uid}/devices/{deviceId} {
+      allow get, list, delete: if isOwner(uid);
+      allow create: if isOwner(uid)
+          && isVerified()
+          && deviceId.matches('^[A-Za-z0-9_-]{16,64}$')
+          && request.resource.data.keys().hasOnly([
+               'name', 'platform', 'appVersion', 'lastActiveAt', 'signedOut',
+               'signedOutAt', 'createdAt', 'updatedAt'
+             ])
+          && request.resource.data.keys().hasAll([
+               'name', 'platform', 'appVersion', 'lastActiveAt', 'signedOut',
+               'createdAt', 'updatedAt'
+             ])
+          && validString(request.resource.data.name, 1, 60)
+          && validString(request.resource.data.platform, 1, 20)
+          && validString(request.resource.data.appVersion, 1, 32)
+          && request.resource.data.lastActiveAt is timestamp
+          && request.resource.data.signedOut is bool
+          && (!('signedOutAt' in request.resource.data)
+              || request.resource.data.signedOutAt is timestamp)
+          && atServerTime(request.resource.data.createdAt)
+          && atServerTime(request.resource.data.updatedAt)
+          && request.resource.data.size() <= 8;
+      allow update: if isOwner(uid)
+          && isVerified()
+          && request.resource.data.keys().hasOnly([
+               'name', 'platform', 'appVersion', 'lastActiveAt', 'signedOut',
+               'signedOutAt', 'createdAt', 'updatedAt'
+             ])
+          && request.resource.data.keys().hasAll([
+               'name', 'platform', 'appVersion', 'lastActiveAt', 'signedOut',
+               'createdAt', 'updatedAt'
+             ])
+          && validString(request.resource.data.name, 1, 60)
+          && validString(request.resource.data.platform, 1, 20)
+          && validString(request.resource.data.appVersion, 1, 32)
+          && request.resource.data.lastActiveAt is timestamp
+          && request.resource.data.signedOut is bool
+          && (!('signedOutAt' in request.resource.data)
+              || request.resource.data.signedOutAt is timestamp)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && atServerTime(request.resource.data.updatedAt)
+          && request.resource.data.size() <= 8
+          && (request.resource.data.signedOut == true
+              || resource.data.signedOut != true);
+    }
+
     // Owner-only, verified-only, schema-versioned sync documents. Every write
     // carries server time as updatedAt; deletions travel as tombstones.
     match /users/{uid}/library/{docId} {
