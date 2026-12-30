@@ -2,102 +2,164 @@ import 'dart:async';
 
 import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/router/app_router.dart';
+import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/utils/preferences.dart';
-import 'package:anilord/features/auth/domain/app_user.dart';
-import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/notifications/domain/notification_target.dart';
+import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// Continues the native splash: the same mark, at the same size, in the same
-/// centred position on the same background. The mark never moves or scales.
-/// The one transition to the next screen is the route fade.
+/// Where the splash sends the app, using local state only: a notification
+/// target (if one was tapped), the setup flag, the last known session kind and
+/// the last tab. It never reads the account backend.
+String splashDestination({
+  required SharedPreferences preferences,
+  NotificationTarget? target,
+}) {
+  if (target != null) return target.path;
+  if (preferences.getBool(StorageKeys.setupDone) != true) return AppRoutes.setup;
+  final String? kind = preferences.getString(StorageKeys.lastAuthKind);
+  final String? scope = preferences.getString(StorageKeys.sessionScope);
+  final bool account =
+      kind == LastAuthKind.account ||
+      (kind == null && (scope?.startsWith('user:') ?? false));
+  if (!account && kind != LastAuthKind.guest) return AppRoutes.signIn;
+  const List<String> tabs = <String>[
+    AppRoutes.latest,
+    AppRoutes.explore,
+    AppRoutes.library,
+    AppRoutes.settings,
+  ];
+  final int lastTab = (preferences.getInt(StorageKeys.lastTab) ?? 0).clamp(
+    0,
+    tabs.length - 1,
+  );
+  return tabs[lastTab];
+}
+
+/// Continues the native splash pixel for pixel: the same mark, at the same
+/// size and position, on the same background. Nothing scales, moves or fades
+/// in; the route transition to the next screen is the only motion.
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
-  /// The mark's rendered width. The Android splash drawables place the same
-  /// mark at this exact size on the same canvas, so the hand-off never jumps.
-  static const double markSize = 158;
+  /// Android 12+ draws the splash icon inside a 288dp window centred on the
+  /// full screen. The mark asset is that exact window at 4x (1152 px), so
+  /// drawing it at [iconWindow] in dp reproduces the native size and position
+  /// on every density.
+  static const double iconWindow = 288;
 
-  /// The one decoded provider for the splash mark. Startup warms this exact
-  /// provider before the first frame, so the hand-off from the native splash
-  /// never paints an empty frame.
-  static final ImageProvider<Object> markImage = ResizeImage(
-    const AssetImage('assets/branding/splash_mark.png'),
-    width: (markSize * 3).round(),
+  /// The one provider for the splash mark, decoded before the native splash
+  /// is removed so the first Flutter frame already shows it.
+  static const ImageProvider<Object> markImage = AssetImage(
+    'assets/branding/splash_icon.png',
   );
+
+  /// The longest the splash can hold before it hands over to the next screen,
+  /// whatever state the background work is in.
+  static const Duration maxWait = Duration(seconds: 2);
 
   @override
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
 class _SplashScreenState extends ConsumerState<SplashScreen> {
+  bool _started = false;
+
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
     unawaited(_run());
   }
 
   Future<void> _run() async {
-    // The first Flutter frame paints the mark at full opacity where the native
-    // splash left it. Wait for that frame, then for the session only; there is
-    // no artificial minimum display time.
-    await WidgetsBinding.instance.endOfFrame;
+    final Stopwatch clock = Stopwatch()..start();
+
+    // Every wait shares one cap: a slow or failing step is skipped, never
+    // awaited past the cap.
+    Future<void> withinBudget(Future<void> work, {Duration? cap}) async {
+      Duration left = SplashScreen.maxWait - clock.elapsed;
+      if (cap != null && cap < left) left = cap;
+      if (left <= Duration.zero) return;
+      try {
+        await work.timeout(left);
+      } on Object {
+        // The hand-off never depends on a step succeeding.
+      }
+    }
+
+    // 1. Decode the mark. The native launch window stays on screen meanwhile,
+    //    so the first frame released to the engine already shows the mark.
+    //    A slow decode is cut short so the frame and route keep a share of
+    //    the cap.
+    await withinBudget(
+      _decodeMark(),
+      cap: const Duration(milliseconds: 1400),
+    );
+
+    // 2. Release the native splash and wait for the frame it sends to the
+    //    engine. Flutter kept building frames in the background, so the image
+    //    is ready and the hand-off shows the same pixels as the system splash.
+    FlutterNativeSplash.remove();
+    await withinBudget(WidgetsBinding.instance.endOfFrame);
     if (!mounted) return;
 
-    // The first-screen storage was already opened before runApp; only the
-    // account check remains, bounded so a slow answer never holds the splash.
-    await ref
-        .read(authControllerProvider.future)
-        .then<void>((_) {}, onError: (Object _) {})
-        .timeout(const Duration(seconds: 5), onTimeout: () {});
+    // 3. The local storage the first screen reads, still inside the same cap.
+    //    No network, no Firebase, no account wait.
+    final Future<void> storage = ref.read(minimumStorageReadyProvider);
+    await withinBudget(storage);
     if (!mounted) return;
 
     final NotificationTarget? target = notificationIntent.value;
-    final AppUser? user = ref.read(authControllerProvider).asData?.value;
-    final bool configured =
-        ref.read(sharedPreferencesProvider).getBool(StorageKeys.setupDone) ??
-        false;
-    const List<String> tabs = <String>[
-      AppRoutes.latest,
-      AppRoutes.explore,
-      AppRoutes.library,
-      AppRoutes.settings,
-    ];
-    final int lastTab =
-        (ref.read(sharedPreferencesProvider).getInt(StorageKeys.lastTab) ?? 0)
-            .clamp(0, tabs.length - 1);
-    final String next = target != null
-        ? target.path
-        : (!configured
-              ? AppRoutes.setup
-              : (user == null ? AppRoutes.signIn : tabs[lastTab]));
+    String next;
+    try {
+      next = splashDestination(
+        preferences: ref.read(sharedPreferencesProvider),
+        target: target,
+      );
+    } on Object {
+      next = AppRoutes.setup;
+    }
     notificationIntent.value = null;
-
-    // One navigation, one fade. The route transition is the only motion.
+    if (!mounted) return;
     context.go(next);
+  }
+
+  Future<void> _decodeMark() {
+    try {
+      return precacheImage(
+        SplashScreen.markImage,
+        context,
+        onError: (Object error, StackTrace? stack) {},
+      );
+    } on Object {
+      return Future<void>.value();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // The canvas is the one the app itself is drawn on, so the hand-off from
-    // the native window never changes colour — whatever the appearance is.
-    // The body fills the whole window, so the mark sits at the same pixel
-    // centre as the native splash (including the system bar areas).
-    final bool nativeDark = Theme.of(context).brightness == Brightness.dark;
+    // The same colour as the native splash for the appearance chosen inside
+    // the app: light is white, dark and the black canvas are both black.
+    final Color canvas = Theme.of(context).brightness == Brightness.dark
+        ? AppColors.splashDark
+        : AppColors.splashLight;
 
+    // The body fills the whole window, so the mark sits at the same pixel
+    // centre as the native splash, including the system bar areas.
     return Scaffold(
-      backgroundColor: nativeDark
-          ? AppColors.splashDark
-          : AppColors.splashLight,
-      body: Center(
+      backgroundColor: canvas,
+      body: const Center(
         child: Image(
           image: SplashScreen.markImage,
-          width: SplashScreen.markSize,
-          height: SplashScreen.markSize,
-          // Decoded at the drawn size instead of the 1024 px source.
+          width: SplashScreen.iconWindow,
+          height: SplashScreen.iconWindow,
+          gaplessPlayback: true,
           filterQuality: FilterQuality.high,
         ),
       ),

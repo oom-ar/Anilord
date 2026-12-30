@@ -26,13 +26,13 @@ import 'package:anilord/features/notifications/data/notification_service.dart';
 import 'package:anilord/features/notifications/data/notification_store.dart';
 import 'package:anilord/features/notifications/data/notification_worker.dart';
 import 'package:anilord/features/notifications/domain/notification_preferences.dart';
-import 'package:anilord/features/splash/presentation/splash_screen.dart';
 import 'package:anilord/features/watch_stats/data/hive_watch_stats_repository.dart';
 import 'package:anilord/features/watch_stats/data/watch_stats_providers.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,10 +68,11 @@ Future<void> main() async {
     };
   }
 
-  WidgetsFlutterBinding.ensureInitialized();
-  // Decode the splash mark in parallel with the rest of startup, so the very
-  // first Flutter frame paints it instead of an empty background.
-  final Future<void> markReady = _precacheSplashMark();
+  final WidgetsBinding binding = WidgetsFlutterBinding.ensureInitialized();
+  // Keep the native launch window on screen until the first Flutter frame can
+  // paint the splash mark. SplashScreen decodes the mark, then removes it.
+  FlutterNativeSplash.preserve(widgetsBinding: binding);
+
   final StartupGuard startup = StartupGuard();
   final AppBootstrap bootstrap = AppBootstrap(
     guard: startup,
@@ -82,26 +83,34 @@ Future<void> main() async {
     openMinimumStorage: _openMinimumStorage,
     configureSystemChrome: _configureSystemChrome,
   );
-  final StartupResult result = await bootstrap.prepareFirstFrame();
-  final SharedPreferences? preferences = result.preferences;
-  await markReady;
+  // Only the local preference store is read before runApp: it holds the
+  // appearance and decides the first route. Every other step runs in the
+  // background and is bounded, so nothing here can hold the native splash.
+  final SharedPreferences? preferences = await bootstrap.preparePreferences();
   if (preferences == null) {
     // No preference store at all: paint the fallback rather than crashing.
+    FlutterNativeSplash.remove();
     runApp(const AppErrorFallback());
     return;
   }
 
   // Firebase starts behind the splash; AuthController waits for it before the
   // pending Firestore wipe and before any Firestore/auth stream is created.
+  // The splash never waits for that: it leaves on local state alone.
   final BackendBootstrap backend = BackendBootstrap(
     () => _initializeBackend(startup),
   );
+  final Future<void> storageReady = bootstrap.startStorage();
   final ProviderContainer container = ProviderContainer(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(preferences),
       backendBootstrapperProvider.overrideWithValue(backend),
+      minimumStorageReadyProvider.overrideWithValue(storageReady),
     ],
   );
+  // Diagnostics, the native night-mode sync and the system chrome start in
+  // the background; none of them is awaited by the first frame.
+  bootstrap.startBackground(preferences: preferences);
   startup.stepSync('runApp', () {});
   runApp(
     UncontrolledProviderScope(
@@ -125,20 +134,25 @@ Future<void> main() async {
             .purgeSourceCache(sourceId),
       ),
     );
-    unawaited(_afterFirstFrame(preferences, startup, container));
+    unawaited(_afterFirstFrame(preferences, startup, container, storageReady));
   });
 }
 
 Future<SharedPreferences?> _loadPreferences() async {
   try {
-    return await SharedPreferences.getInstance();
+    // A stuck platform channel must not hold the launch.
+    return await SharedPreferences.getInstance().timeout(
+      const Duration(milliseconds: 1200),
+    );
   } on Object {
     // A broken preference store must not exit the app on launch: continue
     // with an empty in-memory store so the first screen still paints.
     try {
       // ignore: invalid_use_of_visible_for_testing_member
       SharedPreferences.setMockInitialValues(<String, Object>{});
-      return await SharedPreferences.getInstance();
+      return await SharedPreferences.getInstance().timeout(
+        const Duration(milliseconds: 300),
+      );
     } on Object {
       return null;
     }
@@ -205,7 +219,16 @@ Future<void> _afterFirstFrame(
   SharedPreferences preferences,
   StartupGuard startup,
   ProviderContainer container,
+  Future<void> storageReady,
 ) async {
+  // The boxes opened here share Hive's initialisation with the minimum
+  // storage; waiting for that future keeps the order without blocking the
+  // first frame.
+  Future<void> withStorage(Future<void> Function() open) async {
+    await storageReady;
+    await open();
+  }
+
   // The pending Firestore wipe runs inside AuthController.build before any
   // Firestore read, so it is not started here in parallel.
   await runDeferredSteps(startup, <DeferredStep>[
@@ -214,30 +237,32 @@ Future<void> _afterFirstFrame(
       delay: Duration(milliseconds: 120),
       run: _initMediaKit,
     ),
-    const DeferredStep(
+    DeferredStep(
       name: 'downloadStorage',
-      delay: Duration(milliseconds: 120),
-      run: openDownloadStorage,
+      delay: const Duration(milliseconds: 120),
+      run: () => withStorage(openDownloadStorage),
     ),
-    const DeferredStep(
+    DeferredStep(
       name: 'libraryListsStorage',
-      delay: Duration(milliseconds: 120),
-      run: openLibraryListsStorage,
+      delay: const Duration(milliseconds: 120),
+      run: () => withStorage(openLibraryListsStorage),
     ),
-    const DeferredStep(
+    DeferredStep(
       name: 'watchStatsStorage',
-      delay: Duration(milliseconds: 120),
-      run: openWatchStatsStorage,
+      delay: const Duration(milliseconds: 120),
+      run: () => withStorage(openWatchStatsStorage),
     ),
     DeferredStep(
       name: 'diagnosticsTrim',
       delay: const Duration(milliseconds: 150),
       run: DiagnosticsLog.instance.trimNow,
     ),
-    const DeferredStep(
+    DeferredStep(
       name: 'notificationStore',
-      delay: Duration(milliseconds: 250),
-      run: NotificationStore.open,
+      delay: const Duration(milliseconds: 250),
+      run: () => withStorage(() async {
+        await NotificationStore.open();
+      }),
     ),
     const DeferredStep(
       name: 'watchStatsBackfill',
@@ -264,32 +289,6 @@ Future<void> _afterFirstFrame(
 }
 
 Future<void> _initMediaKit() async => MediaKit.ensureInitialized();
-
-/// Decodes the splash mark before `runApp`, using the exact provider the
-/// splash screen draws, so the first Flutter frame shows the mark immediately.
-/// Bounded: a slow decode never holds the launch.
-Future<void> _precacheSplashMark() async {
-  final ImageStream stream = SplashScreen.markImage.resolve(
-    ImageConfiguration.empty,
-  );
-  final Completer<void> ready = Completer<void>();
-  late final ImageStreamListener listener;
-  listener = ImageStreamListener(
-    (ImageInfo info, bool synchronous) {
-      if (!ready.isCompleted) ready.complete();
-      stream.removeListener(listener);
-    },
-    onError: (Object error, StackTrace? stack) {
-      if (!ready.isCompleted) ready.complete();
-      stream.removeListener(listener);
-    },
-  );
-  stream.addListener(listener);
-  await ready.future.timeout(
-    const Duration(milliseconds: 800),
-    onTimeout: () {},
-  );
-}
 
 /// Prepares the channels in the app language, keeps the periodic check in
 /// step with the switches, and delivers anything the quiet hours held back.

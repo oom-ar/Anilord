@@ -56,6 +56,7 @@ dependencies:
   cloud_firestore: ^7.3.0
   google_sign_in: ^7.2.0
   firebase_crashlytics: ^6.2.0
+  flutter_native_splash: ^2.4.8
   image_cropper: ^14.1.0
   flutter_image_compress: ^2.4.0
 dev_dependencies:
@@ -63,7 +64,6 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
-  flutter_native_splash: ^2.4.8
   fake_cloud_firestore: ^4.5.0
 
 flutter:
@@ -76,6 +76,7 @@ flutter:
     - assets/branding/logo_cutout.png
     - assets/branding/logo_mark.png
     - assets/branding/splash_mark.png
+    - assets/branding/splash_icon.png
 
   fonts:
     - family: IBMPlexSansArabic
@@ -113,15 +114,19 @@ flutter_launcher_icons:
   min_sdk_android: 24
 
 # Native launch screen only: no white flash while Flutter starts.
+# The icon source is the 288dp Android 12+ splash window at 4x (1152 px). The
+# Flutter splash draws the same asset in a 288dp window, so both screens show
+# the mark at the same size and position. Light is white; dark and the black
+# canvas are both black, matching the launch theme colours.
 flutter_native_splash:
   color: "#FFFFFF"
   color_dark: "#000000"
-  image: assets/branding/splash.png
+  image: assets/branding/splash_icon.png
   android: true
   ios: false
   web: false
   android_12:
-    image: assets/branding/splash_android12.png
+    image: assets/branding/splash_icon.png
     color: "#FFFFFF"
     color_dark: "#000000"
     icon_background_color: "#00000000"

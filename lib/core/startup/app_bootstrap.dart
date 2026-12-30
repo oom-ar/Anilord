@@ -4,19 +4,6 @@ import 'package:anilord/core/diagnostics/diagnostics_log.dart';
 import 'package:anilord/core/startup/startup_guard.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// What the first frame needs, after the guarded parallel phase ran.
-class StartupResult {
-  const StartupResult({
-    required this.preferences,
-    required this.diagnosticsReady,
-    required this.storageReady,
-  });
-
-  final SharedPreferences? preferences;
-  final bool diagnosticsReady;
-  final bool storageReady;
-}
-
 /// One deferred startup step. [delay] staggers it so it never competes with
 /// the first screen's data loading.
 class DeferredStep {
@@ -35,12 +22,11 @@ class DeferredStep {
 
 /// The before-first-frame phase.
 ///
-/// Only what the first screen cannot render without runs here, all at once:
-/// the diagnostics file open (without its trim), the preferences, and the
-/// minimum Hive storage for the cached first screen, each with a bounded
-/// timeout and a safe fallback. The native night-mode sync needs the
-/// preferences, so it follows them while storage and diagnostics are still
-/// finishing. Nothing deferrable is awaited or even started here.
+/// Only the local preference store is read before `runApp`: it holds the
+/// appearance and decides the first route. Every other step (diagnostics, the
+/// minimum Hive storage, the native night-mode sync and the system chrome)
+/// starts in the background and is guarded and bounded, so nothing it does
+/// can hold the native splash.
 class AppBootstrap {
   AppBootstrap({
     required this.guard,
@@ -66,27 +52,41 @@ class AppBootstrap {
   final Duration nightModeTimeout;
   final Duration storageTimeout;
 
-  Future<StartupResult> prepareFirstFrame() async {
-    // Start every independent required step in the same turn.
-    final Future<bool> diagnostics = guard
-        .step<bool>(
-          'diagnostics',
-          () async {
-            await openDiagnostics();
-            return true;
-          },
-          fallback: false,
-          timeout: diagnosticsTimeout,
-        )
-        .then((bool? value) => value ?? false);
-    final Future<SharedPreferences?> preferencesFuture = guard.step<
-      SharedPreferences?
-    >(
-      'preferences',
-      loadPreferences,
-      timeout: preferencesTimeout,
+  /// Reads the local preference store. The only awaited startup step; it is
+  /// bounded and returns null when the store cannot be read at all.
+  Future<SharedPreferences?> preparePreferences() => guard.step<
+    SharedPreferences?
+  >('preferences', loadPreferences, timeout: preferencesTimeout);
+
+  /// Starts diagnostics, the native night-mode sync and the system chrome
+  /// without awaiting any of them.
+  void startBackground({required SharedPreferences? preferences}) {
+    unawaited(
+      guard.step<bool>(
+        'diagnostics',
+        () async {
+          await openDiagnostics();
+          return true;
+        },
+        fallback: false,
+        timeout: diagnosticsTimeout,
+      ),
     );
-    final Future<bool> storage = guard
+    unawaited(
+      guard.step<void>(
+        'nativeNightMode',
+        () => applyNightMode(preferences),
+        timeout: nightModeTimeout,
+      ),
+    );
+    guard.stepSync('systemChrome', configureSystemChrome);
+  }
+
+  /// Opens the minimum Hive storage in the background. The returned future
+  /// completes when the boxes are open or the bounded step failed, so the
+  /// splash can wait for it inside its own cap.
+  Future<void> startStorage() {
+    return guard
         .step<bool>(
           'storage',
           () async {
@@ -96,25 +96,7 @@ class AppBootstrap {
           fallback: false,
           timeout: storageTimeout,
         )
-        .then((bool? value) => value ?? false);
-
-    // The native night-mode call needs the stored mode: it follows the
-    // preferences while the storage open is still in flight.
-    final SharedPreferences? preferences = await preferencesFuture;
-    await guard.step<void>(
-      'nativeNightMode',
-      () => applyNightMode(preferences),
-      timeout: nightModeTimeout,
-    );
-    guard.stepSync('systemChrome', configureSystemChrome);
-
-    final bool diagnosticsReady = await diagnostics;
-    final bool storageReady = await storage;
-    return StartupResult(
-      preferences: preferences,
-      diagnosticsReady: diagnosticsReady,
-      storageReady: storageReady,
-    );
+        .then((_) {});
   }
 }
 

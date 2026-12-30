@@ -70,14 +70,20 @@ object NightMode {
         // Android 12+ also stores the application night mode so the system
         // splash of the next launch follows the in-app choice.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val manager = context.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-            manager.setApplicationNightMode(
-                when (normalized) {
-                    LIGHT -> UiModeManager.MODE_NIGHT_NO
-                    DARK -> UiModeManager.MODE_NIGHT_YES
-                    else -> UiModeManager.MODE_NIGHT_AUTO
-                }
-            )
+            try {
+                val manager =
+                    context.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
+                manager.setApplicationNightMode(
+                    when (normalized) {
+                        LIGHT -> UiModeManager.MODE_NIGHT_NO
+                        DARK -> UiModeManager.MODE_NIGHT_YES
+                        else -> UiModeManager.MODE_NIGHT_AUTO
+                    }
+                )
+            } catch (_: Throwable) {
+                // A vendor that rejects the call keeps the launch-window path:
+                // MainActivity.attachBaseContext still applies the choice.
+            }
         }
     }
 

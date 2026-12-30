@@ -1,5 +1,12 @@
 // Preference keys used to persist the user's choices.
 
+/// Values of [StorageKeys.lastAuthKind].
+abstract final class LastAuthKind {
+  static const String account = 'account';
+  static const String guest = 'guest';
+  static const String signedOut = 'signedOut';
+}
+
 abstract final class StorageKeys {
   static const String themeMode = 'appearance.themeMode';
   static const String amoledBlack = 'appearance.amoledBlack';
@@ -19,6 +26,11 @@ abstract final class StorageKeys {
 
   /// The account whose data the device currently holds.
   static const String sessionScope = 'session.scope';
+
+  /// Local hint of the last known session kind ([LastAuthKind]). It lets the
+  /// splash pick the entrance from local state without waiting for the
+  /// account backend; the router corrects it when the real state arrives.
+  static const String lastAuthKind = 'session.lastKind';
 
   /// A Firestore cache wipe that has to be retried on the next cold start.
   static const String firestorePendingWipe = 'system.firestorePendingWipe';

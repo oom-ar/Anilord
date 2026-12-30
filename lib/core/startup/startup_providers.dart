@@ -20,6 +20,12 @@ final backendBootstrapperProvider = Provider<BackendBootstrap>(
   (Ref ref) => BackendBootstrap(() async {}),
 );
 
+/// Completes when the Hive boxes the first screen reads are open, or when the
+/// bounded open step failed. Overridden in `main`; a ready future elsewhere.
+final minimumStorageReadyProvider = Provider<Future<void>>(
+  (Ref ref) => Future<void>.value(),
+);
+
 /// The exact order before the first Firestore access: Firebase is ready first,
 /// then a pending cache wipe finishes (bounded) before the auth repository or
 /// its Firestore stream is created.

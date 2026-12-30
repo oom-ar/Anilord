@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/diagnostics/diagnostics_log.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/l10n/language_transition.dart';
@@ -167,6 +168,19 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       AsyncValue<AppUser?>? previous,
       AsyncValue<AppUser?> next,
     ) {
+      // A local-only hint for the next cold start's splash: the account
+      // backend is never awaited by the splash. The router corrects the
+      // entrance when the real session state arrives.
+      if (next is AsyncData<AppUser?>) {
+        final AppUser? known = next.value;
+        final String kind = known == null
+            ? LastAuthKind.signedOut
+            : (known.isGuest ? LastAuthKind.guest : LastAuthKind.account);
+        final preferences = ref.read(sharedPreferencesProvider);
+        if (preferences.getString(StorageKeys.lastAuthKind) != kind) {
+          unawaited(preferences.setString(StorageKeys.lastAuthKind, kind));
+        }
+      }
       final AppUser? user = next.asData?.value;
       if (user == null || user.isGuest) {
         if (_syncedUserId != null) {

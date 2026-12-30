@@ -8,10 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('required startup steps start in parallel and key steps are ordered', () async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('only the local preferences are awaited before runApp', () async {
     final List<String> events = <String>[];
+    final Completer<SharedPreferences?> preferencesGate =
+        Completer<SharedPreferences?>();
     final Completer<void> diagnostics = Completer<void>();
-    final Completer<void> preferences = Completer<void>();
     final Completer<void> storage = Completer<void>();
     final StartupGuard guard = StartupGuard();
     final AppBootstrap bootstrap = AppBootstrap(
@@ -23,9 +26,9 @@ void main() {
       },
       loadPreferences: () async {
         events.add('preferences.start');
-        await preferences.future;
+        final SharedPreferences? prefs = await preferencesGate.future;
         events.add('preferences.end');
-        return null;
+        return prefs;
       },
       applyNightMode: (SharedPreferences? prefs) async {
         events.add('night');
@@ -38,50 +41,60 @@ void main() {
       configureSystemChrome: () => events.add('chrome'),
     );
 
-    final Future<StartupResult> running = bootstrap.prepareFirstFrame();
+    final Future<SharedPreferences?> prefsFuture =
+        bootstrap.preparePreferences();
     await Future<void>.delayed(Duration.zero);
-    // All three independent required steps started in the same turn.
+    // Nothing but the local store runs before runApp.
+    expect(events, <String>['preferences.start']);
+
+    preferencesGate.complete(null);
+    expect(await prefsFuture, isNull);
+
+    // The rest starts in the background and is not awaited by the launch.
+    final Future<void> storageReady = bootstrap.startStorage();
+    bootstrap.startBackground(preferences: null);
+    await Future<void>.delayed(Duration.zero);
     expect(
       events,
       containsAll(<String>[
         'diagnostics.start',
-        'preferences.start',
         'storage.start',
+        'night',
+        'chrome',
       ]),
     );
-    expect(events.where((String e) => e.endsWith('.end')), isEmpty);
-
-    preferences.complete();
+    bool storageFinished = false;
+    unawaited(storageReady.then((_) => storageFinished = true));
     await Future<void>.delayed(Duration.zero);
-    expect(events, contains('night'));
-    expect(events, contains('chrome'));
+    expect(storageFinished, isFalse);
     expect(events, isNot(contains('diagnostics.end')));
-    expect(events, isNot(contains('storage.end')));
 
     diagnostics.complete();
     storage.complete();
-    final StartupResult result = await running;
-    expect(result.preferences, isNull);
-    expect(result.diagnosticsReady, isTrue);
-    expect(result.storageReady, isTrue);
+    await storageReady;
+    expect(storageFinished, isTrue);
+    expect(events, containsAll(<String>['diagnostics.end', 'storage.end']));
 
     final List<String> names = guard.phases.map((p) => p.name).toList();
     expect(
       names,
       containsAll(<String>[
-        'diagnostics',
         'preferences',
+        'diagnostics',
         'storage',
         'nativeNightMode',
         'systemChrome',
       ]),
     );
     for (final StartupPhase phase in guard.phases) {
-      expect(phase.endMilliseconds, greaterThanOrEqualTo(phase.startMilliseconds));
+      expect(
+        phase.endMilliseconds,
+        greaterThanOrEqualTo(phase.startMilliseconds),
+      );
     }
   });
 
-  test('required steps time out and fail with fallbacks, never blocking the frame', () async {
+  test('failing or slow steps time out with fallbacks and never block', () async {
     final List<String> errors = <String>[];
     final StartupGuard guard = StartupGuard();
     final AppBootstrap bootstrap = AppBootstrap(
@@ -101,12 +114,15 @@ void main() {
     );
 
     final Stopwatch watch = Stopwatch()..start();
-    final StartupResult result = await bootstrap.prepareFirstFrame();
+    expect(await bootstrap.preparePreferences(), isNull);
     watch.stop();
-    expect(watch.elapsedMilliseconds, lessThan(1000));
-    expect(result.preferences, isNull);
-    expect(result.diagnosticsReady, isFalse);
-    expect(result.storageReady, isFalse);
+    expect(watch.elapsedMilliseconds, lessThan(500));
+
+    final Future<void> storageReady = bootstrap.startStorage();
+    bootstrap.startBackground(preferences: null);
+    await storageReady.timeout(const Duration(milliseconds: 500));
+    // Let the equally bounded diagnostics step record its timeout too.
+    await Future<void>.delayed(const Duration(milliseconds: 60));
     expect(errors, containsAll(<String>['prefs', 'night', 'chrome']));
     final Map<String, StartupPhase> phases = <String, StartupPhase>{
       for (final StartupPhase phase in guard.phases) phase.name: phase,
@@ -116,7 +132,7 @@ void main() {
     expect(phases['storage']!.failed, isTrue);
   });
 
-  test('deferred steps never start before runApp and run staggered in background', () async {
+  test('deferred steps never start before runApp and run staggered', () async {
     final List<String> events = <String>[];
     final StartupGuard guard = StartupGuard();
     final AppBootstrap bootstrap = AppBootstrap(
@@ -127,7 +143,7 @@ void main() {
       openMinimumStorage: () async {},
       configureSystemChrome: () {},
     );
-    await bootstrap.prepareFirstFrame();
+    await bootstrap.preparePreferences();
     expect(events, isEmpty);
 
     events.add('runApp');
