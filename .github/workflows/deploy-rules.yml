@@ -42,5 +42,5 @@ jobs:
 
       - name: Deploy rules and indexes
         env:
-          PROJECT_ID: anilord-app
+          PROJECT_ID: anilord281474
         run: firebase deploy --only firestore:rules,firestore:indexes --project "${PROJECT_ID}" --non-interactive
