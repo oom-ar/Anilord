@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anilord/core/sources/failures/anime_failure.dart';
 import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/core/sources/models/enums.dart';
 import 'package:anilord/core/sources/models/video_stream.dart';
@@ -508,11 +509,14 @@ class StreamResolver {
     if (stream.unresolved) {
       try {
         expanded = await _expand?.call(ref, stream) ?? const <VideoStream>[];
-      } on Object catch (error) {
+      } on AnimeFailure catch (error) {
         _log('expand', error);
         // Keep the real failure (network, unavailable source, no links) so
         // callers do not turn it into a misleading expired-link error.
         rethrow;
+      } on Object catch (error) {
+        _log('expand', error);
+        expanded = const <VideoStream>[];
       }
     } else {
       expanded = <VideoStream>[stream];
