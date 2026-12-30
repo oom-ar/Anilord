@@ -1521,12 +1521,28 @@ Future<void> _deleteUserSubcollections(
   FirebaseFirestore firestore,
   String uid,
 ) async {
+  // `settings` and `meta` are singleton documents (not queryable collections),
+  // so they are deleted by reference instead of via a collection query, which
+  // the Firestore rules would otherwise reject.
+  final List<DocumentReference<Map<String, dynamic>>> singletonRefs =
+      <DocumentReference<Map<String, dynamic>>>[
+    firestore.doc('users/$uid/settings/app'),
+    firestore.doc('users/$uid/meta/avatar'),
+    firestore.doc('users/$uid/meta/clock'),
+  ];
+  for (final DocumentReference<Map<String, dynamic>> ref in singletonRefs) {
+    try {
+      await ref.delete();
+    } on FirebaseException catch (error) {
+      // A missing document is fine; only permission/other errors propagate.
+      if (error.code != 'not-found') rethrow;
+    }
+  }
+
   const List<String> collections = <String>[
     'library',
     'progress',
-    'settings',
     'stats',
-    'meta',
   ];
   const int page = 500;
   for (final String name in collections) {
