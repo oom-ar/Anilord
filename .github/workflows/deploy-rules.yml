@@ -1,7 +1,8 @@
 name: Deploy Firestore rules
 
-# Manual only: deploys the rules and indexes with a service account. See the
-# README for the one-time secret setup, or paste the rules in the console.
+# Manual only: deploys the rules with the service account through the Firebase
+# Rules REST API. See the README for the one-time secret setup, or paste the
+# rules in the console.
 on:
   workflow_dispatch:
 
@@ -14,20 +15,17 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy rules and indexes
+    name: Deploy rules
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-
-      - name: Install firebase-tools
-        run: npm install --global firebase-tools@14
 
       - name: Authenticate with the service account
         env:
@@ -40,7 +38,65 @@ jobs:
           printf '%s' "${FIREBASE_SERVICE_ACCOUNT}" > "${RUNNER_TEMP}/service-account.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=${RUNNER_TEMP}/service-account.json" >> "${GITHUB_ENV}"
 
-      - name: Deploy rules and indexes
+      - name: Deploy rules
         env:
           PROJECT_ID: anilord281474
-        run: firebase deploy --only firestore:rules,firestore:indexes --project "${PROJECT_ID}" --non-interactive
+        run: |
+          node --input-type=module <<'EOF'
+          import fs from 'node:fs';
+          import crypto from 'node:crypto';
+
+          const project = process.env.PROJECT_ID;
+          const key = JSON.parse(fs.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8'));
+          const tokenUri = key.token_uri || 'https://oauth2.googleapis.com/token';
+          const now = Math.floor(Date.now() / 1000);
+          const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+          const header = b64({ alg: 'RS256', typ: 'JWT' });
+          const claim = b64({
+            iss: key.client_email,
+            scope: 'https://www.googleapis.com/auth/firebase.rules https://www.googleapis.com/auth/cloud-platform',
+            aud: tokenUri,
+            iat: now,
+            exp: now + 3600,
+          });
+          const signer = crypto.createSign('RSA-SHA256');
+          signer.update(`${header}.${claim}`);
+          const signature = signer.sign(key.private_key).toString('base64url');
+          const tokenResponse = await fetch(tokenUri, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+              grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+              assertion: `${header}.${claim}.${signature}`,
+            }),
+          });
+          if (!tokenResponse.ok) {
+            console.error(`Token error ${tokenResponse.status}: ${await tokenResponse.text()}`);
+            process.exit(1);
+          }
+          const token = (await tokenResponse.json()).access_token;
+          const base = `https://firebaserules.googleapis.com/v1/projects/${project}`;
+          const rules = fs.readFileSync('firestore.rules', 'utf8');
+          const rulesetResponse = await fetch(`${base}/rulesets`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ source: { files: [{ name: 'firestore.rules', content: rules }] } }),
+          });
+          if (!rulesetResponse.ok) {
+            console.error(`Ruleset error ${rulesetResponse.status}: ${await rulesetResponse.text()}`);
+            process.exit(1);
+          }
+          const ruleset = await rulesetResponse.json();
+          console.log(`Created ruleset ${ruleset.name}`);
+          const releaseName = `projects/${project}/releases/cloud.firestore`;
+          const releaseResponse = await fetch(`${base}/releases`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: releaseName, rulesetName: ruleset.name }),
+          });
+          if (!releaseResponse.ok) {
+            console.error(`Release error ${releaseResponse.status}: ${await releaseResponse.text()}`);
+            process.exit(1);
+          }
+          console.log(`Released ruleset ${ruleset.name} to ${releaseName}`);
+          EOF
