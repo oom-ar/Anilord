@@ -203,22 +203,22 @@ class AppLocalizationsAr extends AppLocalizations {
       'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
 
   @override
-  String get authErrorEmailInUse => 'هذا البريد الإلكتروني مسجل بالفعل.';
+  String get authErrorEmailInUse =>
+      'تعذّر استخدام هذا البريد لإنشاء حساب. جرّب تسجيل الدخول أو استخدم بريدًا آخر.';
 
   @override
   String get authEmailInUseSignIn =>
-      'هذا الإيميل مسجل بالفعل، برجاء تسجيل الدخول.';
+      'هذا البريد غير متاح لحساب جديد. إن كان لديك حساب فسجّل الدخول به.';
 
   @override
-  String get emailChangeTaken =>
-      'هذا الإيميل مرتبط بحساب آخر، اختر إيميلاً غيره.';
+  String get emailChangeTaken => 'هذا البريد غير متاح. اختر بريدًا آخر.';
 
   @override
-  String get registerEmailInUseResumeTitle => 'لديك تسجيل غير مكتمل؟';
+  String get registerEmailInUseResumeTitle => 'لإكمال حسابك؟';
 
   @override
   String get registerEmailInUseResumeBody =>
-      'سجّل دخولك بنفس البريد وكلمة المرور لتكمل الخطوات المتبقية من حسابك.';
+      'إذا بدأت تسجيلًا سابقًا بالبريد نفسه، سجّل الدخول بالبريد وكلمة المرور لإكمال الخطوات المتبقية.';
 
   @override
   String get registerResumeAction => 'سجّل دخولك لإكماله';
@@ -242,7 +242,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authErrorNetwork => 'تعذر الاتصال. تحقق من اتصالك وحاول مجددًا.';
 
   @override
-  String get authErrorUserNotFound => 'لا يوجد حساب بهذا البريد الإلكتروني.';
+  String get authErrorUserNotFound =>
+      'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
 
   @override
   String get authErrorUnknown => 'حدث خطأ غير متوقع. حاول مجددًا.';
@@ -2806,7 +2807,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get toastAuthWrongCredentials => 'بيانات الدخول غير صحيحة';
 
   @override
-  String get toastAuthEmailInUse => 'البريد مسجّل مسبقاً';
+  String get toastAuthEmailInUse => 'تعذّر استخدام هذا البريد';
 
   @override
   String get toastAuthUsernameTaken => 'اسم المستخدم محجوز';
@@ -2815,7 +2816,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get toastAuthWeakPassword => 'كلمة المرور ضعيفة';
 
   @override
-  String get toastAuthUserNotFound => 'الحساب غير موجود';
+  String get toastAuthUserNotFound => 'بيانات الدخول غير صحيحة';
 
   @override
   String get toastAuthAgeRestricted => 'العمر أقل من المسموح';

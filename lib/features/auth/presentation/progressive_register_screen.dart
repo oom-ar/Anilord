@@ -120,8 +120,9 @@ class _ProgressiveRegisterScreenState
       _nameCtrl.text = _displayName;
       _username = user.username ?? '';
       _usernameCtrl.text = _username;
-      _avatarDataUrl = user.avatarUrl;
-      if (user.avatarUrl != null && user.avatarUrl!.startsWith('http')) {
+      if (user.avatarUrl != null && user.avatarUrl!.startsWith('data:image')) {
+        _avatarDataUrl = user.avatarUrl;
+      } else if (user.avatarUrl != null && user.avatarUrl!.startsWith('http')) {
         _remoteAvatarUrl = user.avatarUrl;
       }
       _countryCode = user.countryCode;
@@ -136,20 +137,21 @@ class _ProgressiveRegisterScreenState
   /// Google arrives with its account already made, so its flow counts only the
   /// profile steps it still has to fill.
   int get _visibleStepCount =>
-      _googleMode && !_accountCreated ? _stepCount - _nameStep : _stepCount;
+      _googleMode ? _stepCount - _nameStep : _stepCount;
 
-  int get _visibleStep =>
-      (_googleMode && !_accountCreated ? _step - _nameStep : _step) + 1;
+  int get _visibleStep => (_googleMode ? _step - _nameStep : _step) + 1;
 
   /// The first step the account is missing: the flow resumes there instead
   /// of restarting at the password.
   int _firstMissingStep(AppUser user) {
     int start = _nameStep;
     if (user.displayName.trim().length >= 2) start = _usernameStep;
-    if ((user.username ?? '').isNotEmpty) start = _photoStep;
+    if ((user.username ?? '').trim().isNotEmpty) start = _photoStep;
     if (user.avatarUrl != null || user.age != null) start = _birthStep;
     if (user.age != null) start = _countryStep;
-    if (user.age != null && user.countryCode != null) return _stepCount;
+    // Every field is already there: stay on the last step instead of an
+    // out-of-range step number.
+    if (user.age != null && user.countryCode != null) return _countryStep;
     return start;
   }
 
@@ -178,10 +180,13 @@ class _ProgressiveRegisterScreenState
   bool get _hasEntries =>
       _emailCtrl.text.isNotEmpty ||
       _passwordCtrl.text.isNotEmpty ||
+      _confirmCtrl.text.isNotEmpty ||
       _nameCtrl.text.isNotEmpty ||
       _usernameCtrl.text.isNotEmpty ||
       _avatarDataUrl != null ||
       _birthYear != null ||
+      _birthMonth != null ||
+      _birthDay != null ||
       _countryCode != null;
 
   void _scrollToActive() {
@@ -278,10 +283,12 @@ class _ProgressiveRegisterScreenState
         _displayName = _nameCtrl.text.trim();
         _goTo(_usernameStep);
       case _usernameStep:
-        if (_username.trim().isEmpty || !isValidUsername(_username)) {
+        final String typed = normalizeUsername(_usernameCtrl.text);
+        if (!isValidUsername(typed) || _username != typed) {
           _showError(const ToastMessage(ToastKey.fieldUsername));
           return;
         }
+        _username = typed;
         _goTo(_photoStep);
       case _photoStep:
         _goTo(_birthStep);
@@ -353,7 +360,11 @@ class _ProgressiveRegisterScreenState
             username: _username,
             birthDate: birthDate!,
             countryCode: _countryCode!,
-            avatarUrl: _avatarDataUrl,
+            avatarUrl:
+                _avatarDataUrl != null &&
+                    _avatarDataUrl!.startsWith('data:image')
+                ? _avatarDataUrl
+                : null,
           );
       if (!mounted) return;
       if (widget.onCompleted != null) {
@@ -773,7 +784,9 @@ class _ProgressiveRegisterScreenState
           theme,
           scheme,
           l10n.ageLabel,
-          '$_birthDay/$_birthMonth/$_birthYear',
+          _birthDate() == null
+              ? ''
+              : appNumbersOf(context).text(formatBirthDate(l10n, _birthDate()!)),
           () => _goTo(_birthStep),
         ),
       );

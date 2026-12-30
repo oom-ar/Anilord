@@ -76,6 +76,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           .signInWithEmail(_email.text.trim(), _password.text);
     } on AuthFailure catch (failure) {
       _show(failure);
+    } catch (_) {
+      if (mounted) {
+        showAuthMessage(context, const ToastMessage(ToastKey.errorUnknown));
+      }
     } finally {
       _finish();
     }
@@ -91,6 +95,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       }
     } on AuthFailure catch (failure) {
       _show(failure);
+    } catch (_) {
+      if (mounted) {
+        showAuthMessage(context, const ToastMessage(ToastKey.errorUnknown));
+      }
     } finally {
       _finish();
     }
@@ -104,6 +112,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       if (mounted) context.go(AppRoutes.latest);
     } on AuthFailure catch (failure) {
       _show(failure);
+    } catch (_) {
+      if (mounted) {
+        showAuthMessage(context, const ToastMessage(ToastKey.errorUnknown));
+      }
     } finally {
       _finish();
     }
@@ -143,6 +155,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           .completeGoogleLink(email: email, password: answer.password);
     } on AuthFailure catch (failure) {
       _show(failure);
+    } catch (_) {
+      if (mounted) {
+        showAuthMessage(context, const ToastMessage(ToastKey.errorUnknown));
+      }
     } finally {
       _finish();
     }

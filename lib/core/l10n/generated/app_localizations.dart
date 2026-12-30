@@ -407,31 +407,31 @@ abstract class AppLocalizations {
   /// No description provided for @authErrorEmailInUse.
   ///
   /// In ar, this message translates to:
-  /// **'هذا البريد الإلكتروني مسجل بالفعل.'**
+  /// **'تعذّر استخدام هذا البريد لإنشاء حساب. جرّب تسجيل الدخول أو استخدم بريدًا آخر.'**
   String get authErrorEmailInUse;
 
   /// No description provided for @authEmailInUseSignIn.
   ///
   /// In ar, this message translates to:
-  /// **'هذا الإيميل مسجل بالفعل، برجاء تسجيل الدخول.'**
+  /// **'هذا البريد غير متاح لحساب جديد. إن كان لديك حساب فسجّل الدخول به.'**
   String get authEmailInUseSignIn;
 
   /// No description provided for @emailChangeTaken.
   ///
   /// In ar, this message translates to:
-  /// **'هذا الإيميل مرتبط بحساب آخر، اختر إيميلاً غيره.'**
+  /// **'هذا البريد غير متاح. اختر بريدًا آخر.'**
   String get emailChangeTaken;
 
   /// No description provided for @registerEmailInUseResumeTitle.
   ///
   /// In ar, this message translates to:
-  /// **'لديك تسجيل غير مكتمل؟'**
+  /// **'لإكمال حسابك؟'**
   String get registerEmailInUseResumeTitle;
 
   /// No description provided for @registerEmailInUseResumeBody.
   ///
   /// In ar, this message translates to:
-  /// **'سجّل دخولك بنفس البريد وكلمة المرور لتكمل الخطوات المتبقية من حسابك.'**
+  /// **'إذا بدأت تسجيلًا سابقًا بالبريد نفسه، سجّل الدخول بالبريد وكلمة المرور لإكمال الخطوات المتبقية.'**
   String get registerEmailInUseResumeBody;
 
   /// No description provided for @registerResumeAction.
@@ -479,7 +479,7 @@ abstract class AppLocalizations {
   /// No description provided for @authErrorUserNotFound.
   ///
   /// In ar, this message translates to:
-  /// **'لا يوجد حساب بهذا البريد الإلكتروني.'**
+  /// **'البريد الإلكتروني أو كلمة المرور غير صحيحة.'**
   String get authErrorUserNotFound;
 
   /// No description provided for @authErrorUnknown.
@@ -5093,7 +5093,7 @@ abstract class AppLocalizations {
   /// No description provided for @toastAuthEmailInUse.
   ///
   /// In ar, this message translates to:
-  /// **'البريد مسجّل مسبقاً'**
+  /// **'تعذّر استخدام هذا البريد'**
   String get toastAuthEmailInUse;
 
   /// No description provided for @toastAuthUsernameTaken.
@@ -5111,7 +5111,7 @@ abstract class AppLocalizations {
   /// No description provided for @toastAuthUserNotFound.
   ///
   /// In ar, this message translates to:
-  /// **'الحساب غير موجود'**
+  /// **'بيانات الدخول غير صحيحة'**
   String get toastAuthUserNotFound;
 
   /// No description provided for @toastAuthAgeRestricted.

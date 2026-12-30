@@ -880,7 +880,9 @@ class FirebaseAuthRepository implements AuthRepository {
     if (user == null) throw const AuthInvalidCredentialsFailure();
     if (_verificationInFlight) throw const AuthTooManyRequestsFailure();
     _verificationInFlight = true;
-    const String cooldownKey = 'auth.lastVerificationSent';
+    // Per account: a code just sent to a previous account on this device
+    // must never block the new account's first email.
+    final String cooldownKey = 'auth.lastVerificationSent.${user.uid}';
     try {
       await _checkCooldown(cooldownKey, const Duration(seconds: 60));
       await user.sendEmailVerification();
@@ -950,6 +952,11 @@ class FirebaseAuthRepository implements AuthRepository {
       // The account's own current handle is never reported as taken.
       final String? owner = snap.data()?['uid'] as String?;
       return owner != null && owner == _auth.currentUser?.uid;
+    } on FirebaseException catch (error) {
+      // The rules hide other accounts' handles: a denied read means the name
+      // is taken, not that the check failed.
+      if (error.code == 'permission-denied') return false;
+      throw const AuthUnknownFailure();
     } catch (_) {
       // A lookup that failed cannot prove availability.
       throw const AuthUnknownFailure();
@@ -990,6 +997,12 @@ class FirebaseAuthRepository implements AuthRepository {
       await _auth.sendPasswordResetEmail(email: _normalizeEmail(email));
       await _recordCooldown(cooldownKey);
     } on FirebaseAuthException catch (error) {
+      // The screen always shows the same success state, so it must never
+      // reveal whether the address belongs to an account.
+      if (error.code == 'user-not-found') {
+        await _recordCooldown(cooldownKey);
+        return;
+      }
       throw _mapAuthError(error);
     } on AuthFailure {
       rethrow;
@@ -1478,7 +1491,9 @@ class FirebaseAuthRepository implements AuthRepository {
   AuthFailure _mapAuthError(FirebaseAuthException error) {
     switch (error.code) {
       case 'user-not-found':
-        return const AuthUserNotFoundFailure();
+        // A missing account and a wrong password look the same on purpose:
+        // sign-in must never confirm that an address has an account.
+        return const AuthInvalidCredentialsFailure();
       case 'wrong-password':
         return const AuthWrongPasswordFailure();
       case 'invalid-credential':

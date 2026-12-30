@@ -193,6 +193,41 @@ void main() {
     }
   }
 
+  popupTest('a popup opened from inside a sheet opens at once', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    _open = (BuildContext c) {
+      AppSheets.raw<void>(
+        c,
+        builder: (BuildContext sheetContext) => TextButton(
+          onPressed: () => AppSheets.raw<void>(
+            sheetContext,
+            builder: (_) => const Padding(
+              padding: EdgeInsets.all(AppSpacing.md),
+              child: Text('nested-marker'),
+            ),
+          ),
+          child: const Text('open-nested'),
+        ),
+      );
+    };
+    await tester.pumpWidget(
+      _app(theme: AppTheme.light, home: _triggerPage(GlobalKey())),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open-nested'));
+    await tester.pumpAndSettle();
+    expect(find.text('nested-marker'), findsOneWidget);
+    Navigator.of(tester.element(find.text('nested-marker'))).pop();
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text('open-nested'))).pop();
+    await tester.pumpAndSettle();
+  });
+
   popupTest('only one popup is shown at a time', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;

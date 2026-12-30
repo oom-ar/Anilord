@@ -3,6 +3,7 @@ import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/auth/presentation/auth_failure_text.dart';
@@ -57,6 +58,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         context,
         authFailureToast(failure, numbers: appNumbersOf(context)),
       );
+    } catch (_) {
+      if (mounted) {
+        showAuthMessage(context, const ToastMessage(ToastKey.errorUnknown));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

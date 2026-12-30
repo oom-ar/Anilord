@@ -661,7 +661,11 @@ service cloud.firestore {
     // One document per handle. Listing is closed; a handle is claimed once,
     // owned, and never updated. It is released on rename/account deletion.
     match /usernames/{username} {
-      allow get: if signedIn();
+      // A signed-in user may ask whether a handle is free: a read of a
+      // missing document evaluates with resource == null. Another account's
+      // claim stays private, so its uid can never be read.
+      allow get: if signedIn()
+          && (resource == null || resource.data.uid == request.auth.uid);
       allow list: if false;
 
       allow create: if signedIn()

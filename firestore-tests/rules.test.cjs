@@ -585,6 +585,18 @@ describe('usernames/{username} claims', () => {
     );
   });
 
+  it('lets a user check a free handle but hides who owns another one', async () => {
+    await assertSucceeds(seedComplete(aliceDb()));
+    // A free handle reads as a missing document, never as a denied read.
+    await assertSucceeds(getDoc(doc(bobDb(), 'usernames/free1')));
+    // Another account's claim cannot be read: its uid stays private.
+    await assertFails(getDoc(doc(bobDb(), 'usernames/alice1')));
+    // The owner still reads their own claim.
+    const ownDoc = await getDoc(doc(aliceDb(), 'usernames/alice1'));
+    assert.strictEqual(ownDoc.exists(), true);
+    assert.strictEqual(ownDoc.data().uid, 'alice');
+  });
+
   it('never lists handles and never updates one', async () => {
     await assertSucceeds(seedComplete(aliceDb()));
     await assertFails(getDocs(collection(aliceDb(), 'usernames')));

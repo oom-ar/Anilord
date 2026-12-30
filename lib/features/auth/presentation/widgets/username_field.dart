@@ -67,12 +67,17 @@ class UsernameFieldState extends ConsumerState<UsernameField> {
   Timer? _debounce;
   Timer? _throttleTimer;
   bool _disposed = false;
+  String _lastText = '';
 
   UsernameAvailability get _state => _machine.state;
 
   @override
   void initState() {
     super.initState();
+    _lastText = widget.controller.text;
+    // Any change to the controller counts, including a prefilled suggestion
+    // that is written by code rather than typed by the user.
+    widget.controller.addListener(_onControllerChanged);
     final String initial = normalizeUsername(widget.controller.text);
     if (initial.isNotEmpty &&
         widget.controller.selection.isCollapsed &&
@@ -97,9 +102,17 @@ class UsernameFieldState extends ConsumerState<UsernameField> {
   @override
   void dispose() {
     _disposed = true;
+    widget.controller.removeListener(_onControllerChanged);
     _debounce?.cancel();
     _throttleTimer?.cancel();
     super.dispose();
+  }
+
+  void _onControllerChanged() {
+    final String value = widget.controller.text;
+    if (value == _lastText) return;
+    _lastText = value;
+    _onChanged(value);
   }
 
   void _notifyParent() {
@@ -222,7 +235,6 @@ class UsernameFieldState extends ConsumerState<UsernameField> {
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
-    _onChanged(text);
   }
 
   @override
@@ -265,7 +277,6 @@ class UsernameFieldState extends ConsumerState<UsernameField> {
           textInputAction: widget.textInputAction,
           enabled: widget.enabled,
           nextFocus: widget.nextFocus,
-          onChanged: _onChanged,
           onFieldSubmitted: widget.onFieldSubmitted,
           autofillHints: const <String>[AutofillHints.username],
           inputFormatters: <TextInputFormatter>[

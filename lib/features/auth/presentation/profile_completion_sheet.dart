@@ -9,6 +9,7 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_avatar.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
+import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
@@ -113,7 +114,6 @@ class _ProfileCompletionSheetState
       final Object? username = data['username'];
       if (username is String && username.isNotEmpty) {
         _usernameCtrl.text = normalizeUsername(username);
-        _initialUsername = _usernameCtrl.text;
         _usernameCtrl.selection = TextSelection.collapsed(
           offset: _usernameCtrl.text.length,
         );
@@ -175,7 +175,6 @@ class _ProfileCompletionSheetState
         if (!mounted) return;
         if (ok && _usernameCtrl.text.trim().isEmpty) {
           _usernameCtrl.text = candidate;
-          _initialUsername = candidate;
           _usernameCtrl.selection = TextSelection.collapsed(
             offset: candidate.length,
           );
@@ -279,7 +278,19 @@ class _ProfileCompletionSheetState
     );
     if (confirmed != true || !mounted) return;
     _clearDraft();
-    await ref.read(authControllerProvider.notifier).signOut();
+    try {
+      await ref.read(authControllerProvider.notifier).signOut();
+    } on AuthFailure catch (failure) {
+      if (!mounted) return;
+      showAuthMessage(
+        context,
+        authFailureToast(failure, numbers: appNumbersOf(context)),
+      );
+    } catch (_) {
+      if (mounted) {
+        showAuthMessage(context, const ToastMessage(ToastKey.errorUnknown));
+      }
+    }
   }
 
   Future<void> _pickPhoto() async {
@@ -457,6 +468,9 @@ class _ProfileCompletionSheetState
                   autofillHints: const <String>[AutofillHints.name],
                   autofocus: true,
                   enabled: !_submitting,
+                  errorText: _nameCtrl.text.trim().isEmpty
+                      ? null
+                      : validateDisplayName(l10n, _nameCtrl.text),
                   onFieldSubmitted: (_) => _next(),
                   onChanged: (_) => setState(() {}),
                 ),

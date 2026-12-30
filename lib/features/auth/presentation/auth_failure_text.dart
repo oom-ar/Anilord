@@ -16,7 +16,8 @@ String authFailureMessage(
   AuthUsernameTakenFailure() => l10n.authErrorUsernameTaken,
   AuthWeakPasswordFailure() => l10n.authErrorWeakPassword,
   AuthNetworkFailure() => l10n.authErrorNetwork,
-  AuthUserNotFoundFailure() => l10n.authErrorUserNotFound,
+  // Never confirm whether an address has an account.
+  AuthUserNotFoundFailure() => l10n.authErrorInvalidCredentials,
   AuthUnknownFailure() => l10n.authErrorUnknown,
   AuthTransientFailure() => l10n.authErrorTransient,
   AuthGoogleSignInFailure() => l10n.authErrorGoogleSignIn,
@@ -86,7 +87,9 @@ ToastMessage authFailureToast(
       ),
       AuthNetworkFailure() ||
       AuthGoogleNetworkFailure() => const ToastMessage(ToastKey.errorOffline),
-      AuthUserNotFoundFailure() => const ToastMessage(ToastKey.authUserNotFound),
+      AuthUserNotFoundFailure() => const ToastMessage(
+        ToastKey.authWrongCredentials,
+      ),
       AuthUnknownFailure() => const ToastMessage(ToastKey.errorUnknown),
       AuthTransientFailure() ||
       AuthTooManyRequestsFailure() => const ToastMessage(ToastKey.errorBusy),

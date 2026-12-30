@@ -192,22 +192,23 @@ class AppLocalizationsEn extends AppLocalizations {
       'The email or password is incorrect.';
 
   @override
-  String get authErrorEmailInUse => 'That email is already registered.';
+  String get authErrorEmailInUse =>
+      'This email cannot be used for a new account. Try signing in, or use a different email.';
 
   @override
   String get authEmailInUseSignIn =>
-      'This email is already registered. Please sign in.';
+      'This email is not available for a new account. If you already have one, sign in with it.';
 
   @override
   String get emailChangeTaken =>
-      'This email belongs to another account. Choose a different one.';
+      'This email is not available. Choose a different one.';
 
   @override
-  String get registerEmailInUseResumeTitle => 'An unfinished registration?';
+  String get registerEmailInUseResumeTitle => 'Finishing a sign-up?';
 
   @override
   String get registerEmailInUseResumeBody =>
-      'Sign in with the same address and password to pick up the remaining steps.';
+      'If you started signing up earlier with this email, sign in with the same email and password to finish the remaining steps.';
 
   @override
   String get registerResumeAction => 'Sign in to finish it';
@@ -233,7 +234,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not connect. Check your connection and try again.';
 
   @override
-  String get authErrorUserNotFound => 'No account exists for that email.';
+  String get authErrorUserNotFound => 'Wrong email or password.';
 
   @override
   String get authErrorUnknown => 'Something went wrong. Try again.';
@@ -2791,7 +2792,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toastAuthWrongCredentials => 'Wrong email or password';
 
   @override
-  String get toastAuthEmailInUse => 'Email already registered';
+  String get toastAuthEmailInUse => 'That email cannot be used';
 
   @override
   String get toastAuthUsernameTaken => 'Username taken';
@@ -2800,7 +2801,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toastAuthWeakPassword => 'Password too weak';
 
   @override
-  String get toastAuthUserNotFound => 'Account not found';
+  String get toastAuthUserNotFound => 'Wrong email or password';
 
   @override
   String get toastAuthAgeRestricted => 'Age not eligible';

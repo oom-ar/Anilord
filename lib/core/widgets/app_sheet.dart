@@ -27,6 +27,19 @@ abstract final class AppSheets {
     return result;
   }
 
+  /// A popup opened from inside another popup (a date picker or a
+  /// confirmation on a sheet) must open at once. Waiting in the queue would
+  /// wait for the popup that asked for it, so its button would look dead.
+  /// Only popups opened from a page share the queue.
+  static Future<T?> _serialOrNested<T>(
+    BuildContext context,
+    Future<T?> Function() open,
+  ) {
+    final ModalRoute<dynamic>? route = ModalRoute.of(context);
+    final bool nested = route is AppPopupRouteMarker || route is PopupRoute;
+    return nested ? open() : _serial(open);
+  }
+
   /// The raised surface of every popup: never the page colour, so a sheet or a
   /// dialog reads as floating above the page instead of touching it.
   static Color surfaceColor(ThemeData theme) {
@@ -73,12 +86,13 @@ abstract final class AppSheets {
     bool dismissible = true,
     bool showHeader = true,
   }) {
-    return _serial<T>(() {
+    return _serialOrNested<T>(context, () {
       if (!context.mounted) return Future<T?>.value();
       final ThemeData theme = Theme.of(context);
       return Navigator.of(context, rootNavigator: true).push<T>(
         AppSheetRoute<T>(
           barrierDismissible: dismissible,
+          swipeDismissible: dismissible,
           builder: (BuildContext sheetContext) => _AppSheetSurface(
             title: title,
             subtitle: subtitle,
@@ -101,12 +115,13 @@ abstract final class AppSheets {
     required WidgetBuilder builder,
     bool dismissible = true,
   }) {
-    return _serial<T>(() {
+    return _serialOrNested<T>(context, () {
       if (!context.mounted) return Future<T?>.value();
       final ThemeData theme = Theme.of(context);
       return Navigator.of(context, rootNavigator: true).push<T>(
         AppSheetRoute<T>(
           barrierDismissible: dismissible,
+          swipeDismissible: dismissible,
           builder: (BuildContext sheetContext) => _AppSheetSurface(
             title: '',
             subtitle: null,
@@ -129,7 +144,7 @@ abstract final class AppSheets {
     required WidgetBuilder builder,
     bool dismissible = true,
   }) {
-    return _serial<T>(() {
+    return _serialOrNested<T>(context, () {
       if (!context.mounted) return Future<T?>.value();
       final ThemeData theme = Theme.of(context);
       return showGeneralDialog<T>(
@@ -212,7 +227,7 @@ abstract final class AppSheets {
     bool destructive = false,
     bool dismissible = true,
   }) {
-    return _serial<T>(() {
+    return _serialOrNested<T>(context, () {
       if (!context.mounted) return Future<T?>.value();
       final ThemeData theme = Theme.of(context);
       final ColorScheme scheme = theme.colorScheme;
@@ -356,8 +371,8 @@ class AppSheetRoute<T> extends ModalSheetRoute<T>
     required super.builder,
     super.barrierDismissible,
     super.settings,
+    super.swipeDismissible = true,
   }) : super(
-         swipeDismissible: true,
          barrierColor: AppColors.transparent,
          transitionDuration: AppDurations.sheetOpen,
          transitionCurve: AppCurves.sheet,
