@@ -17,8 +17,13 @@ const Duration kLibraryDebounce = Duration(milliseconds: 1500);
 /// episode change, exit and backgrounding flush it immediately.
 const Duration kProgressMinInterval = Duration(seconds: 30);
 
-/// Statistics move at most every five minutes, plus on backgrounding.
-const Duration kStatsMinInterval = Duration(minutes: 5);
+/// Statistics move at most once a minute while watching, plus immediately on
+/// pause, episode change, exit and backgrounding.
+const Duration kStatsMinInterval = Duration(seconds: 60);
+
+/// The first statistics change after the app starts is pushed quickly instead
+/// of waiting a full interval.
+const Duration kStatsChangeDebounce = Duration(seconds: 2);
 
 /// Kept for source compatibility: «فوري» now uses the same low statistics
 /// cadence as the other active modes.

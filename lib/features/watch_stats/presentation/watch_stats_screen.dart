@@ -401,7 +401,7 @@ class _StatsData {
       episodes: episodes,
       completed: completed,
       inProgress: inProgress,
-      currentStreak: totals.currentStreak,
+      currentStreak: totals.currentStreakOn(DateTime.now()),
       longestStreak: totals.longestStreak,
       weekDots: weekDots,
       activityBars: bars,

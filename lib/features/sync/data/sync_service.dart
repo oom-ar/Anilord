@@ -1149,8 +1149,12 @@ class SyncService {
     final Duration interval = _stretch(kStatsMinInterval);
     final DateTime now = _clock().toUtc();
     final DateTime? last = _lastStatsPush?.toUtc();
-    Duration wait = interval;
-    if (last != null) {
+    Duration wait;
+    if (last == null) {
+      // Nothing pushed yet in this run: do not hold the first change for a
+      // full interval.
+      wait = kStatsChangeDebounce;
+    } else {
       final DateTime due = last.add(interval);
       wait = due.isAfter(now) ? due.difference(now) : Duration.zero;
     }

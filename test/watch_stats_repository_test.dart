@@ -115,4 +115,37 @@ void main() {
     expect(totals.currentStreak, 1);
     repo.dispose();
   });
+
+  test('a broken streak shows as zero on the current day', () async {
+    final WatchStatsTotals stale = WatchStatsTotals(
+      currentStreak: 4,
+      longestStreak: 4,
+      lastWatchDay: DateTime(2025, 1, 1),
+    );
+    expect(stale.currentStreakOn(DateTime(2025, 1, 3, 9)), 0);
+    expect(stale.currentStreakOn(DateTime(2025, 1, 2, 23)), 4);
+    expect(stale.currentStreakOn(DateTime(2025, 1, 1, 8)), 4);
+  });
+
+  test('a write from another repository instance reaches this one', () async {
+    final Box<dynamic> box = Hive.box<dynamic>('watch_stats');
+    final HiveWatchStatsRepository shown = HiveWatchStatsRepository(box);
+    final HiveWatchStatsRepository writer = HiveWatchStatsRepository(box);
+    final Future<WatchStatsTotals> next = shown.watchTotals().skip(1).first;
+    await writer.importRemote(
+      DailyWatchStats(
+        date: DateTime(2025, 1, 1),
+        watchedSeconds: 420,
+        episodes: 2,
+        hourSeconds: List<int>.filled(24, 0),
+      ),
+    );
+    final WatchStatsTotals totals = await next.timeout(
+      const Duration(seconds: 2),
+    );
+    expect(totals.totalWatchedSeconds, 420);
+    expect(totals.uniqueEpisodes, 2);
+    shown.dispose();
+    writer.dispose();
+  });
 }

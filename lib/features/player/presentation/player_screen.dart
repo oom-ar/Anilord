@@ -537,7 +537,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _cancelTimers();
-    _flushWatchStats();
+    _flushWatchStats(flush: true);
     for (final StreamSubscription<Object?> sub in _subscriptions) {
       sub.cancel();
     }
@@ -1278,7 +1278,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (!mounted) return;
     unawaited(_player.pause());
     unawaited(WakelockPlus.disable());
-    _flushWatchStats();
+    _flushWatchStats(flush: true);
     _statsCounting = false;
     _statsTick = null;
     _loadingServerIndex = null;
@@ -1573,13 +1573,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _statsCounting = true;
       _statsTick = DateTime.now();
     } else if (!shouldCount && _statsCounting) {
-      _flushWatchStats();
+      _flushWatchStats(flush: true);
       _statsCounting = false;
       _statsTick = null;
     }
   }
 
-  void _flushWatchStats() {
+  void _flushWatchStats({bool flush = false}) {
     if (!_statsCounting || _statsTick == null) return;
     final DateTime now = DateTime.now();
     final int seconds = now.difference(_statsTick!).inSeconds;
@@ -1587,8 +1587,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (seconds <= 0) return;
     final AnimeSummary? anime = _summary;
     if (anime == null) return;
-    unawaited(
-      ref
+    unawaited(_recordWatchSeconds(now, seconds, anime, flush));
+  }
+
+  /// Records the elapsed seconds, then (on pause, episode change, exit or
+  /// backgrounding) pushes them to the account right away instead of waiting
+  /// for the next periodic push.
+  Future<void> _recordWatchSeconds(
+    DateTime now,
+    int seconds,
+    AnimeSummary anime,
+    bool flush,
+  ) async {
+    try {
+      await ref
           .read(watchStatsRepositoryProvider)
           .recordSeconds(
             at: now,
@@ -1597,8 +1609,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             title: anime.title,
             coverUrl: anime.coverUrl,
             genres: anime.genres,
-          ),
-    );
+          );
+      if (flush) unawaited(ref.read(syncServiceProvider).flushStats());
+    } on Object {
+      // No account or the widgets are already gone during dispose.
+    }
   }
 
   void _markLibrary() {
@@ -1652,7 +1667,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   Future<void> _switchEpisode(Episode episode) async {
     if (episode.ref == _episodeRef) return;
-    _flushWatchStats();
+    _flushWatchStats(flush: true);
     _statsCounting = false;
     _statsTick = null;
     await _saveProgress(force: true);
@@ -2840,7 +2855,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (_exiting) return;
     _exiting = true;
     await _saveProgress(force: true);
-    _flushWatchStats();
+    _flushWatchStats(flush: true);
     try {
       await _player.pause();
     } on Object {

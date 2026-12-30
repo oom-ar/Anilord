@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:anilord/core/sources/models/anime_ref.dart';
 import 'package:anilord/features/watch_stats/domain/watch_stats_models.dart';
@@ -10,13 +11,32 @@ const int _streakThresholdSeconds = 300;
 
 class HiveWatchStatsRepository implements WatchStatsRepository {
   HiveWatchStatsRepository(this._box) {
-    _daily = _readDaily();
-    _totals = _readTotals();
-    _seen = <String>{...?(_box.get('seen_episodes') as List?)?.cast<String>()};
+    _reloadFromBox();
+    _snapshot = _captureSnapshot();
+    // Other parts of the app (backfill, scheduled sync) open the same box with
+    // their own repository instance. Reload when the box changes so every
+    // instance and its streams show the same totals.
+    _boxSub = _box.watch().listen((_) {
+      if (_persisting || _disposed) return;
+      _boxTimer?.cancel();
+      _boxTimer = Timer(const Duration(milliseconds: 5), () {
+        if (_persisting || _disposed || !_box.isOpen) return;
+        final String next = _captureSnapshot();
+        if (next == _snapshot) return;
+        _snapshot = next;
+        _reloadFromBox();
+        _emit();
+      });
+    });
     _emit();
   }
 
   final Box<dynamic> _box;
+  StreamSubscription<BoxEvent>? _boxSub;
+  Timer? _boxTimer;
+  String _snapshot = '';
+  bool _persisting = false;
+  bool _disposed = false;
 
   final StreamController<List<DailyWatchStats>> _dailyController =
       StreamController<List<DailyWatchStats>>.broadcast();
@@ -402,17 +422,19 @@ class HiveWatchStatsRepository implements WatchStatsRepository {
   }
 
   @override
-  int currentStreakNow() {
-    final DateTime today = _midnight(DateTime.now());
-    final DateTime? last = _totals.lastWatchDay;
-    if (last == null) return 0;
-    final DateTime lastMid = _midnight(last);
-    if (lastMid == today ||
-        lastMid == today.subtract(const Duration(days: 1))) {
-      return _totals.currentStreak;
-    }
-    return 0;
+  int currentStreakNow() => _totals.currentStreakOn(DateTime.now());
+
+  void _reloadFromBox() {
+    _daily = _readDaily();
+    _totals = _readTotals();
+    _seen = <String>{...?(_box.get('seen_episodes') as List?)?.cast<String>()};
   }
+
+  String _captureSnapshot() => jsonEncode(<Object?>[
+    _box.get('daily'),
+    _box.get('totals'),
+    _box.get('seen_episodes'),
+  ]);
 
   List<DailyWatchStats> _sortedDaily() {
     final List<DailyWatchStats> items = _daily.values.toList()
@@ -468,12 +490,18 @@ class HiveWatchStatsRepository implements WatchStatsRepository {
   }
 
   Future<void> _persist() async {
-    await _box.put('daily', <String, Object?>{
-      for (final MapEntry<String, DailyWatchStats> e in _daily.entries)
-        e.key: e.value.toJson(),
-    });
-    await _box.put('totals', _totals.toJson());
-    await _box.put('seen_episodes', _seen.toList());
+    _persisting = true;
+    try {
+      await _box.put('daily', <String, Object?>{
+        for (final MapEntry<String, DailyWatchStats> e in _daily.entries)
+          e.key: e.value.toJson(),
+      });
+      await _box.put('totals', _totals.toJson());
+      await _box.put('seen_episodes', _seen.toList());
+      _snapshot = _captureSnapshot();
+    } finally {
+      _persisting = false;
+    }
   }
 
   void _emit() {
@@ -506,11 +534,12 @@ class HiveWatchStatsRepository implements WatchStatsRepository {
       '${day.month.toString().padLeft(2, '0')}-'
       '${day.day.toString().padLeft(2, '0')}';
 
-  DateTime _midnight(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
-
   List<int> _zeroHours() => List<int>.filled(24, 0);
 
   void dispose() {
+    _disposed = true;
+    _boxTimer?.cancel();
+    _boxSub?.cancel();
     _dailyController.close();
     _totalsController.close();
   }

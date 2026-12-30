@@ -193,6 +193,18 @@ class WatchStatsTotals {
   final List<int> hourSeconds;
   final bool backfilled;
 
+  /// The streak as it stands on [now]: a run that ended before yesterday is
+  /// broken, even though the stored streak still counts it.
+  int currentStreakOn(DateTime now) {
+    final DateTime? last = lastWatchDay;
+    if (last == null) return 0;
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final DateTime lastDay = DateTime(last.year, last.month, last.day);
+    final DateTime yesterday = DateTime(now.year, now.month, now.day - 1);
+    if (lastDay == today || lastDay == yesterday) return currentStreak;
+    return 0;
+  }
+
   WatchStatsTotals copyWith({
     int? totalWatchedSeconds,
     int? uniqueEpisodes,

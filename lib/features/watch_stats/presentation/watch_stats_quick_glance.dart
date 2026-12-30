@@ -23,7 +23,7 @@ class WatchStatsQuickGlance extends ConsumerWidget {
     final totals = ref.watch(watchStatsTotalsProvider).asData?.value;
     final int seconds = totals?.totalWatchedSeconds ?? 0;
     final int episodes = totals?.uniqueEpisodes ?? 0;
-    final int streak = totals?.currentStreak ?? 0;
+    final int streak = totals?.currentStreakOn(DateTime.now()) ?? 0;
 
     final Widget card = Material(
       color: scheme.surfaceContainerHighest,
