@@ -625,38 +625,37 @@ service cloud.firestore {
     // Owner-only, verified-only, schema-versioned sync documents. Every write
     // carries server time as updatedAt; deletions travel as tombstones.
     match /users/{uid}/library/{docId} {
-      allow get, list: if isOwner(uid) && isVerified();
+      // Listing and deleting stays available to the owner even when the email
+      // is still unverified, so account deletion can clean up on any account.
+      // Creating or updating sync data still requires a verified token.
+      allow get, list, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
           && isVerified()
           && (validLibraryActive(request.resource.data)
               || validLibraryTombstone(request.resource.data));
-      allow delete: if isOwner(uid) && isVerified();
     }
 
     match /users/{uid}/progress/{docId} {
-      allow get, list: if isOwner(uid) && isVerified();
+      allow get, list, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
           && isVerified()
           && (validProgressActive(request.resource.data)
               || validProgressTombstone(request.resource.data));
-      allow delete: if isOwner(uid) && isVerified();
     }
 
     match /users/{uid}/stats/{dayKey} {
-      allow get, list: if isOwner(uid) && isVerified();
+      allow get, list, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
           && isVerified()
           && dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && validStats(request.resource.data);
-      allow delete: if isOwner(uid) && isVerified();
     }
 
     match /users/{uid}/settings/app {
-      allow get, list: if isOwner(uid) && isVerified();
+      allow get, list, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
           && isVerified()
           && validSettings(request.resource.data);
-      allow delete: if isOwner(uid) && isVerified();
     }
 
     // One document per handle. Listing is closed; a handle is claimed once,
