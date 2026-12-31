@@ -1685,7 +1685,6 @@ describe('public profiles, covers, favourites and weekly winners', () => {
 
   it('keeps admins console-only and lets only admins write a winner once', async () => {
     await seedComplete(aliceDb());
-    await seedComplete(bobDb());
     // No client can create, list or read another account's admin document;
     // the owner may only ask whether their own document exists.
     await assertFails(
