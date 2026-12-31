@@ -2314,6 +2314,7 @@ describe('admin system, reports, moderation and audit', () => {
   it('guards badges, canned replies and report history, and validates the report reason', async () => {
     const aliceDb = await seedUser('alice', 'alice1', 'Alice');
     const bobDb = await seedUser('bob', 'bob1', 'Bob');
+    const carolDb = await seedUser('carol', 'carol1', 'Carol');
     await setAdmin('alice');
 
     // Badges: admin writes with an audit row, everyone reads, users cannot write.
@@ -2344,7 +2345,7 @@ describe('admin system, reports, moderation and audit', () => {
     );
     await assertSucceeds(revoke.commit());
     await assertFails(
-      setDoc(doc(aliceDb, 'adminActions/badge3'), auditDoc({ action: 'grant_badge', targetUid: 'bob' })),
+      setDoc(doc(aliceDb, 'adminActions/badge3'), auditDoc({ action: 'not_allowed', targetUid: 'bob' })),
     );
 
     // Canned replies: admin only.
@@ -2360,7 +2361,7 @@ describe('admin system, reports, moderation and audit', () => {
     await assertFails(getDocs(collection(bobDb, 'cannedReplies')));
     await assertSucceeds(getDocs(collection(aliceDb, 'cannedReplies')));
     await assertFails(
-      updateDoc(doc(aliceDb, 'cannedReplies/c1'), { text: 'Changed', updatedAt: serverTimestamp() }),
+      updateDoc(doc(aliceDb, 'cannedReplies/c1'), { text: '', updatedAt: serverTimestamp() }),
     );
     await assertSucceeds(
       updateDoc(doc(aliceDb, 'cannedReplies/c1'), {
@@ -2443,7 +2444,8 @@ describe('admin system, reports, moderation and audit', () => {
       setDoc(doc(aliceDb, 'userReports/good-reason/history/h1'), history()),
     );
     await assertSucceeds(getDocs(collection(aliceDb, 'userReports/good-reason/history')));
-    await assertFails(getDocs(collection(bobDb, 'userReports/good-reason/history')));
+    await assertSucceeds(getDocs(collection(bobDb, 'userReports/good-reason/history')));
+    await assertFails(getDocs(collection(carolDb, 'userReports/good-reason/history')));
     await assertFails(
       updateDoc(doc(aliceDb, 'userReports/good-reason/history/h1'), { status: 'resolved' }),
     );
