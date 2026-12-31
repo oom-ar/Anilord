@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/core/updates/update_center.dart';
+import 'package:anilord/core/utils/preferences.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Watches `config/app` for the admin's minimum allowed version, but only
 /// after the backend is ready. It lives beside the content as an independent
@@ -91,9 +94,25 @@ class _UpdateConfigSyncState extends ConsumerState<UpdateConfigSync> {
       final Map<String, dynamic>? data = snap.data();
       if (data == null) return;
       final Object? raw = data['minimumVersion'];
-      if (raw is String) {
-        unawaited(UpdateCenter.instance.setMinimumVersion(raw));
+      if (raw is String) unawaited(_applyMinimumVersion(raw));
+    } on Object catch (error, stack) {
+      Backend.recordError(error, stack);
+    }
+  }
+
+  /// Saves the admin floor at once, even if the update state has not opened
+  /// its preference store yet, so it stays in force while Firebase is away.
+  Future<void> _applyMinimumVersion(String raw) async {
+    final String next = raw.trim();
+    if (next.isNotEmpty && !RegExp(r'^\d+\.\d+\.\d+$').hasMatch(next)) {
+      return;
+    }
+    try {
+      final SharedPreferences prefs = ref.read(sharedPreferencesProvider);
+      if ((prefs.getString(StorageKeys.minimumVersion) ?? '') != next) {
+        await prefs.setString(StorageKeys.minimumVersion, next);
       }
+      await UpdateCenter.instance.setMinimumVersion(next);
     } on Object catch (error, stack) {
       Backend.recordError(error, stack);
     }

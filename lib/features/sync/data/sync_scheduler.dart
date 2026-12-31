@@ -48,7 +48,8 @@ abstract final class SyncBackgroundRunner {
   /// so `currentUser` can still be null right after start-up. Wait briefly
   /// for the restored account instead of skipping the scheduled sync.
   static Future<User?> _currentUser() async {
-    final FirebaseAuth auth = FirebaseAuth.instance;
+    final FirebaseAuth? auth = Backend.authOrNull;
+    if (auth == null) return null;
     final User? current = auth.currentUser;
     if (current != null) return current;
     try {
@@ -99,6 +100,8 @@ abstract final class SyncBackgroundRunner {
     } on Object {
       return;
     }
+    final FirebaseFirestore? firestore = Backend.firestoreOrNull;
+    if (firestore == null) return;
     final HiveLibraryRepository library = HiveLibraryRepository(
       Hive.box<dynamic>('library_entries'),
     );
@@ -109,7 +112,7 @@ abstract final class SyncBackgroundRunner {
       Hive.box<dynamic>('watch_stats'),
     );
     final SyncService service = SyncService(
-      firestore: FirebaseFirestore.instance,
+      firestore: firestore,
       library: library,
       progress: progress,
       preferences: preferences,

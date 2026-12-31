@@ -102,15 +102,21 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
 
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(
     onResume: () {
-      _iconScheduler.onResumed();
-      ref.read(sourceConfigProvider.notifier).refreshIfStale();
+      _sideEffect(() async {
+        _iconScheduler.onResumed();
+        ref.read(sourceConfigProvider.notifier).refreshIfStale();
+      });
       // Returning from the install-permission page finishes the install
       // with the already downloaded file; a resume also re-checks reminders.
-      unawaited(UpdateDownloadManager.instance.resumePendingInstall());
-      unawaited(UpdateCenter.instance.tick());
+      _sideEffect(() async {
+        await UpdateDownloadManager.instance.resumePendingInstall();
+      });
+      _sideEffect(() => UpdateCenter.instance.tick());
       // A deleted or disabled account signs out on every device when that
       // device returns to the app.
-      unawaited(ref.read(authControllerProvider.notifier).revalidateSession());
+      _sideEffect(
+        () => ref.read(authControllerProvider.notifier).revalidateSession(),
+      );
       // Coming back to the app pulls what the other devices wrote meanwhile.
       _syncOnResume();
       final AppUser? publicUser = _publicProfileUser();
@@ -121,21 +127,22 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       }
       // A launch that lasted for hours still gets the newest episodes, instead
       // of waiting for the next periodic background check.
-      unawaited(
-        NotificationRunner.checkNow(ref.read(sharedPreferencesProvider))
-            .then((_) => _processSmartDownloads()),
+      _sideEffect(
+        () => NotificationRunner.checkNow(
+          ref.read(sharedPreferencesProvider),
+        ).then((_) => _processSmartDownloads()),
       );
     },
     onPause: () {
-      _iconScheduler.onPaused();
+      _sideEffect(() async {
+        _iconScheduler.onPaused();
+      });
       // Flush the content cache index while paused instead of on every read.
-      try {
+      _sideEffect(() async {
         final AnimeRepository repository = ref.read(animeRepositoryProvider);
-        unawaited(repository.flushCache());
+        await repository.flushCache();
         repository.logCollectionSizes();
-      } on Object {
-        // Nothing to flush before the content stack exists.
-      }
+      });
       if (_hasAccount()) {
         _sideEffect(() => ref.read(syncServiceProvider).onBackground());
       }
@@ -285,15 +292,19 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _openNotification();
       // Warms the downloader so interrupted episodes resume on start-up.
-      ref.read(downloadServiceProvider);
+      _sideEffect(() async {
+        ref.read(downloadServiceProvider);
+      });
       // An action pressed while the app was closed arrives before this
       // widget exists, so it is applied once the first frame is up.
       _applyDownloadIntent();
       _applyUpdateIntent();
-      unawaited(_processSmartDownloads());
+      _sideEffect(_processSmartDownloads);
       // The cold-start Application handles the icon; keep the desired mode in
       // step for the next background switch.
-      _iconScheduler.onThemeChanged(ref.read(themeControllerProvider).name);
+      _sideEffect(() async {
+        _iconScheduler.onThemeChanged(ref.read(themeControllerProvider).name);
+      });
     });
   }
 
@@ -352,7 +363,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
     final String? action = updateNotificationIntent.value;
     if (action == null) return;
     updateNotificationIntent.value = null;
-    unawaited(UpdateCenter.instance.handleNotificationAction(action));
+    _sideEffect(() => UpdateCenter.instance.handleNotificationAction(action));
   }
 
   /// A notification tapped while the app is running opens its own screen: the
@@ -360,11 +371,15 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
   void _openNotification() {
     final NotificationTarget? target = notificationIntent.value;
     if (target == null || !mounted) return;
-    final GoRouter router = ref.read(routerProvider);
-    // The splash decides where the entrance lands and reads the same target.
-    if (router.state.uri.path == AppRoutes.splash) return;
-    notificationIntent.value = null;
-    router.push(target.path);
+    try {
+      final GoRouter router = ref.read(routerProvider);
+      // The splash decides where the entrance lands and reads the same target.
+      if (router.state.uri.path == AppRoutes.splash) return;
+      notificationIntent.value = null;
+      router.push(target.path);
+    } on Object catch (error, stack) {
+      Backend.recordError(error, stack);
+    }
   }
 
   @override
