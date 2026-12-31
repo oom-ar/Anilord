@@ -154,7 +154,7 @@ class _SealPainter extends CustomPainter {
     final Paint ring = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = radius * 0.055
-      ..color = Colors.white.withValues(alpha: 0.28);
+      ..color = AppColors.mediaWhite.withValues(alpha: 0.28);
     canvas.drawCircle(center, radius * 0.74, ring);
 
     // Calm sheen clipped to the seal.
@@ -165,9 +165,9 @@ class _SealPainter extends CustomPainter {
       final Paint sheen = Paint()
         ..shader = LinearGradient(
           colors: <Color>[
-            Colors.white.withValues(alpha: 0),
-            Colors.white.withValues(alpha: 0.22),
-            Colors.white.withValues(alpha: 0),
+            AppColors.mediaWhite.withValues(alpha: 0),
+            AppColors.mediaWhite.withValues(alpha: 0.22),
+            AppColors.mediaWhite.withValues(alpha: 0),
           ],
         ).createShader(
           Rect.fromLTWH(x - radius * 0.7, 0, radius * 1.4, size.height),
@@ -184,7 +184,7 @@ class _SealPainter extends CustomPainter {
 
     // White check mark.
     final Paint check = Paint()
-      ..color = Colors.white
+      ..color = AppColors.mediaWhite
       ..style = PaintingStyle.stroke
       ..strokeWidth = radius * 0.19
       ..strokeCap = StrokeCap.round
@@ -271,8 +271,8 @@ class _AdminVerifiedBadgeState extends State<AdminVerifiedBadge>
         ? AppColors.verifiedBlueOnDark
         : AppColors.verifiedBlueOnLight;
     final Color lightBlue = dark
-        ? const Color(0xFF2E7BD6)
-        : const Color(0xFF4DA3FF);
+        ? AppColors.verifiedBlueDeepOnDark
+        : AppColors.verifiedBlueBrightOnLight;
     final Widget seal = AnimatedBuilder(
       animation: _controller,
       builder: (BuildContext context, Widget? child) {
@@ -503,7 +503,7 @@ class AdminPanelIcon extends StatelessWidget {
                   textAlign: TextAlign.center,
                   textDirection: TextDirection.ltr,
                   style: theme.textTheme.labelSmall?.copyWith(
-                    color: Colors.white,
+                    color: AppColors.mediaWhite,
                     fontWeight: FontWeight.w700,
                     height: 1.15,
                     fontSize: 10,

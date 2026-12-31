@@ -1,4 +1,5 @@
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
+import 'package:anilord/core/theme/app_colors.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One badge an admin can grant to an account. Colours stay away from the
@@ -16,8 +17,16 @@ class UserBadgeDef {
 }
 
 const List<UserBadgeDef> kUserBadgeDefs = <UserBadgeDef>[
-  UserBadgeDef(id: 'featured', light: Color(0xFF7C3AED), dark: Color(0xFFC4B5FD)),
-  UserBadgeDef(id: 'supporter', light: Color(0xFF0F8A6C), dark: Color(0xFF5FE0B8)),
+  UserBadgeDef(
+    id: 'featured',
+    light: AppColors.badgeFeaturedOnLight,
+    dark: AppColors.badgeFeaturedOnDark,
+  ),
+  UserBadgeDef(
+    id: 'supporter',
+    light: AppColors.badgeSupporterOnLight,
+    dark: AppColors.badgeSupporterOnDark,
+  ),
 ];
 
 UserBadgeDef? userBadgeDef(String id) {

@@ -116,6 +116,14 @@ abstract final class AppColors {
   static const Color verifiedBlueOnLight = Color(0xFF0A66C2);
   static const Color verifiedBlueOnDark = Color(0xFF4DA3FF);
   static const Color verifiedBlueShine = Color(0xFFD6ECFF);
+  static const Color verifiedBlueDeepOnDark = Color(0xFF2E7BD6);
+  static const Color verifiedBlueBrightOnLight = Color(0xFF4DA3FF);
+
+  /// User badges stay apart from the admin blue and the weekly gold.
+  static const Color badgeFeaturedOnLight = Color(0xFF7C3AED);
+  static const Color badgeFeaturedOnDark = Color(0xFFC4B5FD);
+  static const Color badgeSupporterOnLight = Color(0xFF0F8A6C);
+  static const Color badgeSupporterOnDark = Color(0xFF5FE0B8);
 
   /// Deterministic avatar fallback tints, one per initial letter.
   static const List<Color> avatarTints = <Color>[
