@@ -267,16 +267,6 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "username",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "publicProfiles",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
           "fieldPath": "visible",
           "order": "ASCENDING"
         },
