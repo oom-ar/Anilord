@@ -32,6 +32,7 @@ import 'package:anilord/features/auth/presentation/widgets/profile_photo.dart';
 import 'package:anilord/features/auth/presentation/widgets/username_field.dart';
 import 'package:anilord/features/devices/presentation/devices_sheet.dart';
 import 'package:anilord/features/profile/presentation/reauth_password_sheet.dart';
+import 'package:anilord/features/public_profile/presentation/public_account_section.dart';
 import 'package:anilord/features/settings/presentation/widgets/settings_group.dart';
 import 'package:anilord/features/sync/data/sync_providers.dart';
 import 'package:anilord/features/sync/data/sync_scheduler.dart';
@@ -975,6 +976,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ],
               ),
+              const PublicAccountSection(),
               SettingsSection(
                 title: l10n.securitySection,
                 children: <Widget>[

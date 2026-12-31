@@ -1370,7 +1370,56 @@ describe('cursor queries, tombstone cleanup and index declarations', () => {
     const raw = fs.readFileSync(path.join(__dirname, '..', 'firestore.indexes.json'), 'utf8');
     const config = JSON.parse(raw);
     assert.ok(Array.isArray(config.indexes));
-    assert.strictEqual(config.indexes.length, 0, 'no composite indexes are required');
+    const publicIndexes = config.indexes.filter(
+      (entry) => entry.collectionGroup === 'publicProfiles',
+    );
+    const hasFields = (fields) =>
+      publicIndexes.some(
+        (entry) =>
+          fields.every(
+            (field, index) =>
+              entry.fields[index]?.fieldPath === field.fieldPath &&
+              entry.fields[index]?.order === field.order,
+          ) && entry.fields.length === fields.length,
+      );
+    assert.ok(
+      hasFields([
+        { fieldPath: 'visible', order: 'ASCENDING' },
+        { fieldPath: 'hidden', order: 'ASCENDING' },
+        { fieldPath: 'weekKey', order: 'ASCENDING' },
+        { fieldPath: 'weeklySeconds', order: 'DESCENDING' },
+        { fieldPath: 'weeklyEpisodes', order: 'DESCENDING' },
+      ]),
+      'weekly hours leaderboard index is declared',
+    );
+    assert.ok(
+      hasFields([
+        { fieldPath: 'visible', order: 'ASCENDING' },
+        { fieldPath: 'hidden', order: 'ASCENDING' },
+        { fieldPath: 'weekKey', order: 'ASCENDING' },
+        { fieldPath: 'weeklyEpisodes', order: 'DESCENDING' },
+        { fieldPath: 'weeklySeconds', order: 'DESCENDING' },
+      ]),
+      'weekly episodes leaderboard index is declared',
+    );
+    assert.ok(
+      hasFields([
+        { fieldPath: 'visible', order: 'ASCENDING' },
+        { fieldPath: 'hidden', order: 'ASCENDING' },
+        { fieldPath: 'totalSeconds', order: 'DESCENDING' },
+        { fieldPath: 'totalEpisodes', order: 'DESCENDING' },
+      ]),
+      'all-time hours leaderboard index is declared',
+    );
+    assert.ok(
+      hasFields([
+        { fieldPath: 'visible', order: 'ASCENDING' },
+        { fieldPath: 'hidden', order: 'ASCENDING' },
+        { fieldPath: 'totalEpisodes', order: 'DESCENDING' },
+        { fieldPath: 'totalSeconds', order: 'DESCENDING' },
+      ]),
+      'all-time episodes leaderboard index is declared',
+    );
     const overrides = new Map(
       (config.fieldOverrides || []).map((entry) => [entry.collectionGroup, entry]),
     );
@@ -1383,6 +1432,324 @@ describe('cursor queries, tombstone cleanup and index declarations', () => {
       );
       assert.ok(asc, `${name}.updatedAt has an ascending collection index`);
     }
+  });
+});
+
+describe('public profiles, covers, favourites and weekly winners', () => {
+  function publicProfileDoc(overrides = {}) {
+    return {
+      uid: 'alice',
+      username: 'alice1',
+      displayName: 'Alice',
+      avatar: '',
+      bio: 'Anime fan',
+      joinedAt: Timestamp.fromDate(new Date(Date.now() - 30 * DAY_MS)),
+      topGenres: ['Action'],
+      totalSeconds: 1000,
+      totalEpisodes: 2,
+      weeklySeconds: 300,
+      weeklyEpisodes: 1,
+      prevWeekSeconds: 100,
+      prevWeekEpisodes: 1,
+      weekKey: '2026-12-26',
+      prevWeekKey: '2026-12-19',
+      visible: true,
+      hidden: false,
+      showLibrary: false,
+      librarySections: ['watching'],
+      schemaVersion: 1,
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  async function seedPublic(overrides = {}) {
+    const db = aliceDb();
+    await seedComplete(db);
+    await setDoc(doc(db, 'publicProfiles/alice'), publicProfileDoc(overrides));
+  }
+
+  function favoriteDoc(overrides = {}) {
+    return {
+      title: 'One Piece',
+      coverUrl: 'https://example.com/a.jpg',
+      section: 'watching',
+      ref: 'eyJzIjoicyIsImsiOiJrIn0',
+      addedAt: 1766700000000,
+      schemaVersion: 1,
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  function winnerDoc(overrides = {}) {
+    return {
+      uid: 'alice',
+      username: 'alice1',
+      displayName: 'Alice',
+      avatar: '',
+      weekKey: '2026-12-19',
+      weeklySeconds: 3600,
+      weeklyEpisodes: 2,
+      createdAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  it('accepts the owner profile and reads it for signed-in users only while public', async () => {
+    await seedPublic();
+    await assertSucceeds(getDoc(doc(aliceDb(), 'publicProfiles/alice')));
+    await assertSucceeds(getDoc(doc(bobDb(), 'publicProfiles/alice')));
+    await assertFails(getDoc(doc(anonymous().firestore(), 'publicProfiles/alice')));
+    await assertFails(
+      getDocs(
+        query(
+          collection(anonymous().firestore(), 'publicProfiles'),
+          where('visible', '==', true),
+          where('hidden', '==', false),
+        ),
+      ),
+    );
+
+    // Turning visibility off hides the document from other accounts.
+    await assertSucceeds(
+      updateDoc(doc(aliceDb(), 'publicProfiles/alice'), {
+        visible: false,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(getDoc(doc(bobDb(), 'publicProfiles/alice')));
+    await assertSucceeds(getDoc(doc(aliceDb(), 'publicProfiles/alice')));
+    const visibleList = await assertSucceeds(
+      getDocs(
+        query(
+          collection(bobDb(), 'publicProfiles'),
+          where('visible', '==', true),
+          where('hidden', '==', false),
+        ),
+      ),
+    );
+    assert.strictEqual(visibleList.size, 0);
+  });
+
+  it('never lets the owner write another profile or change hidden', async () => {
+    await seedPublic();
+    await assertFails(
+      setDoc(doc(bobDb(), 'publicProfiles/bob'), publicProfileDoc({ uid: 'bob', username: 'bob1' })),
+    );
+    await assertFails(
+      setDoc(doc(bobDb(), 'publicProfiles/alice'), publicProfileDoc({ uid: 'bob' })),
+    );
+    await assertFails(
+      updateDoc(doc(aliceDb(), 'publicProfiles/alice'), {
+        hidden: true,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(aliceDb(), 'publicProfiles/other'), publicProfileDoc({ uid: 'other', username: 'other1' })),
+    );
+  });
+
+  it('rejects a hidden profile at creation and malformed shapes', async () => {
+    await seedComplete(aliceDb());
+    const db = aliceDb();
+    await assertFails(setDoc(doc(db, 'publicProfiles/alice'), publicProfileDoc({ hidden: true })));
+    await assertFails(setDoc(doc(db, 'publicProfiles/alice'), publicProfileDoc({ extra: true })));
+    await assertFails(setDoc(doc(db, 'publicProfiles/alice'), publicProfileDoc({ weekKey: '12-26' })));
+    await assertFails(setDoc(doc(db, 'publicProfiles/alice'), publicProfileDoc({ bio: 'x'.repeat(151) })));
+    await assertFails(
+      setDoc(doc(db, 'publicProfiles/alice'), publicProfileDoc({ topGenres: ['a', 'b', 'c', 'd'] })),
+    );
+    await assertFails(
+      setDoc(doc(db, 'publicProfiles/alice'), publicProfileDoc({ avatar: 'x'.repeat(42001) })),
+    );
+    await assertFails(
+      setDoc(doc(db, 'publicProfiles/alice'), publicProfileDoc({ librarySections: ['hidden'] })),
+    );
+    await assertFails(
+      setDoc(doc(db, 'publicProfiles/alice'), publicProfileDoc({ updatedAt: clientTime() })),
+    );
+    // A profile claiming more hours than its account lifetime is refused.
+    await assertFails(
+      setDoc(
+        doc(db, 'publicProfiles/alice'),
+        publicProfileDoc({
+          joinedAt: Timestamp.fromDate(new Date(Date.now() - 60 * 1000)),
+          totalSeconds: 100000,
+        }),
+      ),
+    );
+  });
+
+  it('caps stat jumps by the time elapsed since the last update', async () => {
+    await seedPublic();
+    const db = aliceDb();
+    const ref = doc(db, 'publicProfiles/alice');
+    // A large jump right away is refused for both hours and episodes.
+    await assertFails(
+      updateDoc(ref, { totalSeconds: 1000 + 3600, updatedAt: serverTimestamp() }),
+    );
+    await assertFails(
+      updateDoc(ref, { totalEpisodes: 2 + 50, updatedAt: serverTimestamp() }),
+    );
+    // A small change inside the margin passes.
+    await assertSucceeds(
+      updateDoc(ref, { totalSeconds: 1000 + 600, updatedAt: serverTimestamp() }),
+    );
+    await assertSucceeds(
+      updateDoc(ref, { totalEpisodes: 2 + 5, updatedAt: serverTimestamp() }),
+    );
+    // Decreasing totals or same-week weekly values is refused.
+    await assertFails(
+      updateDoc(ref, { totalSeconds: 500, updatedAt: serverTimestamp() }),
+    );
+    await assertFails(
+      updateDoc(ref, { weeklySeconds: 100, updatedAt: serverTimestamp() }),
+    );
+    // A new week may reset the weekly counters and move forward only.
+    await assertSucceeds(
+      updateDoc(ref, {
+        weekKey: '2027-01-02',
+        prevWeekKey: '2026-12-26',
+        weeklySeconds: 0,
+        weeklyEpisodes: 0,
+        prevWeekSeconds: 300,
+        prevWeekEpisodes: 1,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(ref, { weekKey: '2026-12-26', updatedAt: serverTimestamp() }),
+    );
+  });
+
+  it('stores the cover separately with its size limit and visibility', async () => {
+    await seedPublic();
+    const db = aliceDb();
+    const cover = doc(db, 'publicProfiles/alice/cover/main');
+    await assertSucceeds(
+      setDoc(cover, { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp() }),
+    );
+    await assertSucceeds(getDoc(doc(bobDb(), 'publicProfiles/alice/cover/main')));
+    await assertFails(
+      setDoc(cover, { data: `data:image/jpeg;base64,${'x'.repeat(275001)}`, updatedAt: serverTimestamp() }),
+    );
+    await assertFails(
+      setDoc(cover, { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp(), extra: true }),
+    );
+    await assertFails(
+      setDoc(doc(bobDb(), 'publicProfiles/alice/cover/main'), {
+        data: 'data:image/jpeg;base64,AAAA',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(getDoc(doc(anonymous().firestore(), 'publicProfiles/alice/cover/main')));
+    await assertSucceeds(
+      updateDoc(doc(db, 'publicProfiles/alice'), { visible: false, updatedAt: serverTimestamp() }),
+    );
+    await assertFails(getDoc(doc(bobDb(), 'publicProfiles/alice/cover/main')));
+    await assertSucceeds(deleteDoc(cover));
+  });
+
+  it('validates public favourites and hides them with the profile', async () => {
+    await seedPublic({ showLibrary: true });
+    const db = aliceDb();
+    const ref = doc(db, 'publicProfiles/alice/favorites/fav1');
+    await assertSucceeds(setDoc(ref, favoriteDoc()));
+    await assertSucceeds(getDoc(doc(bobDb(), 'publicProfiles/alice/favorites/fav1')));
+    await assertFails(
+      setDoc(doc(db, 'publicProfiles/alice/favorites/bad1'), favoriteDoc({ section: 'hidden' })),
+    );
+    await assertFails(
+      setDoc(doc(db, 'publicProfiles/alice/favorites/bad2'), favoriteDoc({ extra: true })),
+    );
+    await assertFails(
+      setDoc(doc(db, 'publicProfiles/alice/favorites/bad3'), favoriteDoc({ title: '' })),
+    );
+    await assertFails(
+      setDoc(doc(db, 'publicProfiles/alice/favorites/bad4'), favoriteDoc({ updatedAt: clientTime() })),
+    );
+    await assertFails(
+      setDoc(doc(bobDb(), 'publicProfiles/alice/favorites/fav2'), favoriteDoc()),
+    );
+    await assertFails(
+      getDoc(doc(anonymous().firestore(), 'publicProfiles/alice/favorites/fav1')),
+    );
+    await assertSucceeds(
+      updateDoc(doc(db, 'publicProfiles/alice'), { visible: false, updatedAt: serverTimestamp() }),
+    );
+    await assertFails(getDoc(doc(bobDb(), 'publicProfiles/alice/favorites/fav1')));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  it('keeps admins console-only and lets only admins write a winner once', async () => {
+    await seedComplete(aliceDb());
+    await seedComplete(bobDb());
+    // No client can create or read/list an admin document.
+    await assertFails(
+      setDoc(doc(aliceDb(), 'admins/alice'), { addedAt: serverTimestamp() }),
+    );
+    await assertFails(getDoc(doc(aliceDb(), 'admins/alice')));
+    await assertFails(getDocs(collection(aliceDb(), 'admins')));
+
+    const winnerRef = doc(aliceDb(), 'weeklyWinners/2026-12-19');
+    await assertFails(setDoc(winnerRef, winnerDoc()));
+
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'admins/alice'), {
+        addedAt: Timestamp.fromDate(new Date()),
+      });
+    });
+    await assertSucceeds(getDoc(doc(aliceDb(), 'admins/alice')));
+    await assertFails(getDoc(doc(bobDb(), 'admins/alice')));
+
+    await assertSucceeds(setDoc(winnerRef, winnerDoc()));
+    await assertSucceeds(getDoc(doc(bobDb(), 'weeklyWinners/2026-12-19')));
+    await assertSucceeds(getDocs(collection(bobDb(), 'weeklyWinners')));
+    await assertFails(getDoc(doc(anonymous().firestore(), 'weeklyWinners/2026-12-19')));
+    // The winner document is written once and never updated.
+    await assertFails(updateDoc(winnerRef, { weeklySeconds: 9999 }));
+    await assertFails(setDoc(winnerRef, winnerDoc({ weeklySeconds: 7200 })));
+    // A non-admin can neither create nor delete it.
+    await assertFails(
+      setDoc(doc(bobDb(), 'weeklyWinners/2026-12-12'), winnerDoc({ weekKey: '2026-12-12' })),
+    );
+    await assertFails(deleteDoc(doc(bobDb(), 'weeklyWinners/2026-12-19')));
+    // The winner can delete the badge with their account.
+    await assertSucceeds(deleteDoc(winnerRef));
+  });
+
+  it('rejects malformed weekly winners even from an admin', async () => {
+    await seedComplete(aliceDb());
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'admins/alice'), {
+        addedAt: Timestamp.fromDate(new Date()),
+      });
+    });
+    const db = aliceDb();
+    await assertFails(
+      setDoc(doc(db, 'weeklyWinners/bad-key'), winnerDoc({ weekKey: 'bad-key' })),
+    );
+    await assertFails(
+      setDoc(doc(db, 'weeklyWinners/2026-12-19'), winnerDoc({ weekKey: '2026-12-12' })),
+    );
+    await assertFails(
+      setDoc(doc(db, 'weeklyWinners/2026-12-19'), winnerDoc({ extra: true })),
+    );
+    await assertFails(
+      setDoc(doc(db, 'weeklyWinners/2026-12-19'), winnerDoc({ createdAt: clientTime() })),
+    );
+    await assertFails(
+      setDoc(doc(db, 'weeklyWinners/2026-12-19'), winnerDoc({ weeklySeconds: 900000 })),
+    );
+  });
+
+  it('lets the owner delete the public profile and denies other accounts', async () => {
+    await seedPublic();
+    await assertFails(deleteDoc(doc(bobDb(), 'publicProfiles/alice')));
+    await assertSucceeds(deleteDoc(doc(aliceDb(), 'publicProfiles/alice')));
+    await assertSucceeds(getDoc(doc(aliceDb(), 'publicProfiles/alice')));
   });
 });
 

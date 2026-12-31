@@ -102,6 +102,12 @@ abstract final class AppColors {
   static const Color splashDark = Color(0xFF000000);
   static const Color surfaceOnLight = Color(0xFFFFFFFF);
 
+  /// Leaderboard podium and iron badges.
+  static const Color podiumGold = Color(0xFFD4A017);
+  static const Color podiumSilver = Color(0xFF9AA4AE);
+  static const Color podiumBronze = Color(0xFFB87333);
+  static const Color ironBadge = Color(0xFF7A7F87);
+
   /// Deterministic avatar fallback tints, one per initial letter.
   static const List<Color> avatarTints = <Color>[
     Color(0xFF7F8C99),

@@ -30,7 +30,7 @@ class WatchStatsQuickGlance extends ConsumerWidget {
       borderRadius: AppRadii.largeShape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => context.push(AppRoutes.watchStats),
+        onTap: () => context.push(AppRoutes.leaderboard),
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,

@@ -1530,5 +1530,95 @@
         "type": "String"
       }
     }
+  },
+  "publicAccountSection": "Public account",
+  "@publicAccountSection": {},
+  "publicVisibleLabel": "Visible to everyone",
+  "@publicVisibleLabel": {},
+  "publicCoverLabel": "Cover image",
+  "@publicCoverLabel": {},
+  "publicCoverAdd": "Add cover",
+  "@publicCoverAdd": {},
+  "publicCoverChange": "Change cover",
+  "@publicCoverChange": {},
+  "publicCoverRemove": "Remove cover",
+  "@publicCoverRemove": {},
+  "publicCoverTooLarge": "Could not compress the cover",
+  "@publicCoverTooLarge": {},
+  "publicBioLabel": "Bio",
+  "@publicBioLabel": {},
+  "publicBioTitle": "Edit bio",
+  "@publicBioTitle": {},
+  "publicLibraryLabel": "Show my library",
+  "@publicLibraryLabel": {},
+  "publicLibrarySectionsLabel": "Shown sections",
+  "@publicLibrarySectionsLabel": {},
+  "publicLibraryAll": "All",
+  "@publicLibraryAll": {},
+  "publicPreviewAction": "Preview my public page",
+  "@publicPreviewAction": {},
+  "publicPageTitle": "Public profile",
+  "@publicPageTitle": {},
+  "publicPageClosed": "This public page is not available.",
+  "@publicPageClosed": {},
+  "publicSignInRequired": "Sign in to view public profiles.",
+  "@publicSignInRequired": {},
+  "publicJoinedSince": "Member since {date}",
+  "@publicJoinedSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "publicStatRank": "Rank",
+  "@publicStatRank": {},
+  "publicStatEpisodes": "Episodes",
+  "@publicStatEpisodes": {},
+  "publicStatHours": "Hours",
+  "@publicStatHours": {},
+  "publicTopGenres": "Top genres",
+  "@publicTopGenres": {},
+  "publicBadgesTitle": "Badges",
+  "@publicBadgesTitle": {},
+  "publicWeeklyChampion": "Weekly champion",
+  "@publicWeeklyChampion": {},
+  "publicFavoritesTitle": "Favorites",
+  "@publicFavoritesTitle": {},
+  "publicFavoritesEmpty": "No titles to show yet.",
+  "@publicFavoritesEmpty": {},
+  "publicLeaderboardTitle": "Leaderboard",
+  "@publicLeaderboardTitle": {},
+  "leaderboardHoursTab": "Watch hours",
+  "@leaderboardHoursTab": {},
+  "leaderboardEpisodesTab": "Episodes",
+  "@leaderboardEpisodesTab": {},
+  "leaderboardWeekly": "Weekly",
+  "@leaderboardWeekly": {},
+  "leaderboardAllTime": "All time",
+  "@leaderboardAllTime": {},
+  "leaderboardResetsIn": "Resets in {time}",
+  "@leaderboardResetsIn": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "leaderboardFewerThanTen": "Fewer than 10 users are ranked.",
+  "@leaderboardFewerThanTen": {},
+  "leaderboardEmpty": "No rankings yet.",
+  "@leaderboardEmpty": {},
+  "leaderboardOffline": "No internet connection.",
+  "@leaderboardOffline": {},
+  "leaderboardSignInRequired": "Sign in to see the leaderboard.",
+  "@leaderboardSignInRequired": {},
+  "leaderboardRank": "Rank {rank}",
+  "@leaderboardRank": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      }
+    }
   }
 }

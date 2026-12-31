@@ -26,6 +26,8 @@ import 'package:anilord/features/notifications/presentation/notifications_screen
 import 'package:anilord/features/player/domain/player_launch.dart';
 import 'package:anilord/features/player/presentation/player_screen.dart';
 import 'package:anilord/features/profile/presentation/profile_screen.dart';
+import 'package:anilord/features/public_profile/presentation/leaderboard_screen.dart';
+import 'package:anilord/features/public_profile/presentation/public_profile_screen.dart';
 import 'package:anilord/features/settings/presentation/legal_screens.dart';
 import 'package:anilord/features/settings/presentation/settings_screen.dart';
 import 'package:anilord/features/setup/presentation/setup_screen.dart';
@@ -50,7 +52,9 @@ abstract final class AppRoutes {
   static const String library = '/library';
   static const String settings = '/settings';
   static const String watchStats = '/stats';
+  static const String leaderboard = '/leaderboard';
   static const String profile = '/profile';
+  static const String publicProfile = '/u/:uid';
   static const String notifications = '/notifications';
   static const String setup = '/setup';
   static const String privacy = '/privacy';
@@ -304,6 +308,24 @@ final routerProvider = Provider<GoRouter>((ref) {
             AppPageTransitions.page(
               state: state,
               child: const WatchStatsScreen(),
+            ),
+      ),
+      GoRoute(
+        path: AppRoutes.leaderboard,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            AppPageTransitions.page(
+              state: state,
+              child: const LeaderboardScreen(),
+            ),
+      ),
+      GoRoute(
+        path: AppRoutes.publicProfile,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            AppPageTransitions.page(
+              state: state,
+              child: PublicProfileScreen(
+                uid: state.pathParameters['uid'] ?? '',
+              ),
             ),
       ),
       GoRoute(

@@ -102,6 +102,145 @@ service cloud.firestore {
       return 'updatedAt' in data && atServerTime(data.updatedAt);
     }
 
+    // ------------------------------------------------ public profiles
+
+    function validWeekKey(value) {
+      return value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function validTopGenres(value) {
+      return value is list
+          && value.size() <= 3
+          && (value.size() < 1 || validString(value[0], 1, 40))
+          && (value.size() < 2 || validString(value[1], 1, 40))
+          && (value.size() < 3 || validString(value[2], 1, 40));
+    }
+
+    function validLibrarySections(value) {
+      return value is list
+          && value.size() <= 4
+          && (value.size() < 1 || value[0] in ['watching', 'later', 'completed', 'soon'])
+          && (value.size() < 2 || value[1] in ['watching', 'later', 'completed', 'soon'])
+          && (value.size() < 3 || value[2] in ['watching', 'later', 'completed', 'soon'])
+          && (value.size() < 4 || value[3] in ['watching', 'later', 'completed', 'soon']);
+    }
+
+    function validPublicAvatar(value) {
+      return value is string
+          && value.size() <= 42000
+          && (value == '' || value.matches('^data:image/.*'));
+    }
+
+    function publicProfileKeys() {
+      return [
+        'uid', 'username', 'displayName', 'avatar', 'bio', 'joinedAt',
+        'topGenres', 'totalSeconds', 'totalEpisodes', 'weeklySeconds',
+        'weeklyEpisodes', 'prevWeekSeconds', 'prevWeekEpisodes', 'weekKey',
+        'prevWeekKey', 'visible', 'hidden', 'showLibrary', 'librarySections',
+        'schemaVersion', 'updatedAt'
+      ];
+    }
+
+    function validPublicProfileFields(data, uid) {
+      return data.keys().hasOnly(publicProfileKeys())
+          && data.keys().hasAll(publicProfileKeys())
+          && data.size() == 21
+          && data.uid == uid
+          && data.username is string
+          && data.username.size() >= 3
+          && data.username.size() <= 20
+          && data.username.matches('^[a-z][a-z0-9._]*$')
+          && data.username.matches('.*[a-z0-9]$')
+          && validString(data.displayName, 1, 30)
+          && validPublicAvatar(data.avatar)
+          && validString(data.bio, 0, 150)
+          && data.joinedAt is timestamp
+          && data.joinedAt.toMillis() <= request.time.toMillis()
+          && validTopGenres(data.topGenres)
+          && data.totalSeconds is int
+          && data.totalSeconds >= 0
+          && data.totalSeconds <= 1000000000
+          && data.totalEpisodes is int
+          && data.totalEpisodes >= 0
+          && data.totalEpisodes <= 1000000
+          && data.weeklySeconds is int
+          && data.weeklySeconds >= 0
+          && data.weeklySeconds <= 604800
+          && data.weeklyEpisodes is int
+          && data.weeklyEpisodes >= 0
+          && data.weeklyEpisodes <= 10000
+          && data.prevWeekSeconds is int
+          && data.prevWeekSeconds >= 0
+          && data.prevWeekSeconds <= 604800
+          && data.prevWeekEpisodes is int
+          && data.prevWeekEpisodes >= 0
+          && data.prevWeekEpisodes <= 10000
+          && validWeekKey(data.weekKey)
+          && validWeekKey(data.prevWeekKey)
+          && data.visible is bool
+          && data.hidden is bool
+          && data.showLibrary is bool
+          && validLibrarySections(data.librarySections)
+          && data.schemaVersion is int
+          && data.schemaVersion == 1
+          && serverUpdatedAt(data);
+    }
+
+    function validPublicProfileUpdate(data) {
+      return data.totalSeconds >= resource.data.totalSeconds
+          && (data.totalSeconds - resource.data.totalSeconds) * 1000
+              <= request.time.toMillis() - resource.data.updatedAt.toMillis() + 1800000
+          && data.totalEpisodes >= resource.data.totalEpisodes
+          && (data.totalEpisodes - resource.data.totalEpisodes) * 60000
+              <= request.time.toMillis() - resource.data.updatedAt.toMillis() + 1200000
+          && (
+            data.weekKey == resource.data.weekKey
+              ? (
+                data.weeklySeconds >= resource.data.weeklySeconds
+                && (data.weeklySeconds - resource.data.weeklySeconds) * 1000
+                    <= request.time.toMillis() - resource.data.updatedAt.toMillis() + 1800000
+                && data.weeklyEpisodes >= resource.data.weeklyEpisodes
+                && (data.weeklyEpisodes - resource.data.weeklyEpisodes) * 60000
+                    <= request.time.toMillis() - resource.data.updatedAt.toMillis() + 1200000
+              )
+              : data.weekKey > resource.data.weekKey
+          );
+    }
+
+    function publicProfileIsListed(uid) {
+      return exists(/databases/$(database)/documents/publicProfiles/$(uid))
+          && get(/databases/$(database)/documents/publicProfiles/$(uid)).data.visible == true
+          && get(/databases/$(database)/documents/publicProfiles/$(uid)).data.hidden == false;
+    }
+
+    function validWeeklyWinner(data, weekKey) {
+      return data.keys().hasOnly([
+               'uid', 'username', 'displayName', 'avatar', 'weekKey',
+               'weeklySeconds', 'weeklyEpisodes', 'createdAt'
+             ])
+          && data.keys().hasAll([
+               'uid', 'username', 'displayName', 'avatar', 'weekKey',
+               'weeklySeconds', 'weeklyEpisodes', 'createdAt'
+             ])
+          && data.size() == 8
+          && validString(data.uid, 1, 128)
+          && data.username is string
+          && data.username.size() >= 3
+          && data.username.size() <= 20
+          && data.username.matches('^[a-z][a-z0-9._]*$')
+          && data.username.matches('.*[a-z0-9]$')
+          && validString(data.displayName, 1, 30)
+          && validPublicAvatar(data.avatar)
+          && data.weekKey == weekKey
+          && data.weeklySeconds is int
+          && data.weeklySeconds >= 0
+          && data.weeklySeconds <= 604800
+          && data.weeklyEpisodes is int
+          && data.weeklyEpisodes >= 0
+          && data.weeklyEpisodes <= 10000
+          && atServerTime(data.createdAt);
+    }
+
     // ---------------------------------------------------------- library
 
     function validLibraryActive(data) {
@@ -781,7 +920,99 @@ service cloud.firestore {
       allow update: if false;
     }
 
-    // Problem reports: signed-in, create only, never read back. One schema
+    // Public profile: one document per account, written by its owner only.
+    // hidden is never user-writable, the read is closed to guests and to
+    // hidden or invisible profiles, and stat jumps are capped by elapsed time.
+    match /publicProfiles/{uid} {
+      allow get: if signedIn()
+          && (resource == null
+              || isOwner(uid)
+              || (resource.data.visible == true && resource.data.hidden == false));
+      allow list: if signedIn()
+          && resource.data.visible == true
+          && resource.data.hidden == false;
+
+      allow create: if isOwner(uid)
+          && validPublicProfileFields(request.resource.data, uid)
+          && request.resource.data.hidden == false
+          && request.resource.data.totalSeconds * 1000
+              <= request.time.toMillis() - request.resource.data.joinedAt.toMillis() + 1800000;
+
+      allow update: if isOwner(uid)
+          && validPublicProfileFields(request.resource.data, uid)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.joinedAt == resource.data.joinedAt
+          && request.resource.data.hidden == resource.data.hidden
+          && validPublicProfileUpdate(request.resource.data);
+
+      allow delete: if isOwner(uid);
+
+      // The cover lives in its own document so the profile stays light.
+      match /cover/{docId} {
+        allow get, list: if signedIn()
+            && (isOwner(uid) || publicProfileIsListed(uid));
+        allow create, update: if isOwner(uid)
+            && docId == 'main'
+            && request.resource.data.keys().hasOnly(['data', 'updatedAt'])
+            && request.resource.data.keys().hasAll(['data', 'updatedAt'])
+            && request.resource.data.size() == 2
+            && request.resource.data.data is string
+            && request.resource.data.data.size() >= 1
+            && request.resource.data.data.size() <= 275000
+            && request.resource.data.data.matches('^data:image/.*')
+            && atServerTime(request.resource.data.updatedAt);
+        allow delete: if isOwner(uid);
+      }
+
+      // Public favourites: selected library titles, no adult works, no source
+      // names and no private fields.
+      match /favorites/{favId} {
+        allow get, list: if signedIn()
+            && (isOwner(uid) || publicProfileIsListed(uid));
+        allow create, update: if isOwner(uid)
+            && request.resource.data.keys().hasOnly([
+                 'title', 'coverUrl', 'section', 'ref', 'addedAt',
+                 'schemaVersion', 'updatedAt'
+               ])
+            && request.resource.data.keys().hasAll([
+                 'title', 'coverUrl', 'section', 'ref', 'addedAt',
+                 'schemaVersion', 'updatedAt'
+               ])
+            && request.resource.data.size() == 7
+            && validString(request.resource.data.title, 1, 200)
+            && validString(request.resource.data.coverUrl, 0, 500)
+            && request.resource.data.section in ['watching', 'later', 'completed', 'soon']
+            && validString(request.resource.data.ref, 1, 1500)
+            && request.resource.data.addedAt is int
+            && request.resource.data.addedAt >= 0
+            && request.resource.data.addedAt <= 9999999999999
+            && request.resource.data.schemaVersion is int
+            && request.resource.data.schemaVersion == 1
+            && atServerTime(request.resource.data.updatedAt);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Admins are added by hand in the Firebase Console. The app may only ask
+    // whether the signed-in account is one; it can never write here.
+    match /admins/{uid} {
+      allow get: if isOwner(uid);
+      allow list, create, update, delete: if false;
+    }
+
+    // One winner per ended week. Only an admin account creates it, once, and
+    // the winner can delete it with their account.
+    match /weeklyWinners/{weekKey} {
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+          && validWeekKey(weekKey)
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          && validWeeklyWinner(request.resource.data, weekKey);
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Problem reports: signed-in, create-only, never read back. One schema
     // shared with the app: stable machine types, bounded metadata, opaque
     // source index, server time and uid equal to the signer.
     match /reports/{reportId} {

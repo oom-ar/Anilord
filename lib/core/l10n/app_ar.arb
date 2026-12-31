@@ -1628,5 +1628,95 @@
         "type": "String"
       }
     }
+  },
+  "publicAccountSection": "الحساب العام",
+  "@publicAccountSection": {},
+  "publicVisibleLabel": "الظهور للعام",
+  "@publicVisibleLabel": {},
+  "publicCoverLabel": "صورة الغلاف",
+  "@publicCoverLabel": {},
+  "publicCoverAdd": "إضافة غلاف",
+  "@publicCoverAdd": {},
+  "publicCoverChange": "تغيير الغلاف",
+  "@publicCoverChange": {},
+  "publicCoverRemove": "حذف الغلاف",
+  "@publicCoverRemove": {},
+  "publicCoverTooLarge": "تعذر ضغط صورة الغلاف",
+  "@publicCoverTooLarge": {},
+  "publicBioLabel": "النبذة",
+  "@publicBioLabel": {},
+  "publicBioTitle": "تعديل النبذة",
+  "@publicBioTitle": {},
+  "publicLibraryLabel": "عرض مكتبتي",
+  "@publicLibraryLabel": {},
+  "publicLibrarySectionsLabel": "الأقسام المعروضة",
+  "@publicLibrarySectionsLabel": {},
+  "publicLibraryAll": "الكل",
+  "@publicLibraryAll": {},
+  "publicPreviewAction": "معاينة صفحتي العامة",
+  "@publicPreviewAction": {},
+  "publicPageTitle": "الحساب العام",
+  "@publicPageTitle": {},
+  "publicPageClosed": "هذه الصفحة العامة غير متاحة.",
+  "@publicPageClosed": {},
+  "publicSignInRequired": "سجّل الدخول لعرض الحسابات العامة.",
+  "@publicSignInRequired": {},
+  "publicJoinedSince": "عضو منذ {date}",
+  "@publicJoinedSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "publicStatRank": "الترتيب",
+  "@publicStatRank": {},
+  "publicStatEpisodes": "الحلقات",
+  "@publicStatEpisodes": {},
+  "publicStatHours": "الساعات",
+  "@publicStatHours": {},
+  "publicTopGenres": "أكثر التصنيفات",
+  "@publicTopGenres": {},
+  "publicBadgesTitle": "الأوسمة",
+  "@publicBadgesTitle": {},
+  "publicWeeklyChampion": "بطل الأسبوع",
+  "@publicWeeklyChampion": {},
+  "publicFavoritesTitle": "المفضلة",
+  "@publicFavoritesTitle": {},
+  "publicFavoritesEmpty": "لا توجد أعمال معروضة.",
+  "@publicFavoritesEmpty": {},
+  "publicLeaderboardTitle": "المتصدرين",
+  "@publicLeaderboardTitle": {},
+  "leaderboardHoursTab": "ساعات المشاهدة",
+  "@leaderboardHoursTab": {},
+  "leaderboardEpisodesTab": "الحلقات",
+  "@leaderboardEpisodesTab": {},
+  "leaderboardWeekly": "أسبوعي",
+  "@leaderboardWeekly": {},
+  "leaderboardAllTime": "كل الوقت",
+  "@leaderboardAllTime": {},
+  "leaderboardResetsIn": "يتجدد خلال {time}",
+  "@leaderboardResetsIn": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "leaderboardFewerThanTen": "أقل من 10 مستخدمين في الترتيب.",
+  "@leaderboardFewerThanTen": {},
+  "leaderboardEmpty": "لا يوجد متصدرون بعد.",
+  "@leaderboardEmpty": {},
+  "leaderboardOffline": "لا يوجد اتصال بالإنترنت.",
+  "@leaderboardOffline": {},
+  "leaderboardSignInRequired": "سجّل الدخول لعرض المتصدرين.",
+  "@leaderboardSignInRequired": {},
+  "leaderboardRank": "المركز {rank}",
+  "@leaderboardRank": {
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      }
+    }
   }
 }

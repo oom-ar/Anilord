@@ -1609,6 +1609,7 @@ class _FirebaseDeletionBackend implements AccountDeletionBackend {
   @override
   Future<void> deleteCloudData(PendingDeletion pending) async {
     final FirebaseFirestore firestore = _firestore();
+    await _deletePublicProfile(firestore, pending.uid);
     await _deleteUserSubcollections(firestore, pending.uid);
     final DocumentReference<Map<String, dynamic>> userRef = firestore
         .collection('users')
@@ -1637,6 +1638,51 @@ class _FirebaseDeletionBackend implements AccountDeletionBackend {
       writes = true;
     }
     if (writes) await batch.commit();
+  }
+
+  /// Removes every public trace of the account: the profile document, its
+  /// cover and favourites, and any weekly winner badge it holds.
+  Future<void> _deletePublicProfile(
+    FirebaseFirestore firestore,
+    String uid,
+  ) async {
+    final DocumentReference<Map<String, dynamic>> profileRef = firestore
+        .collection('publicProfiles')
+        .doc(uid);
+    final QuerySnapshot<Map<String, dynamic>> favorites = await profileRef
+        .collection('favorites')
+        .get();
+    final QuerySnapshot<Map<String, dynamic>> winners = await firestore
+        .collection('weeklyWinners')
+        .where('uid', isEqualTo: uid)
+        .get();
+
+    Future<void> deleteInBatches(
+      List<DocumentReference<Map<String, dynamic>>> refs,
+    ) async {
+      for (int start = 0; start < refs.length; start += 400) {
+        final int end = start + 400 < refs.length ? start + 400 : refs.length;
+        final WriteBatch batch = firestore.batch();
+        for (final DocumentReference<Map<String, dynamic>> ref
+            in refs.sublist(start, end)) {
+          batch.delete(ref);
+        }
+        await batch.commit();
+      }
+    }
+
+    await deleteInBatches(<DocumentReference<Map<String, dynamic>>>[
+      for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+          in favorites.docs)
+        doc.reference,
+    ]);
+    await deleteInBatches(<DocumentReference<Map<String, dynamic>>>[
+      profileRef.collection('cover').doc('main'),
+      for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+          in winners.docs)
+        doc.reference,
+    ]);
+    await profileRef.delete();
   }
 
   @override

@@ -183,18 +183,21 @@ android/      إعدادات أندرويد والتوقيع
 
 ملف القواعد النهائي موجود في المستودع: [`firestore.rules`](firestore.rules). لا يُنشر تلقائياً من التطبيق؛ انشره يدوياً من Firebase Console ← Firestore Database ← Rules ← الصق محتوى الملف ← Publish.
 
-ملف الفهارس موجود أيضاً في المستودع: [`firestore.indexes.json`](firestore.indexes.json). يعلن فهارس أحادية الحقل صاعدة لحقل `updatedAt` في مجموعات `library` و`progress` و`stats` (تُستخدم في استعلامات المؤشر `updatedAt >= since` مع `orderBy('updatedAt')`)، ولا يضيف أي فهرس مركّب. لم يُنشر أي من الملفين تلقائياً من التطبيق أو من هذه المراجعة.
+ملف الفهارس موجود أيضاً في المستودع: [`firestore.indexes.json`](firestore.indexes.json). يعلن فهارس أحادية الحقل صاعدة لحقل `updatedAt` في مجموعات `library` و`progress` و`stats` (تُستخدم في استعلامات المؤشر `updatedAt >= since` مع `orderBy('updatedAt')`)، وفهارس مركّبة لمجموعة `publicProfiles` لترتيب المتصدرين (أسبوعي/كل الوقت، ساعات/حلقات) ولبحث الأدمن عن فائز الأسبوع المنتهي. لم يُنشر أي من الملفين تلقائياً من التطبيق أو من هذه المراجعة.
 
 **ترتيب النشر الموصى به:**
 
-1. انشر `firestore.rules` و`firestore.indexes.json` أولاً (من Firebase Console أو `firebase deploy --only firestore:rules,firestore:indexes`).
-2. ثم انشر تحديث التطبيق (APK) الذي يستخدم المخطط الجديد للبلاغات والدخول والملف الشخصي والمزامنة الموفّرة للحصّة.
+1. انشر `firestore.rules` أولاً من Firebase Console ← Firestore Database ← Rules ← الصق محتوى `firestore.rules` كاملاً ← Publish (أو شغّل يدوياً `Deploy Firestore rules` من GitHub Actions، أو محلياً `firebase deploy --only firestore:rules`).
+2. انشر `firestore.indexes.json` من Firebase Console ← Firestore Database ← Indexes ← Composite (أضف الفهارس الستة كما في الملف)، أو محلياً `firebase deploy --only firestore:indexes`. انتظر حتى تصبح كل الفهارس **Enabled** قبل اختبار المتصدرين وأوسمة الأسبوع.
+3. أضف حسابات الإدارة يدوياً من Firebase Console ← Firestore Database ← أنشئ مجموعة `admins` وأضف مستنداً بمعرّف `uid` الخاص بالحساب (مثال: `admins/<uid>`) بأي حقول؛ التطبيق يقرأ وجود المستند فقط ولا يستطيع الكتابة فيه. لا تضيف مستندات في `weeklyWinners` يدوياً؛ يكتبها التطبيق تلقائياً عند فتح حساب الأدمن، مرة واحدة لكل أسبوع.
+4. ثم انشر تحديث التطبيق (APK).
 
-القواعد الجديدة متوافقة مع بيانات النسخة السابقة: تقبل `avatarUrl` القديم دون تغيير حتى يُحذف في أول تحديث للملف، وتقبل إنشاء الملف الشخصي الناقص كما كانت، وتقبل حفظ إعدادات المزامنة وبيانات المكتبة والتقدّم والإحصاءات بالشكل الحالي بما فيها شواهد الحذف (`deleted: true`). البلاغات القديمة كانت مرفوضة أصلاً، والبلاغات الجديدة تحتاج القواعد الجديدة، لذلك نشر القواعد أولاً لا يكسر المستخدمين الحاليين. المستخدمون الذين أكملوا ملفهم في النسخة القديمة لا يتأثرون. الفهارس الأحادية الجديدة متوافقة مع البيانات الحالية ولا تتطلب أي ترحيل.
+القواعد الجديدة متوافقة مع بيانات النسخة السابقة: تقبل `avatarUrl` القديم دون تغيير حتى يُحذف في أول تحديث للملف، وتقبل إنشاء الملف الشخصي الناقص كما كانت، وتقبل حفظ إعدادات المزامنة وبيانات المكتبة والتقدّم والإحصاءات بالشكل الحالي بما فيها شواهد الحذف (`deleted: true`)، وتضيف مجموعات `publicProfiles` و`admins` و`weeklyWinners` دون تعديل قواعد المجموعات الحالية. المستخدمون الحاليون تُنشأ ملفاتهم العامة تلقائياً عند فتح التطبيق. نشر القواعد والفهارس أولاً لا يكسر المستخدمين الحاليين، والفهارس الجديدة لا تتطلب أي ترحيل.
 
 **ملاحظات Firebase Console:**
 
-- لا توجد فهارس مركّبة جديدة ولا Cloud Functions ولا قواعد Storage مطلوبة لهذا التحديث.
+- الخطة Spark كافية: لا Cloud Functions ولا Storage؛ الغلاف في مستند فرعي `publicProfiles/{uid}/cover/main` والمفضلة في `publicProfiles/{uid}/favorites/{docId}`، والقراءة للمسجلين فقط.
+- مكتبة `weeklyWinners` تُقرأ من المسجلين فقط، والكتابة محصورة في حسابات `admins/{uid}`.
 - لا تغيّر إعدادات App Check ضمن هذا التحديث؛ إن فُعّل لاحقاً فاجعله بعد إصدار تطبيق يحمل مزوّد App Check.
 - بعد نشر القواعد نفّذ اختبارات المحاكي محلياً (`cd firestore-tests && npm ci && firebase emulators:exec --only firestore --project demo-anilord "node --test rules.test.cjs"`) أو انتظر مهمة `Firestore rules tests` في GitHub Actions للتأكد.
 - الحذف الكامل للحساب يعتمد على قاعدة "إعادة المصادقة قبل الحذف" في Firebase Authentication؛ لا يمكن اختبارها من المحاكي.

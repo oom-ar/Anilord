@@ -37,6 +37,11 @@ class LegalContent {
       'الحساب اختياري. عند إنشاء حساب تُحفظ بيانات المصادقة لدى مزوّد المصادقة الذي نستخدمه، ولا نحتفظ بكلمة المرور على الجهاز.',
       'تستخدم بعض الميزات المستقبلية مزوّد مصادقة سحابي؛ وسيُحدَّث هذا المستند قبل تفعيلها.',
     ]),
+    const LegalSection('الحساب العام والمتصدرين', <String>[
+      'لكل حساب مسجل صفحة عامة يظهر فيها اسم المستخدم والاسم الظاهر والصورة المصغرة والغلاف والنبذة وتاريخ الانضمام وأكثر ثلاثة تصنيفات وساعات المشاهدة وعدد الحلقات والأعمال المختارة من مكتبتك. لا تظهر في هذه الصفحة بريدك الإلكتروني ولا عمرك ولا بلدك ولا أسماء المصادر، ولا تُنشر الأعمال أو التصنيفات +18 أبداً.',
+      'الظهور للعام مفعّل افتراضياً؛ يمكنك إيقافه في أي وقت من «الحساب العام» في صفحتك، فتُغلق صفحتك وتختفي من المتصدرين. تُحدَّث البيانات العامة تلقائياً عند فتح التطبيق وعند انتقاله للخلفية، وبحد أقصى مرة كل 15 دقيقة.',
+      'حذف الحساب يحذف صفحتك العامة وغلافك ومفضّلتك وأي وسام أسبوعي باسمك. حسابات الإدارة وحدها تضيف وسام الأسبوع.',
+    ]),
     const LegalSection('الإشعارات', <String>[
       'تنبيهات الحلقات الجديدة تُنشأ على جهازك من فحص دوري للمصادر. لا تحمل الإشعارات أي معرّفات شخصية، ويمكن إيقافها من الإعدادات أو من إعدادات النظام.',
     ]),
@@ -71,6 +76,11 @@ class LegalContent {
     const LegalSection('Account data', <String>[
       'An account is optional. When you create one, authentication data is held by the identity provider we use, and your password is never kept on the device.',
       'Some upcoming features rely on a cloud identity provider; this document will be updated before they are enabled.',
+    ]),
+    const LegalSection('Public account and leaderboard', <String>[
+      'Every registered account has a public page showing the username, display name, small avatar, cover, bio, join date, top three genres, watch hours, episode count and the titles you choose to share from your library. Your email, age, country and source names never appear there, and +18 titles and genres are never published.',
+      'Visibility is on by default; you can turn it off at any time under Public account on your profile page, which closes your page and removes you from the leaderboard. Public data refreshes automatically when the app opens and when it moves to the background, at most once every 15 minutes.',
+      'Deleting your account removes your public page, cover, favourites and any weekly badge. Only admin accounts can add the weekly badge.',
     ]),
     const LegalSection('Notifications', <String>[
       'New-episode alerts are generated on your device from periodic checks. Notifications carry no personal identifiers, and you can disable them in the app or in the system settings.',

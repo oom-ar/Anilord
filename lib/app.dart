@@ -47,6 +47,8 @@ import 'package:anilord/features/notifications/data/notification_service.dart';
 import 'package:anilord/features/notifications/data/notification_settings_controller.dart';
 import 'package:anilord/features/notifications/data/notification_worker.dart';
 import 'package:anilord/features/notifications/domain/notification_target.dart';
+import 'package:anilord/features/public_profile/data/public_profile_providers.dart';
+import 'package:anilord/features/public_profile/domain/public_profile_models.dart';
 import 'package:anilord/features/sync/data/sync_providers.dart';
 import 'package:anilord/features/sync/data/sync_scheduler.dart';
 import 'package:anilord/features/sync/domain/sync_mode.dart';
@@ -66,6 +68,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
   String? _syncedUserId;
   SyncMode? _syncedMode;
   bool _verifiedSynced = false;
+  Timer? _publicProfileTimer;
 
   late final LauncherIconScheduler _iconScheduler = LauncherIconScheduler(
     apply: syncNativeLauncherIcon,
@@ -105,6 +108,12 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       unawaited(ref.read(authControllerProvider.notifier).revalidateSession());
       // Coming back to the app pulls what the other devices wrote meanwhile.
       _syncOnResume();
+      final AppUser? publicUser = _publicProfileUser();
+      if (publicUser != null) {
+        unawaited(
+          ref.read(publicProfileServiceProvider).onAppOpen(publicUser),
+        );
+      }
       // A launch that lasted for hours still gets the newest episodes, instead
       // of waiting for the next periodic background check.
       unawaited(
@@ -125,8 +134,21 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       if (_hasAccount()) {
         unawaited(ref.read(syncServiceProvider).onBackground());
       }
+      final AppUser? publicUser = _publicProfileUser();
+      if (publicUser != null) {
+        unawaited(
+          ref.read(publicProfileServiceProvider).onBackground(publicUser),
+        );
+      }
     },
   );
+
+  AppUser? _publicProfileUser() {
+    final AppUser? user = ref.read(authControllerProvider).asData?.value;
+    if (user == null || user.isGuest) return null;
+    if (user.username == null || user.username!.isEmpty) return null;
+    return user;
+  }
 
   bool _hasAccount() {
     final AppUser? user = ref.read(authControllerProvider).asData?.value;
@@ -197,6 +219,9 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       final SyncMode mode = SyncModeX.fromName(
         ref.read(sharedPreferencesProvider).getString(SyncModeX.preferenceKey),
       );
+      if (user.username != null && user.username!.isNotEmpty) {
+        unawaited(ref.read(publicProfileServiceProvider).onAppOpen(user));
+      }
       if (_syncedUserId == user.id && _syncedMode == mode) {
         // The account data only becomes readable after the address is
         // verified, so a fresh sign-in on a new device pulls the library at
@@ -226,6 +251,11 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       );
       unawaited(SyncScheduler.apply(mode));
     });
+    _publicProfileTimer = Timer.periodic(kPublicSyncInterval, (_) {
+      final AppUser? user = _publicProfileUser();
+      if (user == null) return;
+      unawaited(ref.read(publicProfileServiceProvider).syncIfDue(user));
+    });
     notificationIntent.addListener(_openNotification);
     downloadNotificationIntent.addListener(_applyDownloadIntent);
     updateNotificationIntent.addListener(_applyUpdateIntent);
@@ -246,6 +276,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
 
   @override
   void dispose() {
+    _publicProfileTimer?.cancel();
     _lifecycle.dispose();
     _iconScheduler.dispose();
     notificationIntent.removeListener(_openNotification);
