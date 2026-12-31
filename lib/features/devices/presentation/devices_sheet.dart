@@ -314,7 +314,7 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
       children: <Widget>[
         StreamBuilder<List<AccountDevice>>(
           key: ValueKey<int>(_retry),
-          stream: ref.read(devicesRepositoryProvider).watchAll(uid),
+          stream: ref.watch(devicesRepositoryProvider).watchAll(uid),
           builder: (
             BuildContext context,
             AsyncSnapshot<List<AccountDevice>> snapshot,

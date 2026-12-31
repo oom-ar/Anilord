@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/features/library/data/hive_library_repository.dart';
 import 'package:anilord/features/library/data/hive_watch_progress_repository.dart';
 import 'package:anilord/features/notifications/data/notification_worker.dart';
@@ -68,6 +69,8 @@ abstract final class SyncBackgroundRunner {
     } on Object {
       // Already initialized in a warm isolate.
     }
+    // No Firebase app: leave the next scheduled run to retry.
+    if (!Backend.isReady) return;
     final SharedPreferences preferences = await SharedPreferences.getInstance();
     final SyncMode mode = SyncModeX.fromName(
       preferences.getString(SyncModeX.preferenceKey),

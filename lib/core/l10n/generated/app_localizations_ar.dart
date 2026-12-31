@@ -278,6 +278,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get errorLoad => 'تعذر تحميل المحتوى.';
 
   @override
+  String get unexpectedError => 'حدث خطأ غير متوقع';
+
+  @override
   String get retry => 'إعادة المحاولة';
 
   @override

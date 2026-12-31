@@ -5,6 +5,7 @@ import 'package:anilord/core/diagnostics/diagnostics_log.dart';
 import 'package:anilord/core/session/account_data_purge.dart';
 import 'package:anilord/core/session/firestore_cache.dart';
 import 'package:anilord/core/session/session_scope.dart';
+import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/features/auth/data/firebase_auth_repository.dart';
@@ -20,7 +21,6 @@ import 'package:anilord/features/notifications/data/notification_service.dart';
 import 'package:anilord/features/notifications/data/notification_store.dart';
 import 'package:anilord/features/sync/data/sync_providers.dart';
 import 'package:anilord/features/sync/data/sync_service.dart';
-import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -75,6 +75,13 @@ class AuthController extends AsyncNotifier<AppUser?> {
   @override
   Future<AppUser?> build() async {
     _readyRepository = null;
+    // Rebuild when the backend becomes ready, so a failed or delayed Firebase
+    // start still restores the saved session once it succeeds.
+    final bool backendReady = ref.watch(
+      backendReadyProvider.select(
+        (AsyncValue<bool> value) => value.asData?.value ?? false,
+      ),
+    );
     final SharedPreferences preferences = ref.read(sharedPreferencesProvider);
     // Firebase starts behind the splash; a pending Firestore cache wipe must
     // finish after Firebase is ready and before any Firestore read or
@@ -93,18 +100,27 @@ class AuthController extends AsyncNotifier<AppUser?> {
     }
     final Completer<AppUser?> first = Completer<AppUser?>();
     late final StreamSubscription<AppUser?> subscription;
-    subscription = repository.authStateChanges().listen(
-      (AppUser? user) {
-        if (!first.isCompleted) {
-          first.complete(user);
-          return;
-        }
-        _onSessionChanged(user);
-      },
-      onError: (Object error, StackTrace stack) {
-        if (!first.isCompleted) first.complete(null);
-      },
-    );
+    try {
+      subscription = repository.authStateChanges().listen(
+        (AppUser? user) {
+          if (!first.isCompleted) {
+            first.complete(user);
+            return;
+          }
+          _onSessionChanged(user);
+        },
+        onError: (Object error, StackTrace stack) {
+          Backend.recordError(error, stack);
+          if (!first.isCompleted) first.complete(null);
+        },
+      );
+    } on Object catch (error, stack) {
+      // Firebase not ready yet: keep the app usable as signed out; the build
+      // reruns when backendReadyProvider flips to true.
+      Backend.recordError(error, stack);
+      if (!backendReady || !Backend.isReady) return null;
+      rethrow;
+    }
     ref.onDispose(subscription.cancel);
     ref.onDispose(() => _profileRetryTimer?.cancel());
     final AppUser? user = await first.future;
@@ -719,14 +735,7 @@ class AuthController extends AsyncNotifier<AppUser?> {
   /// Nothing of the previous account may stay attached to a crash report.
   Future<void> _clearCrashlyticsIdentity() async {
     try {
-      await FirebaseCrashlytics.instance.setUserIdentifier('');
-      for (final String key in <String>[
-        'sync_enabled',
-        'app_version',
-        'build_number',
-      ]) {
-        await FirebaseCrashlytics.instance.setCustomKey(key, '');
-      }
+      await Backend.clearCrashlyticsIdentity();
     } catch (_) {}
   }
 
@@ -755,26 +764,17 @@ class AuthController extends AsyncNotifier<AppUser?> {
 
   Future<void> _setCrashlyticsUser(AppUser? user) async {
     try {
-      await FirebaseCrashlytics.instance.setUserIdentifier(
+      await Backend.setCrashlyticsUser(
         user?.isGuest == true ? 'guest' : (user?.id ?? ''),
       );
       // Custom keys (never email/name).
       try {
         final PackageInfo info = await PackageInfo.fromPlatform();
-        await FirebaseCrashlytics.instance.setCustomKey(
-          'app_version',
-          info.version,
-        );
-        await FirebaseCrashlytics.instance.setCustomKey(
-          'build_number',
-          info.buildNumber,
-        );
+        await Backend.setCrashlyticsKey('app_version', info.version);
+        await Backend.setCrashlyticsKey('build_number', info.buildNumber);
       } catch (_) {}
       if (user != null) {
-        await FirebaseCrashlytics.instance.setCustomKey(
-          'sync_enabled',
-          user.syncEnabled,
-        );
+        await Backend.setCrashlyticsKey('sync_enabled', user.syncEnabled);
       }
     } catch (_) {
       // Crashlytics is best-effort.

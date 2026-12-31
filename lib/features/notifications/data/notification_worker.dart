@@ -13,6 +13,7 @@ import 'package:anilord/core/sources/config/source_config.dart';
 import 'package:anilord/core/sources/models/latest_episode.dart';
 import 'package:anilord/core/sources/models/paged_result.dart';
 import 'package:anilord/core/sources/providers.dart';
+import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/core/updates/update_center.dart';
 import 'package:anilord/features/downloads/domain/download_preferences.dart';
 import 'package:anilord/features/notifications/data/notification_ids.dart';
@@ -323,11 +324,12 @@ abstract final class NotificationRunner {
     required String trigger,
   }) async {
     try {
-      if (Firebase.apps.isEmpty) {
+      if (!Backend.isReady) {
         await Firebase.initializeApp();
       }
-      final QuerySnapshot<Map<String, dynamic>> snap = await FirebaseFirestore
-          .instance
+      final FirebaseFirestore? firestore = Backend.firestoreOrNull;
+      if (firestore == null) return;
+      final QuerySnapshot<Map<String, dynamic>> snap = await firestore
           .collection('adminPosts')
           .where('notifyUsers', isEqualTo: true)
           .orderBy('createdAt', descending: true)

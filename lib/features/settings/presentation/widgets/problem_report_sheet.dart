@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
+import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
@@ -114,7 +115,7 @@ class _ProblemReportSheetState extends ConsumerState<ProblemReportSheet> {
         deviceModel: Platform.operatingSystem,
         osVersion: Platform.operatingSystemVersion,
       );
-      await FirebaseFirestore.instance
+      await Backend.firestore
           .collection(ProblemReportSchema.collection)
           .add(<String, Object?>{
             ...draft.toFields(),

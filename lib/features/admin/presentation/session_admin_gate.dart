@@ -13,13 +13,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Wraps the whole app: a live moderation snapshot covers the navigation with
-/// the ban screen at once, and a short-lived timer lifts it when a temporary
-/// ban expires while the app stays open.
+/// Sits beside the content in the app stack: a live moderation snapshot
+/// covers the navigation with the ban screen at once, and a short-lived timer
+/// lifts it when a temporary ban expires while the app stays open. It never
+/// wraps the content, so its own failures cannot take the app down.
 class SessionAdminGate extends ConsumerStatefulWidget {
-  const SessionAdminGate({required this.child, super.key});
-
-  final Widget child;
+  const SessionAdminGate({super.key});
 
   @override
   ConsumerState<SessionAdminGate> createState() => _SessionAdminGateState();
@@ -41,7 +40,7 @@ class _SessionAdminGateState extends ConsumerState<SessionAdminGate> {
     if (user.isGuest) {
       _expiryTimer?.cancel();
       _expiryTimer = null;
-      return widget.child;
+      return const _ReportReplyHost();
     }
     final AsyncValue<ModerationState?> moderation = ref.watch(
       moderationSelfProvider,
@@ -59,16 +58,13 @@ class _SessionAdminGateState extends ConsumerState<SessionAdminGate> {
         _expiryTimer?.cancel();
         _expiryTimer = null;
       }
-      return BannedScreen(moderation: state);
+      return Positioned.fill(
+        child: SizedBox.expand(child: BannedScreen(moderation: state)),
+      );
     }
     _expiryTimer?.cancel();
     _expiryTimer = null;
-    return Stack(
-      children: <Widget>[
-        widget.child,
-        const _ReportReplyHost(),
-      ],
-    );
+    return const _ReportReplyHost();
   }
 }
 

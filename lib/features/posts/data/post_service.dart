@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:anilord/core/constants/storage_keys.dart';
+import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/features/admin/domain/admin_models.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/game/data/game_service.dart';
@@ -52,12 +53,15 @@ class PostService {
     FirebaseFirestore? firestore,
     SharedPreferences? prefs,
     DateTime Function()? clock,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+  }) : _provided = firestore,
        // ignore: prefer_initializing_formals
        _prefs = prefs,
        _clock = clock ?? DateTime.now;
 
-  final FirebaseFirestore _firestore;
+  /// Null means "use the ready backend when a method runs", so building the
+  /// service never touches Firebase.
+  final FirebaseFirestore? _provided;
+  FirebaseFirestore get _firestore => _provided ?? Backend.firestore;
   SharedPreferences? _prefs;
   final DateTime Function() _clock;
 

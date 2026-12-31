@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/features/sync/domain/sync_rules.dart';
 import 'package:anilord/features/sync/domain/sync_usage.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -54,11 +55,12 @@ Object? plainRemoteValue(Object? value) {
 /// the automatic single-field index (also declared in firestore.indexes.json).
 class SyncFirestore {
   SyncFirestore({
-    required this._firestore,
+    required FirebaseFirestore? firestore,
     required this._usage,
-  });
+  }) : _provided = firestore;
 
-  final FirebaseFirestore _firestore;
+  final FirebaseFirestore? _provided;
+  FirebaseFirestore get _firestore => _provided ?? Backend.firestore;
   final SyncUsage _usage;
   String? _uid;
 

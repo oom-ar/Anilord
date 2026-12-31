@@ -1,16 +1,20 @@
+import 'package:anilord/core/startup/backend.dart';
+import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/features/account/domain/consent.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-final consentRepositoryProvider = Provider<ConsentRepository>(
-  (ref) => ConsentRepository(FirebaseFirestore.instance),
-);
+final consentRepositoryProvider = Provider<ConsentRepository>((ref) {
+  backendReadyOf(ref);
+  return ConsentRepository(Backend.firestoreOrNull);
+});
 
 /// Stores the legal consent of an account in `users/{uid}/meta/consent`.
 class ConsentRepository {
-  ConsentRepository(this._firestore);
+  ConsentRepository(this._provided);
 
-  final FirebaseFirestore _firestore;
+  final FirebaseFirestore? _provided;
+  FirebaseFirestore get _firestore => _provided ?? Backend.firestore;
 
   DocumentReference<Map<String, dynamic>> _doc(String uid) =>
       _firestore.doc('users/$uid/meta/consent');
