@@ -5731,6 +5731,234 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'سجل البحث'**
   String get syncToggleSearch;
+
+  /// No description provided for @devicesTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'أجهزتي'**
+  String get devicesTitle;
+
+  /// No description provided for @deviceThisDevice.
+  ///
+  /// In ar, this message translates to:
+  /// **'هذا الجهاز'**
+  String get deviceThisDevice;
+
+  /// No description provided for @devicePlatformAndroid.
+  ///
+  /// In ar, this message translates to:
+  /// **'Android'**
+  String get devicePlatformAndroid;
+
+  /// No description provided for @devicePlatformIos.
+  ///
+  /// In ar, this message translates to:
+  /// **'iOS'**
+  String get devicePlatformIos;
+
+  /// No description provided for @devicePlatformOther.
+  ///
+  /// In ar, this message translates to:
+  /// **'جهاز'**
+  String get devicePlatformOther;
+
+  /// No description provided for @deviceRenameTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'إعادة تسمية الجهاز'**
+  String get deviceRenameTitle;
+
+  /// No description provided for @deviceNameLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسم الجهاز'**
+  String get deviceNameLabel;
+
+  /// No description provided for @deviceRenameEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل اسماً.'**
+  String get deviceRenameEmpty;
+
+  /// No description provided for @deviceOptionsDetails.
+  ///
+  /// In ar, this message translates to:
+  /// **'التفاصيل'**
+  String get deviceOptionsDetails;
+
+  /// No description provided for @deviceDetailsTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تفاصيل الجهاز'**
+  String get deviceDetailsTitle;
+
+  /// No description provided for @deviceLabelName.
+  ///
+  /// In ar, this message translates to:
+  /// **'الاسم'**
+  String get deviceLabelName;
+
+  /// No description provided for @deviceLabelPlatform.
+  ///
+  /// In ar, this message translates to:
+  /// **'النظام'**
+  String get deviceLabelPlatform;
+
+  /// No description provided for @deviceLabelVersion.
+  ///
+  /// In ar, this message translates to:
+  /// **'إصدار التطبيق'**
+  String get deviceLabelVersion;
+
+  /// No description provided for @deviceLabelLastActive.
+  ///
+  /// In ar, this message translates to:
+  /// **'آخر نشاط'**
+  String get deviceLabelLastActive;
+
+  /// No description provided for @deviceLabelStatus.
+  ///
+  /// In ar, this message translates to:
+  /// **'الحالة'**
+  String get deviceLabelStatus;
+
+  /// No description provided for @deviceStatusActive.
+  ///
+  /// In ar, this message translates to:
+  /// **'نشط'**
+  String get deviceStatusActive;
+
+  /// No description provided for @deviceStatusSignedOut.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم تسجيل الخروج'**
+  String get deviceStatusSignedOut;
+
+  /// No description provided for @deviceSignOutTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تسجيل الخروج من الجهاز؟'**
+  String get deviceSignOutTitle;
+
+  /// No description provided for @deviceSignOutThisBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'سيتم تسجيل خروجك الآن ومسح بيانات الحساب من هذا الجهاز.'**
+  String get deviceSignOutThisBody;
+
+  /// No description provided for @deviceSignOutOtherBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'سيسجل الجهاز الخروج عند أول اتصال بالإنترنت.'**
+  String get deviceSignOutOtherBody;
+
+  /// No description provided for @deviceSignOutOthers.
+  ///
+  /// In ar, this message translates to:
+  /// **'تسجيل خروج كل الأجهزة الأخرى'**
+  String get deviceSignOutOthers;
+
+  /// No description provided for @deviceSignOutOthersTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تسجيل خروج الأجهزة الأخرى؟'**
+  String get deviceSignOutOthersTitle;
+
+  /// No description provided for @deviceSignOutOthersBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'ستُطلب إعادة المصادقة. الأجهزة ذات الإصدارات القديمة قد لا تستجيب.'**
+  String get deviceSignOutOthersBody;
+
+  /// No description provided for @devicesEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد أجهزة أخرى.'**
+  String get devicesEmpty;
+
+  /// No description provided for @devicesLoadFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذر تحميل الأجهزة.'**
+  String get devicesLoadFailed;
+
+  /// No description provided for @toastDeviceRenamed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم تغيير اسم الجهاز'**
+  String get toastDeviceRenamed;
+
+  /// No description provided for @toastDeviceSignedOut.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم تسجيل خروج الجهاز'**
+  String get toastDeviceSignedOut;
+
+  /// No description provided for @toastDeviceSignOutRequested.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم إرسال طلب تسجيل الخروج'**
+  String get toastDeviceSignOutRequested;
+
+  /// No description provided for @dataManagementSection.
+  ///
+  /// In ar, this message translates to:
+  /// **'إدارة البيانات'**
+  String get dataManagementSection;
+
+  /// No description provided for @wipeDataTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مسح بيانات المشاهدة'**
+  String get wipeDataTitle;
+
+  /// No description provided for @wipeProgressLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'السجل والتقدم'**
+  String get wipeProgressLabel;
+
+  /// No description provided for @wipeLibraryLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'المكتبة'**
+  String get wipeLibraryLabel;
+
+  /// No description provided for @wipeStatsLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإحصائيات'**
+  String get wipeStatsLabel;
+
+  /// No description provided for @wipeConfirmTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مسح البيانات المحددة؟'**
+  String get wipeConfirmTitle;
+
+  /// No description provided for @wipeConfirmAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'مسح'**
+  String get wipeConfirmAction;
+
+  /// No description provided for @wipeListSeparator.
+  ///
+  /// In ar, this message translates to:
+  /// **'، '**
+  String get wipeListSeparator;
+
+  /// No description provided for @toastWipeDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم مسح البيانات'**
+  String get toastWipeDone;
+
+  /// No description provided for @wipeConfirmBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'سيُحذف من حسابك وجميع أجهزتك: {what}. لا يمكن التراجع.'**
+  String wipeConfirmBody(String what);
 }
 
 class _AppLocalizationsDelegate

@@ -166,6 +166,12 @@ abstract final class AppIcons {
     fontPackage: 'phosphor_icons',
     matchTextDirection: true,
   );
+  static const IconData devices = IconData(
+    0xeba4,
+    fontFamily: 'PhosphorRegular',
+    fontPackage: 'phosphor_icons',
+    matchTextDirection: false,
+  );
   static const IconData chartBar = IconData(
     0xe150,
     fontFamily: 'PhosphorRegular',

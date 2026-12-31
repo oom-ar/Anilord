@@ -85,6 +85,10 @@ enum ToastKey {
   errorNotFound,
   errorBusy,
   errorUnknown,
+  deviceRenamed,
+  deviceSignedOut,
+  deviceSignOutRequested,
+  wipeDone,
 }
 
 /// A catalog key with its optional single placeholder value.
@@ -192,6 +196,10 @@ String toastMessageText(AppLocalizations l10n, ToastMessage message) {
     ToastKey.errorNotFound => l10n.toastErrorNotFound,
     ToastKey.errorBusy => l10n.toastErrorBusy,
     ToastKey.errorUnknown => l10n.toastErrorUnknown,
+    ToastKey.deviceRenamed => l10n.toastDeviceRenamed,
+    ToastKey.deviceSignedOut => l10n.toastDeviceSignedOut,
+    ToastKey.deviceSignOutRequested => l10n.toastDeviceSignOutRequested,
+    ToastKey.wipeDone => l10n.toastWipeDone,
   };
 }
 

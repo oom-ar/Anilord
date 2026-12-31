@@ -34,6 +34,7 @@ import 'package:anilord/core/widgets/system_ui_frame.dart';
 import 'package:anilord/features/account/presentation/consent_gate.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
+import 'package:anilord/features/devices/presentation/device_session_host.dart';
 import 'package:anilord/features/downloads/data/download_notifications.dart';
 import 'package:anilord/features/downloads/data/download_providers.dart';
 import 'package:anilord/features/downloads/data/download_service.dart';
@@ -409,6 +410,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
                           ),
                         ),
                         const ConsentGate(),
+                        const DeviceSessionHost(),
                         AppToastHost(ignoreTopInset: offline),
                       ],
                     ),

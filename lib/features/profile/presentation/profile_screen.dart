@@ -16,6 +16,7 @@ import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/dock_inset.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
+import 'package:anilord/features/account/presentation/viewing_data_sheet.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
 import 'package:anilord/features/auth/domain/change_limits.dart';
@@ -29,6 +30,7 @@ import 'package:anilord/features/auth/presentation/widgets/birth_date_picker.dar
 import 'package:anilord/features/auth/presentation/widgets/country_picker.dart';
 import 'package:anilord/features/auth/presentation/widgets/profile_photo.dart';
 import 'package:anilord/features/auth/presentation/widgets/username_field.dart';
+import 'package:anilord/features/devices/presentation/devices_sheet.dart';
 import 'package:anilord/features/profile/presentation/reauth_password_sheet.dart';
 import 'package:anilord/features/settings/presentation/widgets/settings_group.dart';
 import 'package:anilord/features/sync/data/sync_providers.dart';
@@ -473,6 +475,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   /// The new address goes through verify-before-update, so the account keeps
   /// its current address until the new one is verified.
+  Future<void> _openDevices() async {
+    if (_busy) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    await AppSheets.show<void>(
+      context,
+      title: l10n.devicesTitle,
+      body: const DevicesSheet(),
+    );
+  }
+
+  Future<void> _openWipeData() async {
+    if (_busy) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    await AppSheets.show<void>(
+      context,
+      title: l10n.wipeDataTitle,
+      body: const ViewingDataSheet(),
+    );
+  }
+
   Future<void> _changeEmail() async {
     final AppLocalizations l10n = AppLocalizations.of(context);
     // The sheet sends the request itself, so a rejected address stays on the
@@ -998,6 +1020,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       canUnlink: user.providers.length > 1,
                     ),
                   ),
+                  SettingsRow(
+                    icon: AppIcons.devices,
+                    title: l10n.devicesTitle,
+                    onTap: _busy ? null : _openDevices,
+                  ),
                 ],
               ),
               ValueListenableBuilder<SyncState>(
@@ -1007,6 +1034,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   SyncState state,
                   Widget? child,
                 ) => _syncSection(context, state),
+              ),
+              SettingsSection(
+                title: l10n.dataManagementSection,
+                children: <Widget>[
+                  SettingsRow(
+                    icon: AppIcons.trash,
+                    title: l10n.wipeDataTitle,
+                    onTap: _busy ? null : _openWipeData,
+                  ),
+                ],
               ),
               SettingsSection(
                 children: <Widget>[

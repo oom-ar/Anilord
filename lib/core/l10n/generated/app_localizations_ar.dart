@@ -3153,4 +3153,123 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get syncToggleSearch => 'سجل البحث';
+
+  @override
+  String get devicesTitle => 'أجهزتي';
+
+  @override
+  String get deviceThisDevice => 'هذا الجهاز';
+
+  @override
+  String get devicePlatformAndroid => 'Android';
+
+  @override
+  String get devicePlatformIos => 'iOS';
+
+  @override
+  String get devicePlatformOther => 'جهاز';
+
+  @override
+  String get deviceRenameTitle => 'إعادة تسمية الجهاز';
+
+  @override
+  String get deviceNameLabel => 'اسم الجهاز';
+
+  @override
+  String get deviceRenameEmpty => 'أدخل اسماً.';
+
+  @override
+  String get deviceOptionsDetails => 'التفاصيل';
+
+  @override
+  String get deviceDetailsTitle => 'تفاصيل الجهاز';
+
+  @override
+  String get deviceLabelName => 'الاسم';
+
+  @override
+  String get deviceLabelPlatform => 'النظام';
+
+  @override
+  String get deviceLabelVersion => 'إصدار التطبيق';
+
+  @override
+  String get deviceLabelLastActive => 'آخر نشاط';
+
+  @override
+  String get deviceLabelStatus => 'الحالة';
+
+  @override
+  String get deviceStatusActive => 'نشط';
+
+  @override
+  String get deviceStatusSignedOut => 'تم تسجيل الخروج';
+
+  @override
+  String get deviceSignOutTitle => 'تسجيل الخروج من الجهاز؟';
+
+  @override
+  String get deviceSignOutThisBody =>
+      'سيتم تسجيل خروجك الآن ومسح بيانات الحساب من هذا الجهاز.';
+
+  @override
+  String get deviceSignOutOtherBody =>
+      'سيسجل الجهاز الخروج عند أول اتصال بالإنترنت.';
+
+  @override
+  String get deviceSignOutOthers => 'تسجيل خروج كل الأجهزة الأخرى';
+
+  @override
+  String get deviceSignOutOthersTitle => 'تسجيل خروج الأجهزة الأخرى؟';
+
+  @override
+  String get deviceSignOutOthersBody =>
+      'ستُطلب إعادة المصادقة. الأجهزة ذات الإصدارات القديمة قد لا تستجيب.';
+
+  @override
+  String get devicesEmpty => 'لا توجد أجهزة أخرى.';
+
+  @override
+  String get devicesLoadFailed => 'تعذر تحميل الأجهزة.';
+
+  @override
+  String get toastDeviceRenamed => 'تم تغيير اسم الجهاز';
+
+  @override
+  String get toastDeviceSignedOut => 'تم تسجيل خروج الجهاز';
+
+  @override
+  String get toastDeviceSignOutRequested => 'تم إرسال طلب تسجيل الخروج';
+
+  @override
+  String get dataManagementSection => 'إدارة البيانات';
+
+  @override
+  String get wipeDataTitle => 'مسح بيانات المشاهدة';
+
+  @override
+  String get wipeProgressLabel => 'السجل والتقدم';
+
+  @override
+  String get wipeLibraryLabel => 'المكتبة';
+
+  @override
+  String get wipeStatsLabel => 'الإحصائيات';
+
+  @override
+  String get wipeConfirmTitle => 'مسح البيانات المحددة؟';
+
+  @override
+  String get wipeConfirmAction => 'مسح';
+
+  @override
+  String get wipeListSeparator => '، ';
+
+  @override
+  String get toastWipeDone => 'تم مسح البيانات';
+
+  @override
+  String wipeConfirmBody(String what) {
+    return 'سيُحذف من حسابك وجميع أجهزتك: $what. لا يمكن التراجع.';
+  }
 }

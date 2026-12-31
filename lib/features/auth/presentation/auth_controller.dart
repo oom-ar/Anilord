@@ -641,6 +641,38 @@ class AuthController extends AsyncNotifier<AppUser?> {
     state = const AsyncData(null);
   }
 
+  bool _deviceSignOutInFlight = false;
+
+  /// The account marked this device as signed out from another device: sign
+  /// out now, clear the local account data and leave the one-time notice for
+  /// the sign-in screen. Nothing pending is uploaded after the flag.
+  Future<void> signOutDeviceRevoked() async {
+    if (_deviceSignOutInFlight) return;
+    final AppUser? current = state.asData?.value;
+    if (current == null || current.isGuest) return;
+    _deviceSignOutInFlight = true;
+    _intentionalSignOut = true;
+    _signOutLeftPending = false;
+    try {
+      try {
+        await ref.read(syncServiceProvider).detach();
+      } catch (_) {}
+      await _pauseAccountDownloads();
+      await _wipeAccountData();
+      await _repository.signOut();
+      final SharedPreferences preferences = ref.read(sharedPreferencesProvider);
+      await preferences.remove(StorageKeys.sessionScope);
+      try {
+        await preferences.setBool('auth.sessionEnded', true);
+      } catch (_) {}
+      state = const AsyncData(null);
+    } catch (_) {
+      // The next contact with the server tries again.
+    } finally {
+      _deviceSignOutInFlight = false;
+    }
+  }
+
   /// Pauses every running transfer of the current scope: it resumes for this
   /// account only, never for the next one.
   Future<void> _pauseAccountDownloads() async {

@@ -16,6 +16,7 @@ import 'package:anilord/features/watch_stats/domain/watch_stats_repository.dart'
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:hive_ce/hive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 export 'package:anilord/features/sync/domain/sync_mode.dart'
@@ -986,6 +987,157 @@ class SyncService {
     await attach(uid, enabled: true, mode: _mode, verified: true);
   }
 
+  // ------------------------------------------------------ viewing-data wipes
+
+  static const Map<String, String> _wipeBoxes = <String, String>{
+    'library': 'library_entries',
+    'progress': 'watch_progress',
+    'stats': 'watch_stats',
+  };
+
+  static const Map<String, List<String>> _wipePrefixes =
+      <String, List<String>>{
+        'library': <String>[
+          'sync.known.library',
+          'sync.sent.library',
+          'sync.cursor.library',
+        ],
+        'progress': <String>[
+          'sync.known.progress',
+          'sync.sent.progress',
+          'sync.cursor.progress',
+        ],
+        'stats': <String>[
+          'sync.sent.stats',
+          'sync.statsBaseline',
+          'sync.cursor.stats',
+        ],
+      };
+
+  /// Applies the wipe markers this device has not applied yet: clears the
+  /// local copy of each wiped kind and forgets its sync bookkeeping, so old
+  /// data is neither kept nor uploaded again.
+  Future<void> applyWipesNow(String uid) async {
+    final DocumentSnapshot<Map<String, dynamic>> snap = await _firestore
+        .doc('users/$uid/meta/wipes')
+        .get();
+    final Map<String, dynamic>? data = snap.data();
+    if (!snap.exists || data == null) return;
+    await _applyWipesFrom(plainRemoteMap(data), uid);
+  }
+
+  /// Called before every sync run: an offline device clears its old data when
+  /// it connects again, before it can upload anything.
+  Future<void> _applyRemoteWipes(String uid) async {
+    try {
+      await applyWipesNow(uid);
+    } on Object {
+      // An offline read never blocks sync; the next run tries again.
+    }
+  }
+
+  Future<bool> _applyWipesFrom(Map<String, Object?> data, String uid) async {
+    bool changed = false;
+    for (final MapEntry<String, String> entry in _wipeBoxes.entries) {
+      final String kind = entry.key;
+      final DateTime? at = remoteDate(data['${kind}At']);
+      if (at == null) continue;
+      final DateTime? applied = _parseDate(
+        _preferences.getString(preferencesKey('wipe.applied.$kind', uid)),
+      );
+      if (applied != null && !at.isAfter(applied)) continue;
+      await _eraseCollection(uid, kind, entry.value);
+      await _preferences.setString(
+        preferencesKey('wipe.applied.$kind', uid),
+        at.toIso8601String(),
+      );
+      changed = true;
+    }
+    return changed;
+  }
+
+  Future<void> _eraseCollection(
+    String uid,
+    String kind,
+    String boxName,
+  ) async {
+    final bool attached = _uid == uid;
+    final bool wasApplying = _applyingRemote;
+    if (attached) _applyingRemote = true;
+    try {
+      _resetCollectionState(kind);
+      if (Hive.isBoxOpen(boxName)) {
+        try {
+          await Hive.box<dynamic>(boxName).clear();
+        } on Object {
+          // A closed box needs no clearing here.
+        }
+      }
+    } finally {
+      if (attached) _applyingRemote = wasApplying;
+    }
+    for (final String prefix in _wipePrefixes[kind]!) {
+      await _preferences.remove(preferencesKey(prefix, uid));
+    }
+    if (kind == 'library' || kind == 'progress') {
+      await _preferences.remove(preferencesKey('sync.tombstones', uid));
+    }
+    final String outboxKey = preferencesKey('sync.outbox', uid);
+    final String? rawOutbox = _preferences.getString(outboxKey);
+    if (rawOutbox != null) {
+      try {
+        final Object? decoded = jsonDecode(rawOutbox);
+        if (decoded is List) {
+          final List<Object?> kept = decoded
+              .where(
+                (Object? item) =>
+                    item is! Map || item['collection'] != kind,
+              )
+              .toList();
+          await _preferences.setString(outboxKey, jsonEncode(kept));
+        }
+      } on Object {
+        // A corrupt outbox is replaced by the next save.
+      }
+    }
+    if (attached) {
+      await _saveOutbox();
+      _persistKnown();
+      _persistSent();
+      _persistStatsBaseline();
+      _persistTombstones();
+      await _refreshPending(uid, _generation);
+    }
+  }
+
+  void _resetCollectionState(String kind) {
+    _outbox.removeWhere(
+      (Map<String, Object?> item) => item['collection'] == kind,
+    );
+    switch (kind) {
+      case 'library':
+        _knownLibrary.clear();
+        _sentLibrary.clear();
+        _seenTombstones['library']?.clear();
+        _cursors.remove('library');
+        _libraryTimer?.cancel();
+      case 'progress':
+        _knownProgress.clear();
+        _sentProgress.clear();
+        _lastLocalProgress.clear();
+        _lastPushedProgressPos.clear();
+        _lastPushedProgressWatched.clear();
+        _seenTombstones['progress']?.clear();
+        _cursors.remove('progress');
+        _progressTimer?.cancel();
+      case 'stats':
+        _sentStats.clear();
+        _statsBaseline.clear();
+        _cursors.remove('stats');
+        _statsTimer?.cancel();
+    }
+  }
+
   // ------------------------------------------------------ local listeners
 
   void _startLocalListeners(String uid, int generation) {
@@ -1643,6 +1795,7 @@ class SyncService {
       ),
     );
     try {
+      await _applyRemoteWipes(uid);
       final bool integrityDue = await _integrityCheckDue();
       for (final String collection in <String>[
         'library',

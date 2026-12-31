@@ -3141,4 +3141,123 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncToggleSearch => 'Search history';
+
+  @override
+  String get devicesTitle => 'My devices';
+
+  @override
+  String get deviceThisDevice => 'This device';
+
+  @override
+  String get devicePlatformAndroid => 'Android';
+
+  @override
+  String get devicePlatformIos => 'iOS';
+
+  @override
+  String get devicePlatformOther => 'Device';
+
+  @override
+  String get deviceRenameTitle => 'Rename device';
+
+  @override
+  String get deviceNameLabel => 'Device name';
+
+  @override
+  String get deviceRenameEmpty => 'Enter a name.';
+
+  @override
+  String get deviceOptionsDetails => 'Details';
+
+  @override
+  String get deviceDetailsTitle => 'Device details';
+
+  @override
+  String get deviceLabelName => 'Name';
+
+  @override
+  String get deviceLabelPlatform => 'System';
+
+  @override
+  String get deviceLabelVersion => 'App version';
+
+  @override
+  String get deviceLabelLastActive => 'Last active';
+
+  @override
+  String get deviceLabelStatus => 'Status';
+
+  @override
+  String get deviceStatusActive => 'Active';
+
+  @override
+  String get deviceStatusSignedOut => 'Signed out';
+
+  @override
+  String get deviceSignOutTitle => 'Sign out this device?';
+
+  @override
+  String get deviceSignOutThisBody =>
+      'You will be signed out now and the account data on this device will be cleared.';
+
+  @override
+  String get deviceSignOutOtherBody =>
+      'The device will sign out the next time it connects to the internet.';
+
+  @override
+  String get deviceSignOutOthers => 'Sign out all other devices';
+
+  @override
+  String get deviceSignOutOthersTitle => 'Sign out other devices?';
+
+  @override
+  String get deviceSignOutOthersBody =>
+      'You will be asked to verify your identity. Devices on older versions may not respond.';
+
+  @override
+  String get devicesEmpty => 'No other devices.';
+
+  @override
+  String get devicesLoadFailed => 'Could not load devices.';
+
+  @override
+  String get toastDeviceRenamed => 'Device renamed';
+
+  @override
+  String get toastDeviceSignedOut => 'Device signed out';
+
+  @override
+  String get toastDeviceSignOutRequested => 'Sign-out request sent';
+
+  @override
+  String get dataManagementSection => 'Data management';
+
+  @override
+  String get wipeDataTitle => 'Clear viewing data';
+
+  @override
+  String get wipeProgressLabel => 'History and progress';
+
+  @override
+  String get wipeLibraryLabel => 'Library';
+
+  @override
+  String get wipeStatsLabel => 'Statistics';
+
+  @override
+  String get wipeConfirmTitle => 'Clear the selected data?';
+
+  @override
+  String get wipeConfirmAction => 'Clear';
+
+  @override
+  String get wipeListSeparator => ', ';
+
+  @override
+  String get toastWipeDone => 'Data cleared';
+
+  @override
+  String wipeConfirmBody(String what) {
+    return 'This will be deleted from your account and all your devices: $what. This cannot be undone.';
+  }
 }
