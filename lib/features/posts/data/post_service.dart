@@ -1,8 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
-
 import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/features/admin/domain/admin_models.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
+import 'package:anilord/features/game/data/game_service.dart';
 import 'package:anilord/features/posts/domain/post_models.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -519,6 +520,7 @@ class PostService {
         'createdAt': FieldValue.serverTimestamp(),
       },
     );
+    unawaited(GameService().recordVote(uid, postId, optionIndex));
   }
 
   // ---------------------------------------------------------- comments
@@ -652,6 +654,7 @@ class PostService {
     } on FirebaseException catch (error) {
       throw CommentRejectedException(error.code);
     }
+    unawaited(GameService().recordComment(actor.id, postId, commentRef.id));
     try {
       final SharedPreferences prefs = await _preferences();
       await prefs.remove(_commentsCacheKey(postId));

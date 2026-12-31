@@ -1,10 +1,17 @@
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/router/app_router.dart';
+import 'package:anilord/core/theme/app_colors.dart';
+import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_divider.dart';
 import 'package:anilord/core/widgets/dock_inset.dart';
 import 'package:anilord/features/admin/data/admin_providers.dart';
 import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
+import 'package:anilord/features/auth/domain/app_user.dart';
+import 'package:anilord/features/auth/presentation/auth_controller.dart';
+import 'package:anilord/features/game/data/game_service.dart';
+import 'package:anilord/features/game/domain/game_engine.dart';
+import 'package:anilord/features/game/presentation/game_screen.dart';
 import 'package:anilord/features/notifications/presentation/widgets/notification_bell.dart';
 import 'package:anilord/features/settings/presentation/sections/about_section.dart';
 import 'package:anilord/features/settings/presentation/sections/appearance_section.dart';
@@ -61,12 +68,17 @@ class SettingsScreen extends ConsumerWidget {
               end: AppSpacing.sm,
               child: NotificationBell(),
             ),
-            if (isAdmin)
-              const PositionedDirectional(
-                top: 0,
-                start: AppSpacing.sm,
-                child: _AdminBadgeButton(),
+            PositionedDirectional(
+              top: 0,
+              start: AppSpacing.sm,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (isAdmin) const _AdminBadgeButton(),
+                  const _GameStoreButton(),
+                ],
               ),
+            ),
           ],
         ),
       ),
@@ -87,6 +99,84 @@ const List<Widget> _sections = <Widget>[
   AboutSection(),
   AppFooter(),
 ];
+
+/// Opens the game hub. A green dot shows when a reward or badge is ready.
+class _GameStoreButton extends ConsumerWidget {
+  const _GameStoreButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool ar = Localizations.localeOf(context).languageCode == 'ar';
+    final AppUser? user = ref.watch(authControllerProvider).asData?.value;
+    final bool real = user != null && !user.isGuest;
+    final DateTime now = DateTime.now();
+    final GameStats stats = real
+        ? (ref.watch(gameStatsProvider).asData?.value ?? const GameStats())
+        : const GameStats();
+    final Set<String> claims = real
+        ? (ref.watch(gameClaimsProvider).asData?.value ?? const <String>{})
+        : const <String>{};
+    final Set<String> badges = real
+        ? (ref.watch(gameBadgesProvider).asData?.value ?? const <String>{})
+        : const <String>{};
+    final GameFlags flags = real
+        ? (ref.watch(gameFlagsProvider).asData?.value ?? const GameFlags())
+        : const GameFlags();
+    final GameEquipped equipped = real
+        ? (ref.watch(gameEquippedProvider).asData?.value ?? const GameEquipped())
+        : const GameEquipped();
+    final bool ready = real &&
+        (readyTaskCount(
+                  buildTaskProgress(
+                    stats: stats,
+                    claimedIds: claims,
+                    now: now,
+                    flags: GameFlags(
+                      hasAvatar: flags.hasAvatar,
+                      hasCover: flags.hasCover,
+                      hasBio: flags.hasBio,
+                      hasFrame: equipped.avatarFrame.isNotEmpty,
+                    ),
+                  ),
+                ) >
+                0 ||
+            badgesReadyCount(stats, now, badges) > 0);
+    final String label = ar ? 'المهام والمتجر' : 'Tasks & shop';
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => context.push(AppRoutes.game),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                const Icon(AppIcons.sparkle, size: 24),
+                if (ready)
+                  PositionedDirectional(
+                    top: -2,
+                    end: -2,
+                    child: Container(
+                      width: 9,
+                      height: 9,
+                      decoration: const BoxDecoration(
+                        color: AppColors.updateDot,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _AdminBadgeButton extends ConsumerWidget {
   const _AdminBadgeButton();

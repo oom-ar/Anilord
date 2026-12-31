@@ -1567,6 +1567,14 @@ Future<void> _deleteUserSubcollections(
     'progress',
     'stats',
     'devices',
+    'wallet',
+    'ownedItems',
+    'gameOrders',
+    'gameClaims',
+    'gameBadges',
+    'gameLogs',
+    'gameProfile',
+    'gameStats',
   ];
   const int page = 500;
   for (final String name in collections) {
@@ -1678,6 +1686,7 @@ class _FirebaseDeletionBackend implements AccountDeletionBackend {
     ]);
     await deleteInBatches(<DocumentReference<Map<String, dynamic>>>[
       profileRef.collection('cover').doc('main'),
+      firestore.collection('gameShowcase').doc(uid),
       for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
           in winners.docs)
         doc.reference,

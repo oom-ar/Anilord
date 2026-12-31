@@ -40,6 +40,7 @@ import 'package:anilord/features/downloads/data/download_notifications.dart';
 import 'package:anilord/features/downloads/data/download_providers.dart';
 import 'package:anilord/features/downloads/data/download_service.dart';
 import 'package:anilord/features/explore/data/recent_searches.dart';
+import 'package:anilord/features/game/presentation/game_bootstrap.dart';
 import 'package:anilord/features/library/data/continue_watching.dart';
 import 'package:anilord/features/library/data/library_providers.dart';
 import 'package:anilord/features/library/domain/library_entry.dart';
@@ -445,6 +446,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
                         ),
                         const ConsentGate(),
                         const DeviceSessionHost(),
+                        const GameBootstrap(child: SizedBox.shrink()),
                         AppToastHost(ignoreTopInset: offline),
                       ],
                     ),
