@@ -316,6 +316,23 @@ class _NotificationRow extends ConsumerWidget {
   }
 
   Widget _cover(BuildContext context, ColorScheme scheme) {
+    if (item.kind == AppNotificationKind.reportReply) {
+      return SizedBox(
+        width: 44,
+        height: 64,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            AppIcons.shieldCheck,
+            size: 22,
+            color: scheme.primary,
+          ),
+        ),
+      );
+    }
     return SizedBox(
       width: 44,
       height: 64,

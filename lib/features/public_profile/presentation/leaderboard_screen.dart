@@ -6,9 +6,10 @@ import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
-import 'package:anilord/core/widgets/app_avatar.dart';
 import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
+import 'package:anilord/features/admin/data/admin_providers.dart';
+import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/public_profile/data/public_profile_providers.dart';
@@ -153,11 +154,21 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     return numbers.text(l10n.durationMinutesShort(minutes));
   }
 
+  bool _isAdminProfile(PublicProfile profile) {
+    final Set<String>? adminUids = ref
+        .read(adminUidSetProvider)
+        .asData
+        ?.value;
+    if (adminUids == null) return profile.isAdmin;
+    return adminUids.contains(profile.uid);
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final AppUser user =
         ref.watch(authControllerProvider).asData?.value ?? const AppUser.guest();
+    ref.watch(adminUidSetProvider);
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton(
@@ -416,17 +427,19 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.xs),
-            AppAvatar(
+            AdminAvatar(
               avatarUrl: entry.profile.avatar.isEmpty
                   ? null
                   : entry.profile.avatar,
               displayName: entry.profile.displayName,
+              isAdmin: _isAdminProfile(entry.profile),
               size: first ? 64 : 54,
             ),
             const SizedBox(height: AppSpacing.xs),
-            Text(
-              '@${entry.profile.username}',
-              textDirection: TextDirection.ltr,
+            AdminUsername(
+              username: entry.profile.username,
+              isAdmin: _isAdminProfile(entry.profile),
+              textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelMedium?.copyWith(
@@ -483,11 +496,12 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            AppAvatar(
+            AdminAvatar(
               avatarUrl: entry.profile.avatar.isEmpty
                   ? null
                   : entry.profile.avatar,
               displayName: entry.profile.displayName,
+              isAdmin: _isAdminProfile(entry.profile),
               size: 42,
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -496,9 +510,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  Text(
-                    '@${entry.profile.username}',
-                    textDirection: TextDirection.ltr,
+                  AdminUsername(
+                    username: entry.profile.username,
+                    isAdmin: _isAdminProfile(entry.profile),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(

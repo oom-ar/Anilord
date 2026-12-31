@@ -108,6 +108,15 @@ abstract final class AppColors {
   static const Color podiumBronze = Color(0xFFB87333);
   static const Color ironBadge = Color(0xFF7A7F87);
 
+  /// Admin identity: a quiet gold handle, deeper on light surfaces, and the
+  /// blue verification mark.
+  static const Color adminGoldOnLight = Color(0xFF8A6100);
+  static const Color adminGoldOnDark = Color(0xFFF0C75E);
+  static const Color adminGoldShine = Color(0xFFFFF0B8);
+  static const Color verifiedBlueOnLight = Color(0xFF0A66C2);
+  static const Color verifiedBlueOnDark = Color(0xFF4DA3FF);
+  static const Color verifiedBlueShine = Color(0xFFD6ECFF);
+
   /// Deterministic avatar fallback tints, one per initial letter.
   static const List<Color> avatarTints = <Color>[
     Color(0xFF7F8C99),

@@ -142,6 +142,7 @@ class PublicProfile {
     required this.showLibrary,
     required this.librarySections,
     this.updatedAt,
+    this.isAdmin = false,
   });
 
   final String uid;
@@ -167,7 +168,34 @@ class PublicProfile {
   final List<String> librarySections;
   final DateTime? updatedAt;
 
+  /// Derived from the admins collection, never stored in the public document.
+  final bool isAdmin;
+
   bool get isPublic => visible && !hidden;
+
+  PublicProfile copyWith({bool? isAdmin}) => PublicProfile(
+    uid: uid,
+    username: username,
+    displayName: displayName,
+    avatar: avatar,
+    bio: bio,
+    joinedAt: joinedAt,
+    topGenres: topGenres,
+    totalSeconds: totalSeconds,
+    totalEpisodes: totalEpisodes,
+    weeklySeconds: weeklySeconds,
+    weeklyEpisodes: weeklyEpisodes,
+    prevWeekSeconds: prevWeekSeconds,
+    prevWeekEpisodes: prevWeekEpisodes,
+    weekKey: weekKey,
+    prevWeekKey: prevWeekKey,
+    visible: visible,
+    hidden: hidden,
+    showLibrary: showLibrary,
+    librarySections: librarySections,
+    updatedAt: updatedAt,
+    isAdmin: isAdmin ?? this.isAdmin,
+  );
 
   PublicProfileSettings get settings => PublicProfileSettings(
     visible: visible,
@@ -213,6 +241,7 @@ class PublicProfile {
           ? <String>[fallback.name]
           : _stringList(data['librarySections']),
       updatedAt: _parseDate(data['updatedAt']),
+      isAdmin: data['isAdmin'] == true,
     );
   }
 
@@ -237,6 +266,7 @@ class PublicProfile {
     'showLibrary': showLibrary,
     'librarySections': librarySections,
     'updatedAt': updatedAt?.toUtc().toIso8601String(),
+    'isAdmin': isAdmin,
   };
 }
 

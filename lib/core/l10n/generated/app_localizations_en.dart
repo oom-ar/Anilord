@@ -1890,7 +1890,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reportProblemLimitReached =>
-      'You reached the daily limit (5 reports).';
+      'You reached the daily limit (3 reports).';
 
   @override
   String get reportProblemSignInRequired => 'Sign in to report a problem.';
@@ -2689,7 +2689,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toastReportFailed => 'Couldn\'t send report';
 
   @override
-  String get toastReportLimit => 'Daily limit reached';
+  String get toastReportLimit => 'Daily limit reached (3 reports)';
 
   @override
   String get toastReportSignIn => 'Sign in first';
@@ -3374,4 +3374,273 @@ class AppLocalizationsEn extends AppLocalizations {
   String leaderboardRank(int rank) {
     return 'Rank $rank';
   }
+
+  @override
+  String get adminsPageTitle => 'Admins';
+
+  @override
+  String get adminsPageEmpty => 'No admins yet';
+
+  @override
+  String get adminsPageFallbackName => 'Admin';
+
+  @override
+  String get adminPanelTitle => 'Admin panel';
+
+  @override
+  String get adminBadgeTooltip => 'Admin panel';
+
+  @override
+  String get adminOnlyMessage => 'This page is for admins only.';
+
+  @override
+  String get myReportsTitle => 'My reports';
+
+  @override
+  String get myReportsEmpty => 'No reports yet';
+
+  @override
+  String get myReportsSignInRequired => 'Sign in to follow your reports.';
+
+  @override
+  String reportTarget(String username) {
+    return 'To @$username';
+  }
+
+  @override
+  String get reportTypeLabel => 'Type';
+
+  @override
+  String get reportTypeAccount => 'My account';
+
+  @override
+  String get reportTypeSync => 'Sync';
+
+  @override
+  String get reportTypeUnethical =>
+      'Unethical content or behaviour from another user';
+
+  @override
+  String get reportTypeOther => 'Other';
+
+  @override
+  String get reportTextLabel => 'Describe the problem';
+
+  @override
+  String get reportTextHint => 'Describe the problem in detail…';
+
+  @override
+  String get reportReportedUserLabel => 'Reported user';
+
+  @override
+  String get reportUsernameHint => '@username';
+
+  @override
+  String get reportUsernameChecking => 'Checking…';
+
+  @override
+  String get reportUsernameFound => 'User found';
+
+  @override
+  String get reportUsernameNotFound => 'No user with this username';
+
+  @override
+  String get reportAppVersionLabel => 'App version';
+
+  @override
+  String get reportStartedSinceLabel => 'Started since';
+
+  @override
+  String get reportStartedFirstUse => 'First use';
+
+  @override
+  String get reportStartedShort => 'Short time';
+
+  @override
+  String get reportStartedOther => 'Other';
+
+  @override
+  String get reportStartedDetailsLabel => 'Write the duration';
+
+  @override
+  String get reportStartedDetailsHint => 'Example: three days';
+
+  @override
+  String get reportReplyLabel => 'Admin reply';
+
+  @override
+  String get reportStatusNew => 'New';
+
+  @override
+  String get reportStatusReviewing => 'Under review';
+
+  @override
+  String get reportStatusResolved => 'Resolved';
+
+  @override
+  String get reportReplyNotificationTitle => 'Reply to your report';
+
+  @override
+  String get reportReplyNotificationBody => 'An admin replied to your report.';
+
+  @override
+  String get adminTabOverview => 'Overview';
+
+  @override
+  String get adminTabReports => 'Reports';
+
+  @override
+  String get adminTabUsers => 'Users';
+
+  @override
+  String get adminTabAudit => 'Audit log';
+
+  @override
+  String get adminOverviewUsers => 'Users';
+
+  @override
+  String get adminOverviewNewUsers => 'New this week';
+
+  @override
+  String get adminOverviewOpenReports => 'Open reports';
+
+  @override
+  String get adminNoReports => 'No reports';
+
+  @override
+  String get adminReplyAction => 'Reply';
+
+  @override
+  String get adminReplyTitle => 'Reply to reporter';
+
+  @override
+  String get adminReplyHint => 'Write a reply…';
+
+  @override
+  String get adminReplySend => 'Send reply';
+
+  @override
+  String get adminReportReporter => 'Reporter';
+
+  @override
+  String get adminUserSearchHint => 'Search by @username';
+
+  @override
+  String get adminUserSearchEmpty => 'Type a username to search.';
+
+  @override
+  String get adminUserNoResults => 'No users found';
+
+  @override
+  String get adminUserAdminCannotModerate => 'Admins cannot be moderated';
+
+  @override
+  String get adminActionHide => 'Hide from leaderboard';
+
+  @override
+  String get adminActionShow => 'Show in leaderboard';
+
+  @override
+  String get adminActionClearAvatar => 'Delete public photo';
+
+  @override
+  String get adminActionClearCover => 'Delete cover';
+
+  @override
+  String get adminActionClearBio => 'Delete bio';
+
+  @override
+  String get adminActionBan => 'Ban';
+
+  @override
+  String get adminActionUnban => 'Unban';
+
+  @override
+  String get adminActionBanTitle => 'Ban user';
+
+  @override
+  String get adminActionBanReason => 'Reason';
+
+  @override
+  String get adminActionBanReasonHint => 'Write the ban reason…';
+
+  @override
+  String get adminActionBanDuration => 'Duration';
+
+  @override
+  String get adminBan1Day => '1 day';
+
+  @override
+  String get adminBan7Days => '7 days';
+
+  @override
+  String get adminBan30Days => '30 days';
+
+  @override
+  String get adminBanPermanent => 'Permanent';
+
+  @override
+  String get adminUserBanned => 'Banned';
+
+  @override
+  String get adminUserHidden => 'Hidden from leaderboard';
+
+  @override
+  String get adminUserAvatarCleared => 'Public photo removed';
+
+  @override
+  String get adminUserBioCleared => 'Bio removed';
+
+  @override
+  String get adminUserCoverCleared => 'Cover removed';
+
+  @override
+  String get adminAuditEmpty => 'No actions yet';
+
+  @override
+  String get adminAuditHide => 'Hid from leaderboard';
+
+  @override
+  String get adminAuditUnhide => 'Showed in leaderboard';
+
+  @override
+  String get adminAuditClearAvatar => 'Removed public photo';
+
+  @override
+  String get adminAuditClearBio => 'Removed bio';
+
+  @override
+  String get adminAuditClearCover => 'Removed cover';
+
+  @override
+  String get adminAuditBan => 'Banned a user';
+
+  @override
+  String get adminAuditUnban => 'Unbanned a user';
+
+  @override
+  String get adminAuditReportStatus => 'Changed a report status';
+
+  @override
+  String get adminAuditReportReply => 'Replied to a report';
+
+  @override
+  String get bannedTitle => 'Your account is banned';
+
+  @override
+  String get bannedReason => 'Reason';
+
+  @override
+  String get bannedDuration => 'Duration';
+
+  @override
+  String get bannedPermanent => 'Permanent';
+
+  @override
+  String bannedUntil(String date) {
+    return 'Until $date';
+  }
+
+  @override
+  String get bannedSignOut => 'Sign out';
 }

@@ -241,6 +241,147 @@ service cloud.firestore {
           && atServerTime(data.createdAt);
     }
 
+    // ------------------------------------------------- admin and moderation
+
+    function isAdmin() {
+      return signedIn()
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function userBanned(uid) {
+      return exists(/databases/$(database)/documents/moderation/$(uid))
+          && get(/databases/$(database)/documents/moderation/$(uid)).data.banned == true
+          && (get(/databases/$(database)/documents/moderation/$(uid)).data.banType == 'permanent'
+              || (get(/databases/$(database)/documents/moderation/$(uid)).data.banType == 'temporary'
+                  && get(/databases/$(database)/documents/moderation/$(uid)).data.banUntil is timestamp
+                  && get(/databases/$(database)/documents/moderation/$(uid)).data.banUntil > request.time));
+    }
+
+    function moderationCleared(uid, field) {
+      return exists(/databases/$(database)/documents/moderation/$(uid))
+          && get(/databases/$(database)/documents/moderation/$(uid)).data.get(field, false) == true;
+    }
+
+    // Reserved for the comments and posts that arrive later.
+    function commentsAllowed(uid) {
+      return !exists(/databases/$(database)/documents/moderation/$(uid))
+          || get(/databases/$(database)/documents/moderation/$(uid)).data.commentsBlocked != true
+          || (get(/databases/$(database)/documents/moderation/$(uid)).data.commentsBlockedUntil is timestamp
+              && get(/databases/$(database)/documents/moderation/$(uid)).data.commentsBlockedUntil <= request.time);
+    }
+
+    function moderationKeys() {
+      return [
+        'uid', 'hidden', 'banned', 'banType', 'banReason', 'banUntil',
+        'avatarCleared', 'bioCleared', 'coverCleared', 'commentsBlocked',
+        'commentsBlockedUntil', 'updatedAt', 'updatedBy'
+      ];
+    }
+
+    function validModeration(data, uid) {
+      return data.keys().hasOnly(moderationKeys())
+          && data.keys().hasAll(moderationKeys())
+          && data.size() == 13
+          && data.uid == uid
+          && data.hidden is bool
+          && data.banned is bool
+          && data.banType in ['none', 'temporary', 'permanent']
+          && validString(data.banReason, 0, 300)
+          && (data.banUntil == null || data.banUntil is timestamp)
+          && (data.banned == true
+              ? (data.banType == 'permanent'
+                  ? data.banUntil == null && validString(data.banReason, 1, 300)
+                  : data.banType == 'temporary'
+                      && data.banUntil is timestamp
+                      && validString(data.banReason, 1, 300))
+              : data.banType == 'none' && data.banUntil == null && data.banReason == '')
+          && data.avatarCleared is bool
+          && data.bioCleared is bool
+          && data.coverCleared is bool
+          && data.commentsBlocked is bool
+          && (data.commentsBlockedUntil == null || data.commentsBlockedUntil is timestamp)
+          && atServerTime(data.updatedAt)
+          && data.updatedBy == request.auth.uid;
+    }
+
+    function reportKeys() {
+      return [
+        'reporterUid', 'reporterUsername', 'reporterDisplayName',
+        'reporterAvatar', 'targetAdminUid', 'targetAdminUsername', 'type',
+        'text', 'reportedUsername', 'reportedUid', 'appVersion',
+        'startedSince', 'startedDetails', 'status', 'adminReply',
+        'repliedAt', 'repliedBy', 'createdAt', 'updatedAt'
+      ];
+    }
+
+    function validReportFields(data) {
+      return data.keys().hasOnly(reportKeys())
+          && data.keys().hasAll(reportKeys())
+          && data.size() == 19
+          && validString(data.reporterUid, 1, 128)
+          && data.reporterUid == request.auth.uid
+          && validString(data.reporterUsername, 1, 20)
+          && validString(data.reporterDisplayName, 0, 60)
+          && validPublicAvatar(data.reporterAvatar)
+          && validString(data.targetAdminUid, 1, 128)
+          && exists(/databases/$(database)/documents/admins/$(data.targetAdminUid))
+          && validString(data.targetAdminUsername, 0, 40)
+          && data.type in ['account', 'sync', 'unethical_user', 'other']
+          && validString(data.text, 1, 1000)
+          && validString(data.reportedUsername, 0, 20)
+          && validString(data.reportedUid, 0, 128)
+          && (data.type == 'unethical_user'
+              ? (data.reportedUsername.size() >= 3
+                  && data.reportedUsername.matches('^[a-z][a-z0-9._]*$')
+                  && data.reportedUsername.matches('.*[a-z0-9]$')
+                  && data.reportedUsername != data.reporterUsername
+                  && data.reportedUid == ''
+                  && exists(/databases/$(database)/documents/usernames/$(data.reportedUsername)))
+              : data.reportedUsername == '' && data.reportedUid == '')
+          && validString(data.appVersion, 1, 32)
+          && data.startedSince in ['first_use', 'short_time', 'other']
+          && validString(data.startedDetails, 0, 140)
+          && (data.startedSince == 'other'
+              ? validString(data.startedDetails, 1, 140)
+              : data.startedDetails == '')
+          && data.status in ['new', 'reviewing', 'resolved']
+          && validString(data.adminReply, 0, 1000)
+          && (data.repliedAt == null || data.repliedAt is timestamp)
+          && validString(data.repliedBy, 0, 128)
+          && atServerTime(data.createdAt)
+          && atServerTime(data.updatedAt)
+          && getAfter(/databases/$(database)/documents/reportQuota/$(request.auth.uid)).data.uid == request.auth.uid
+          && getAfter(/databases/$(database)/documents/reportQuota/$(request.auth.uid)).data.count is int
+          && getAfter(/databases/$(database)/documents/reportQuota/$(request.auth.uid)).data.count >= 1
+          && getAfter(/databases/$(database)/documents/reportQuota/$(request.auth.uid)).data.count <= 3
+          && atServerTime(getAfter(/databases/$(database)/documents/reportQuota/$(request.auth.uid)).data.updatedAt);
+    }
+
+    function adminActionKeys() {
+      return [
+        'actorUid', 'actorUsername', 'targetUid', 'targetUsername', 'action',
+        'reportId', 'details', 'createdAt'
+      ];
+    }
+
+    function validAdminAction(data) {
+      return data.keys().hasOnly(adminActionKeys())
+          && data.keys().hasAll(adminActionKeys())
+          && data.size() == 8
+          && data.actorUid == request.auth.uid
+          && validString(data.actorUsername, 0, 20)
+          && validString(data.targetUid, 0, 128)
+          && validString(data.targetUsername, 0, 20)
+          && data.action in [
+               'hide_user', 'unhide_user', 'clear_avatar', 'clear_bio',
+               'clear_cover', 'ban_user', 'unban_user', 'report_status',
+               'report_reply'
+             ]
+          && validString(data.reportId, 0, 128)
+          && validString(data.details, 0, 500)
+          && atServerTime(data.createdAt);
+    }
+
     // ---------------------------------------------------------- library
 
     function validLibraryActive(data) {
@@ -676,6 +817,7 @@ service cloud.firestore {
       //    only when the handle is reserved for the same uid in that same
       //    transaction. This fixes accounts whose profile document is missing.
       allow create: if isOwner(uid)
+          && !userBanned(uid)
           && validUserFields(request.resource.data)
           && request.resource.data.syncEnabled == true
           && atServerTime(request.resource.data.createdAt)
@@ -710,6 +852,7 @@ service cloud.firestore {
           );
 
       allow update: if isOwner(uid)
+          && !userBanned(uid)
           && allowedUserKeys(request.resource.data)
           && request.resource.data.keys().hasAll([
                'displayName', 'username', 'email', 'providers', 'syncEnabled',
@@ -741,6 +884,7 @@ service cloud.firestore {
     match /users/{uid}/meta/avatar {
       allow get, list: if isOwner(uid);
       allow create, update: if isOwner(uid)
+          && !userBanned(uid)
           && request.resource.data.keys().hasOnly(['data', 'contentType', 'updatedAt'])
           && request.resource.data.keys().hasAll(['data', 'updatedAt'])
           && validString(request.resource.data.data, 1, 55000)
@@ -754,6 +898,7 @@ service cloud.firestore {
     match /users/{uid}/meta/clock {
       allow get, list: if isOwner(uid);
       allow create, update: if isOwner(uid)
+          && !userBanned(uid)
           && request.resource.data.keys().hasOnly(['updatedAt'])
           && request.resource.data.keys().hasAll(['updatedAt'])
           && atServerTime(request.resource.data.updatedAt)
@@ -766,6 +911,7 @@ service cloud.firestore {
     match /users/{uid}/meta/consent {
       allow get, list: if isOwner(uid);
       allow create, update: if isOwner(uid)
+          && !userBanned(uid)
           && request.resource.data.keys().hasOnly(['termsVersion', 'acceptedAt'])
           && request.resource.data.keys().hasAll(['termsVersion', 'acceptedAt'])
           && validString(request.resource.data.termsVersion, 1, 20)
@@ -780,6 +926,7 @@ service cloud.firestore {
     match /users/{uid}/meta/wipes {
       allow get, list, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
+          && !userBanned(uid)
           && isVerified()
           && request.resource.data.keys().hasOnly([
                'libraryAt', 'progressAt', 'statsAt', 'updatedAt'
@@ -800,6 +947,7 @@ service cloud.firestore {
     match /users/{uid}/devices/{deviceId} {
       allow get, list, delete: if isOwner(uid);
       allow create: if isOwner(uid)
+          && !userBanned(uid)
           && isVerified()
           && deviceId.matches('^[A-Za-z0-9_-]{16,64}$')
           && request.resource.data.keys().hasOnly([
@@ -821,6 +969,7 @@ service cloud.firestore {
           && atServerTime(request.resource.data.updatedAt)
           && request.resource.data.size() <= 8;
       allow update: if isOwner(uid)
+          && !userBanned(uid)
           && isVerified()
           && request.resource.data.keys().hasOnly([
                'name', 'platform', 'appVersion', 'lastActiveAt', 'signedOut',
@@ -852,6 +1001,7 @@ service cloud.firestore {
       // Creating or updating sync data still requires a verified token.
       allow get, list, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
+          && !userBanned(uid)
           && isVerified()
           && (validLibraryActive(request.resource.data)
               || validLibraryTombstone(request.resource.data));
@@ -860,6 +1010,7 @@ service cloud.firestore {
     match /users/{uid}/progress/{docId} {
       allow get, list, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
+          && !userBanned(uid)
           && isVerified()
           && (validProgressActive(request.resource.data)
               || validProgressTombstone(request.resource.data));
@@ -868,6 +1019,7 @@ service cloud.firestore {
     match /users/{uid}/stats/{dayKey} {
       allow get, list, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
+          && !userBanned(uid)
           && isVerified()
           && dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && validStats(request.resource.data);
@@ -876,6 +1028,7 @@ service cloud.firestore {
     match /users/{uid}/settings/app {
       allow get, list, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
+          && !userBanned(uid)
           && isVerified()
           && validSettings(request.resource.data);
     }
@@ -920,38 +1073,61 @@ service cloud.firestore {
       allow update: if false;
     }
 
-    // Public profile: one document per account, written by its owner only.
-    // hidden is never user-writable, the read is closed to guests and to
-    // hidden or invisible profiles, and stat jumps are capped by elapsed time.
+    // Public profile: one document per account. The owner writes it, while
+    // an admin may only hide it or clear an offensive photo or bio. hidden is
+    // never user-writable; admin profiles stay readable even when invisible.
     match /publicProfiles/{uid} {
       allow get: if signedIn()
           && (resource == null
               || isOwner(uid)
+              || isAdmin()
+              || exists(/databases/$(database)/documents/admins/$(uid))
               || (resource.data.visible == true && resource.data.hidden == false));
       allow list: if signedIn()
-          && resource.data.visible == true
-          && resource.data.hidden == false;
+          && (isAdmin()
+              || (resource.data.visible == true && resource.data.hidden == false));
 
       allow create: if isOwner(uid)
+          && !userBanned(uid)
           && validPublicProfileFields(request.resource.data, uid)
           && request.resource.data.hidden == false
+          && (!moderationCleared(uid, 'avatarCleared')
+              || request.resource.data.avatar == '')
+          && (!moderationCleared(uid, 'bioCleared')
+              || request.resource.data.bio == '')
           && request.resource.data.totalSeconds * 1000
               <= request.time.toMillis() - request.resource.data.joinedAt.toMillis() + 1800000;
 
-      allow update: if isOwner(uid)
-          && validPublicProfileFields(request.resource.data, uid)
-          && request.resource.data.uid == resource.data.uid
-          && request.resource.data.joinedAt == resource.data.joinedAt
-          && request.resource.data.hidden == resource.data.hidden
-          && validPublicProfileUpdate(request.resource.data);
+      allow update: if (isOwner(uid)
+              && !userBanned(uid)
+              && validPublicProfileFields(request.resource.data, uid)
+              && request.resource.data.uid == resource.data.uid
+              && request.resource.data.joinedAt == resource.data.joinedAt
+              && request.resource.data.hidden == resource.data.hidden
+              && validPublicProfileUpdate(request.resource.data)
+              && (!moderationCleared(uid, 'avatarCleared')
+                  || request.resource.data.avatar == '')
+              && (!moderationCleared(uid, 'bioCleared')
+                  || request.resource.data.bio == ''))
+          || (isAdmin()
+              && !exists(/databases/$(database)/documents/admins/$(uid))
+              && validPublicProfileFields(request.resource.data, uid)
+              && request.resource.data.uid == resource.data.uid
+              && request.resource.data.joinedAt == resource.data.joinedAt
+              && atServerTime(request.resource.data.updatedAt)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden', 'avatar', 'bio', 'updatedAt']));
 
       allow delete: if isOwner(uid);
 
       // The cover lives in its own document so the profile stays light.
       match /cover/{docId} {
         allow get, list: if signedIn()
-            && (isOwner(uid) || publicProfileIsListed(uid));
+            && (isOwner(uid)
+                || exists(/databases/$(database)/documents/admins/$(uid))
+                || publicProfileIsListed(uid));
         allow create, update: if isOwner(uid)
+            && !userBanned(uid)
+            && !moderationCleared(uid, 'coverCleared')
             && docId == 'main'
             && request.resource.data.keys().hasOnly(['data', 'updatedAt'])
             && request.resource.data.keys().hasAll(['data', 'updatedAt'])
@@ -961,15 +1137,20 @@ service cloud.firestore {
             && request.resource.data.data.size() <= 275000
             && request.resource.data.data.matches('^data:image/.*')
             && atServerTime(request.resource.data.updatedAt);
-        allow delete: if isOwner(uid);
+        allow delete: if isOwner(uid)
+            || (isAdmin()
+                && !exists(/databases/$(database)/documents/admins/$(uid)));
       }
 
       // Public favourites: selected library titles, no adult works, no source
       // names and no private fields.
       match /favorites/{favId} {
         allow get, list: if signedIn()
-            && (isOwner(uid) || publicProfileIsListed(uid));
+            && (isOwner(uid)
+                || exists(/databases/$(database)/documents/admins/$(uid))
+                || publicProfileIsListed(uid));
         allow create, update: if isOwner(uid)
+            && !userBanned(uid)
             && request.resource.data.keys().hasOnly([
                  'title', 'coverUrl', 'section', 'ref', 'addedAt',
                  'schemaVersion', 'updatedAt'
@@ -993,11 +1174,91 @@ service cloud.firestore {
       }
     }
 
-    // Admins are added by hand in the Firebase Console. The app may only ask
-    // whether the signed-in account is one; it can never write here.
+    // Admins are added and removed by hand in the Firebase Console. Signed-in
+    // clients may only read the list; no client can write here.
     match /admins/{uid} {
+      allow get, list: if signedIn();
+      allow create, update, delete: if false;
+    }
+
+    // Admin-only moderation state: hide, ban, clear content and the reserved
+    // comment restriction. No admin can be targeted, and owners only read it.
+    match /moderation/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+          && !exists(/databases/$(database)/documents/admins/$(uid))
+          && validModeration(request.resource.data, uid);
+      allow delete: if false;
+    }
+
+    // Rolling 24-hour report quota: one increment per submitted report. The
+    // report create rule below requires this document updated in the same
+    // commit, so the daily limit of three cannot be bypassed.
+    match /reportQuota/{uid} {
       allow get: if isOwner(uid);
-      allow list, create, update, delete: if false;
+      allow list: if false;
+      allow create: if isOwner(uid)
+          && !userBanned(uid)
+          && request.resource.data.keys().hasOnly(['uid', 'windowStart', 'count', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['uid', 'windowStart', 'count', 'updatedAt'])
+          && request.resource.data.size() == 4
+          && request.resource.data.uid == uid
+          && request.resource.data.count is int
+          && request.resource.data.count == 1
+          && atServerTime(request.resource.data.windowStart)
+          && atServerTime(request.resource.data.updatedAt);
+      allow update: if isOwner(uid)
+          && !userBanned(uid)
+          && request.resource.data.keys().hasOnly(['uid', 'windowStart', 'count', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['uid', 'windowStart', 'count', 'updatedAt'])
+          && request.resource.data.size() == 4
+          && request.resource.data.uid == uid
+          && request.resource.data.count is int
+          && atServerTime(request.resource.data.updatedAt)
+          && ((request.resource.data.count == 1
+                  && atServerTime(request.resource.data.windowStart)
+                  && request.time.toMillis() - resource.data.windowStart.toMillis() >= 86400000)
+              || (request.resource.data.count == resource.data.count + 1
+                  && request.resource.data.count <= 3
+                  && request.resource.data.windowStart == resource.data.windowStart));
+      allow delete: if false;
+    }
+
+    // Reports to one admin. The reporter reads their own rows, the target
+    // admin reads and answers the rows sent to them, and nobody else sees them.
+    match /userReports/{reportId} {
+      allow get, list: if signedIn()
+          && (resource.data.reporterUid == request.auth.uid
+              || (isAdmin()
+                  && resource.data.targetAdminUid == request.auth.uid));
+
+      allow create: if signedIn()
+          && !userBanned(request.auth.uid)
+          && validReportFields(request.resource.data);
+
+      allow update: if isAdmin()
+          && resource.data.targetAdminUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'adminReply', 'repliedAt', 'repliedBy', 'updatedAt'])
+          && request.resource.data.status in ['new', 'reviewing', 'resolved']
+          && validString(request.resource.data.adminReply, 0, 1000)
+          && validString(request.resource.data.repliedBy, 0, 128)
+          && atServerTime(request.resource.data.updatedAt)
+          && (request.resource.data.adminReply == resource.data.adminReply
+              ? (request.resource.data.repliedAt == resource.data.repliedAt
+                  && request.resource.data.repliedBy == resource.data.repliedBy)
+              : (atServerTime(request.resource.data.repliedAt)
+                  && request.resource.data.repliedBy == request.auth.uid));
+
+      allow delete: if false;
+    }
+
+    // Immutable admin audit trail: admins create and read it, nobody updates
+    // or deletes a row from the app.
+    match /adminActions/{actionId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && validAdminAction(request.resource.data);
+      allow update, delete: if false;
     }
 
     // One winner per ended week. Only an admin account creates it, once, and

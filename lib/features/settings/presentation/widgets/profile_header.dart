@@ -1,7 +1,8 @@
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
-import 'package:anilord/core/widgets/app_avatar.dart';
+import 'package:anilord/features/admin/data/admin_providers.dart';
+import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +23,7 @@ class ProfileHeader extends ConsumerWidget {
     final bool isGuest = user.isGuest;
     final String displayName = isGuest ? l10n.guestName : user.displayName;
     final String? username = isGuest ? null : user.username;
+    final bool isAdmin = !isGuest && ref.watch(isAdminProvider).value == true;
 
     return Column(
       children: <Widget>[
@@ -31,17 +33,18 @@ class ProfileHeader extends ConsumerWidget {
           child: InkWell(
             onTap: isGuest ? null : () => context.push(AppRoutes.profile),
             customBorder: const CircleBorder(),
-            child: AppAvatar(
+            child: AdminAvatar(
               avatarUrl: user.avatarUrl,
               displayName: user.displayName,
+              isAdmin: isAdmin,
             ),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
         if (username != null) ...<Widget>[
-          Text(
-            '@$username',
-            textDirection: TextDirection.ltr,
+          AdminUsername(
+            username: username,
+            isAdmin: isAdmin,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: scheme.onSurfaceVariant,
             ),

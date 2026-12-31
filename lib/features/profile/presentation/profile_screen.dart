@@ -11,12 +11,13 @@ import 'package:anilord/core/theme/app_text_styles.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/utils/preferences.dart';
-import 'package:anilord/core/widgets/app_avatar.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/dock_inset.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/account/presentation/viewing_data_sheet.dart';
+import 'package:anilord/features/admin/data/admin_providers.dart';
+import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
 import 'package:anilord/features/auth/domain/change_limits.dart';
@@ -1155,6 +1156,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final ThemeData theme = Theme.of(context);
     final bool guest = user.isGuest;
     final String displayName = guest ? l10n.guestName : user.displayName;
+    final bool isAdmin = !guest && ref.watch(isAdminProvider).value == true;
 
     return Column(
       children: <Widget>[
@@ -1165,9 +1167,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
-                AppAvatar(
+                AdminAvatar(
                   avatarUrl: user.avatarUrl,
                   displayName: user.displayName,
+                  isAdmin: isAdmin,
                 ),
                 if (!guest)
                   PositionedDirectional(
@@ -1196,9 +1199,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         const SizedBox(height: AppSpacing.md),
         if (!guest && user.username != null) ...<Widget>[
-          Text(
-            '@${user.username}',
-            textDirection: TextDirection.ltr,
+          AdminUsername(
+            username: user.username!,
+            isAdmin: isAdmin,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: scheme.onSurfaceVariant,
             ),

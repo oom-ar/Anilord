@@ -6,6 +6,9 @@ import 'package:anilord/core/widgets/app_shell.dart';
 import 'package:anilord/core/widgets/route_error_screen.dart';
 import 'package:anilord/core/widgets/shell_navigator_container.dart';
 import 'package:anilord/core/widgets/tab_scroll_controllers.dart';
+import 'package:anilord/features/admin/presentation/admin_screen.dart';
+import 'package:anilord/features/admin/presentation/admins_screen.dart';
+import 'package:anilord/features/admin/presentation/my_reports_screen.dart';
 import 'package:anilord/features/auth/domain/account_state.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/account_deletion_screen.dart';
@@ -61,6 +64,9 @@ abstract final class AppRoutes {
   static const String terms = '/terms';
   static const String helpGuide = '/help/guide';
   static const String helpFaq = '/help/faq';
+  static const String admins = '/admins';
+  static const String myReports = '/help/reports';
+  static const String adminPanel = '/admin';
   static const String whatsNew = '/whats-new';
 }
 
@@ -206,6 +212,21 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.helpFaq,
         pageBuilder: (BuildContext context, GoRouterState state) =>
             AppPageTransitions.page(state: state, child: const HelpFaqScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.admins,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            AppPageTransitions.page(state: state, child: const AdminsScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.myReports,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            AppPageTransitions.page(state: state, child: const MyReportsScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.adminPanel,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            AppPageTransitions.page(state: state, child: const AdminScreen()),
       ),
       GoRoute(
         path: AppRoutes.whatsNew,

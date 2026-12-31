@@ -1685,14 +1685,16 @@ describe('public profiles, covers, favourites and weekly winners', () => {
 
   it('keeps admins console-only and lets only admins write a winner once', async () => {
     await seedComplete(aliceDb());
-    // No client can create, list or read another account's admin document;
-    // the owner may only ask whether their own document exists.
+    // No client can create, update or delete an admin document; signed-in
+    // accounts can read the list so the Admins page shows every admin live.
     await assertFails(
       setDoc(doc(aliceDb(), 'admins/alice'), { addedAt: serverTimestamp() }),
     );
     const ownMissing = await assertSucceeds(getDoc(doc(aliceDb(), 'admins/alice')));
     assert.strictEqual(ownMissing.exists(), false);
-    await assertFails(getDocs(collection(aliceDb(), 'admins')));
+    await assertSucceeds(getDocs(collection(aliceDb(), 'admins')));
+    await assertFails(getDoc(doc(anonymous().firestore(), 'admins/alice')));
+    await assertFails(getDocs(collection(anonymous().firestore(), 'admins')));
 
     const winnerRef = doc(aliceDb(), 'weeklyWinners/2026-12-19');
     await assertFails(setDoc(winnerRef, winnerDoc()));
@@ -1703,7 +1705,7 @@ describe('public profiles, covers, favourites and weekly winners', () => {
       });
     });
     await assertSucceeds(getDoc(doc(aliceDb(), 'admins/alice')));
-    await assertFails(getDoc(doc(bobDb(), 'admins/alice')));
+    await assertSucceeds(getDoc(doc(bobDb(), 'admins/alice')));
 
     await assertSucceeds(setDoc(winnerRef, winnerDoc()));
     await assertSucceeds(getDoc(doc(bobDb(), 'weeklyWinners/2026-12-19')));
@@ -1751,6 +1753,526 @@ describe('public profiles, covers, favourites and weekly winners', () => {
     await assertFails(deleteDoc(doc(bobDb(), 'publicProfiles/alice')));
     await assertSucceeds(deleteDoc(doc(aliceDb(), 'publicProfiles/alice')));
     await assertSucceeds(getDoc(doc(aliceDb(), 'publicProfiles/alice')));
+  });
+});
+
+describe('admin system, reports, moderation and audit', () => {
+  async function setAdmin(uid) {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), `admins/${uid}`), {
+        addedAt: Timestamp.fromDate(new Date()),
+      });
+    });
+  }
+
+  async function seedUser(uid, username, displayName = 'User') {
+    const db = testEnv.authenticatedContext(uid, {
+      email: `${uid}@example.com`,
+      email_verified: true,
+    }).firestore();
+    await createMinimal(db, minimalProfile({ email: `${uid}@example.com` }), uid);
+    await completeProfile(db, { uid, username, displayName });
+    return db;
+  }
+
+  function moderationDoc(uid, overrides = {}) {
+    return {
+      uid,
+      hidden: false,
+      banned: false,
+      banType: 'none',
+      banReason: '',
+      banUntil: null,
+      avatarCleared: false,
+      bioCleared: false,
+      coverCleared: false,
+      commentsBlocked: false,
+      commentsBlockedUntil: null,
+      updatedAt: serverTimestamp(),
+      updatedBy: 'alice',
+      ...overrides,
+    };
+  }
+
+  function auditDoc(overrides = {}) {
+    return {
+      actorUid: 'alice',
+      actorUsername: 'alice1',
+      targetUid: 'bob',
+      targetUsername: 'bob1',
+      action: 'hide_user',
+      reportId: '',
+      details: '',
+      createdAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  function publicDoc(uid, username, overrides = {}) {
+    return {
+      uid,
+      username,
+      displayName: username,
+      avatar: '',
+      bio: 'Bio',
+      joinedAt: Timestamp.fromDate(new Date(Date.now() - 30 * DAY_MS)),
+      topGenres: ['Action'],
+      totalSeconds: 1000,
+      totalEpisodes: 2,
+      weeklySeconds: 300,
+      weeklyEpisodes: 1,
+      prevWeekSeconds: 100,
+      prevWeekEpisodes: 1,
+      weekKey: '2026-12-26',
+      prevWeekKey: '2026-12-19',
+      visible: true,
+      hidden: false,
+      showLibrary: false,
+      librarySections: ['watching'],
+      schemaVersion: 1,
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  function reportDoc(reporterUid, reporterUsername, overrides = {}) {
+    return {
+      reporterUid,
+      reporterUsername,
+      reporterDisplayName: 'Bob',
+      reporterAvatar: '',
+      targetAdminUid: 'alice',
+      targetAdminUsername: 'alice1',
+      type: 'account',
+      text: 'Something is wrong',
+      reportedUsername: '',
+      reportedUid: '',
+      appVersion: '1.0.0',
+      startedSince: 'first_use',
+      startedDetails: '',
+      status: 'new',
+      adminReply: '',
+      repliedAt: null,
+      repliedBy: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  function submitBatch(db, quota, report, reportId = 'r1') {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'reportQuota/bob'), quota);
+    batch.set(doc(db, `userReports/${reportId}`), report);
+    return batch;
+  }
+
+  it('denies every admin operation to a regular user', async () => {
+    const aliceDb = await seedUser('alice', 'alice1', 'Alice');
+    const bobDb = await seedUser('bob', 'bob1', 'Bob');
+    await setAdmin('alice');
+    await setDoc(doc(aliceDb, 'publicProfiles/alice'), publicDoc('alice', 'alice1'));
+    await setDoc(doc(bobDb, 'publicProfiles/bob'), publicDoc('bob', 'bob1'));
+
+    // Regular accounts cannot read moderation, reports or the audit log.
+    await assertFails(getDoc(doc(bobDb, 'moderation/alice')));
+    await assertFails(getDocs(collection(bobDb, 'moderation')));
+    await assertSucceeds(getDoc(doc(bobDb, 'moderation/bob')));
+    await assertFails(getDocs(collection(bobDb, 'userReports')));
+    await assertFails(getDocs(collection(bobDb, 'adminActions')));
+    await assertFails(getDoc(doc(anonymous().firestore(), 'admins/alice')));
+
+    // No client can write moderation, the quota directly, reports or audit.
+    await assertFails(setDoc(doc(bobDb, 'moderation/bob'), moderationDoc('bob', { updatedBy: 'bob' })));
+    await assertFails(setDoc(doc(bobDb, 'moderation/alice'), moderationDoc('alice', { updatedBy: 'bob' })));
+    await assertFails(
+      setDoc(doc(bobDb, 'reportQuota/bob'), {
+        uid: 'bob',
+        windowStart: serverTimestamp(),
+        count: 4,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(bobDb, 'userReports/forged'), reportDoc('bob', 'bob1')),
+    );
+    await assertFails(setDoc(doc(bobDb, 'adminActions/forged'), auditDoc({ actorUid: 'bob' })));
+
+    // Regular accounts cannot use the admin profile update branch.
+    await assertFails(
+      updateDoc(doc(bobDb, 'publicProfiles/alice'), {
+        hidden: true,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(bobDb, 'publicProfiles/alice'), {
+        avatar: '',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(bobDb, 'users/alice'), { displayName: 'Hacked', updatedAt: serverTimestamp() }),
+    );
+  });
+
+  it('lets an admin hide, clear and ban but never targets an admin and keeps the audit immutable', async () => {
+    const aliceDb = await seedUser('alice', 'alice1', 'Alice');
+    const bobDb = await seedUser('bob', 'bob1', 'Bob');
+    await seedUser('carol', 'carol1', 'Carol');
+    await setAdmin('alice');
+    await setAdmin('carol');
+    await setDoc(doc(aliceDb, 'publicProfiles/alice'), publicDoc('alice', 'alice1'));
+    await setDoc(doc(bobDb, 'publicProfiles/bob'), publicDoc('bob', 'bob1'));
+    await assertSucceeds(
+      setDoc(doc(bobDb, 'publicProfiles/bob/cover/main'), {
+        data: 'data:image/png;base64,AAAA',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Hide from the leaderboard and log it, in one commit.
+    const hide = writeBatch(aliceDb);
+    hide.set(doc(aliceDb, 'moderation/bob'), moderationDoc('bob', { hidden: true }));
+    hide.update(doc(aliceDb, 'publicProfiles/bob'), {
+      hidden: true,
+      updatedAt: serverTimestamp(),
+    });
+    hide.set(doc(aliceDb, 'adminActions/hide1'), auditDoc());
+    await assertSucceeds(hide.commit());
+    await assertSucceeds(getDoc(doc(bobDb, 'publicProfiles/bob')));
+    await assertFails(
+      updateDoc(doc(bobDb, 'publicProfiles/bob'), {
+        hidden: false,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Clear the public photo and bio; the owner can no longer restore them.
+    const clear = writeBatch(aliceDb);
+    clear.set(
+      doc(aliceDb, 'moderation/bob'),
+      moderationDoc('bob', { hidden: true, avatarCleared: true, bioCleared: true }),
+    );
+    clear.update(doc(aliceDb, 'publicProfiles/bob'), {
+      avatar: '',
+      bio: '',
+      updatedAt: serverTimestamp(),
+    });
+    clear.set(
+      doc(aliceDb, 'adminActions/clear1'),
+      auditDoc({ action: 'clear_avatar' }),
+    );
+    await assertSucceeds(clear.commit());
+    await assertFails(
+      updateDoc(doc(bobDb, 'publicProfiles/bob'), {
+        avatar: 'data:image/png;base64,AAAA',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(bobDb, 'publicProfiles/bob'), {
+        bio: 'Back again',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Clear the cover and block restoring it.
+    const coverClear = writeBatch(aliceDb);
+    coverClear.set(
+      doc(aliceDb, 'moderation/bob'),
+      moderationDoc('bob', {
+        hidden: true,
+        avatarCleared: true,
+        bioCleared: true,
+        coverCleared: true,
+      }),
+    );
+    coverClear.delete(doc(aliceDb, 'publicProfiles/bob/cover/main'));
+    coverClear.set(
+      doc(aliceDb, 'adminActions/cover1'),
+      auditDoc({ action: 'clear_cover' }),
+    );
+    await assertSucceeds(coverClear.commit());
+    await assertFails(
+      setDoc(doc(bobDb, 'publicProfiles/bob/cover/main'), {
+        data: 'data:image/png;base64,AAAA',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // A temporary ban applies to every synced write at once.
+    const ban = writeBatch(aliceDb);
+    ban.set(
+      doc(aliceDb, 'moderation/bob'),
+      moderationDoc('bob', {
+        hidden: true,
+        avatarCleared: true,
+        bioCleared: true,
+        coverCleared: true,
+        banned: true,
+        banType: 'temporary',
+        banReason: 'Spam',
+        banUntil: Timestamp.fromMillis(Date.now() + DAY_MS),
+      }),
+    );
+    ban.set(doc(aliceDb, 'adminActions/ban1'), auditDoc({ action: 'ban_user', details: '1d: Spam' }));
+    await assertSucceeds(ban.commit());
+    await assertFails(
+      setDoc(doc(bobDb, 'users/bob/library/l1'), libraryEntry()),
+    );
+    await assertFails(
+      setDoc(doc(bobDb, 'users/bob/progress/p1'), progressDoc()),
+    );
+
+    // Unban works and restores writes.
+    const unban = writeBatch(aliceDb);
+    unban.set(
+      doc(aliceDb, 'moderation/bob'),
+      moderationDoc('bob', {
+        hidden: true,
+        avatarCleared: true,
+        bioCleared: true,
+        coverCleared: true,
+      }),
+    );
+    unban.set(doc(aliceDb, 'adminActions/unban1'), auditDoc({ action: 'unban_user' }));
+    await assertSucceeds(unban.commit());
+    await assertSucceeds(
+      setDoc(doc(bobDb, 'users/bob/library/l1'), libraryEntry()),
+    );
+
+    // No admin can be targeted by moderation, hiding or clearing.
+    await assertFails(
+      setDoc(
+        doc(aliceDb, 'moderation/carol'),
+        moderationDoc('carol', { banned: true, banType: 'permanent', banReason: 'No' }),
+      ),
+    );
+    await assertFails(
+      updateDoc(doc(aliceDb, 'publicProfiles/alice'), {
+        hidden: true,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(aliceDb, 'publicProfiles/carol'), {
+        avatar: '',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // The audit log cannot be changed or deleted from any client.
+    await assertSucceeds(getDocs(collection(aliceDb, 'adminActions')));
+    await assertFails(updateDoc(doc(aliceDb, 'adminActions/hide1'), { details: 'edited' }));
+    await assertFails(deleteDoc(doc(aliceDb, 'adminActions/hide1')));
+    await assertFails(
+      setDoc(doc(bobDb, 'adminActions/forged'), auditDoc({ actorUid: 'bob' })),
+    );
+  });
+
+  it('enforces three reports per 24 hours, validates unethical reports and lets the target admin reply', async () => {
+    const aliceDb = await seedUser('alice', 'alice1', 'Alice');
+    const bobDb = await seedUser('bob', 'bob1', 'Bob');
+    const carolDb = await seedUser('carol', 'carol1', 'Carol');
+    await setAdmin('alice');
+    await setAdmin('carol');
+
+    const quota = () => ({
+      uid: 'bob',
+      windowStart: serverTimestamp(),
+      count: 1,
+      updatedAt: serverTimestamp(),
+    });
+    await assertSucceeds(
+      submitBatch(bobDb, quota(), reportDoc('bob', 'bob1')).commit(),
+    );
+    const second = writeBatch(bobDb);
+    second.update(doc(bobDb, 'reportQuota/bob'), {
+      count: 2,
+      updatedAt: serverTimestamp(),
+    });
+    second.set(doc(bobDb, 'userReports/r2'), reportDoc('bob', 'bob1', { text: 'Second' }));
+    await assertSucceeds(second.commit());
+    const third = writeBatch(bobDb);
+    third.update(doc(bobDb, 'reportQuota/bob'), {
+      count: 3,
+      updatedAt: serverTimestamp(),
+    });
+    third.set(doc(bobDb, 'userReports/r3'), reportDoc('bob', 'bob1', { text: 'Third' }));
+    await assertSucceeds(third.commit());
+
+    const fourth = writeBatch(bobDb);
+    fourth.update(doc(bobDb, 'reportQuota/bob'), {
+      count: 4,
+      updatedAt: serverTimestamp(),
+    });
+    fourth.set(doc(bobDb, 'userReports/r4'), reportDoc('bob', 'bob1'));
+    await assertFails(fourth.commit());
+
+    // A report needs the quota update in the same commit, and a signed-in sender.
+    await assertFails(setDoc(doc(bobDb, 'userReports/alone'), reportDoc('bob', 'bob1')));
+    await assertFails(
+      submitBatch(anonymous().firestore(), quota(), reportDoc('bob', 'bob1')).commit(),
+    );
+
+    // Reporting a nonexistent handle is rejected; an existing one is accepted.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'reportQuota/bob'), {
+        uid: 'bob',
+        windowStart: Timestamp.fromMillis(Date.now() - DAY_MS - 60000),
+        count: 3,
+        updatedAt: Timestamp.fromMillis(Date.now() - DAY_MS - 60000),
+      });
+    });
+    const resetOld = () => ({
+      uid: 'bob',
+      windowStart: serverTimestamp(),
+      count: 1,
+      updatedAt: serverTimestamp(),
+    });
+    await assertFails(
+      submitBatch(
+        bobDb,
+        resetOld(),
+        reportDoc('bob', 'bob1', { type: 'unethical_user', reportedUsername: 'ghost1' }),
+        'r5',
+      ).commit(),
+    );
+    await assertFails(
+      submitBatch(
+        bobDb,
+        resetOld(),
+        reportDoc('bob', 'bob1', {
+          type: 'unethical_user',
+          reportedUsername: 'alice1',
+          reportedUid: 'alice',
+        }),
+        'r6',
+      ).commit(),
+    );
+    await assertFails(
+      submitBatch(
+        bobDb,
+        resetOld(),
+        reportDoc('bob', 'bob1', {
+          type: 'unethical_user',
+          reportedUsername: 'bob1',
+        }),
+        'r6',
+      ).commit(),
+    );
+    await assertSucceeds(
+      submitBatch(
+        bobDb,
+        resetOld(),
+        reportDoc('bob', 'bob1', {
+          type: 'unethical_user',
+          reportedUsername: 'alice1',
+        }),
+        'r7',
+      ).commit(),
+    );
+
+    // Only the reporter and the targeted admin can read the report.
+    await assertSucceeds(getDoc(doc(bobDb, 'userReports/r1')));
+    await assertSucceeds(getDoc(doc(aliceDb, 'userReports/r1')));
+    await assertFails(getDoc(doc(carolDb, 'userReports/r1')));
+    await assertFails(
+      getDocs(query(collection(carolDb, 'userReports'), where('targetAdminUid', '==', 'alice'))),
+    );
+    await assertSucceeds(
+      getDocs(query(collection(bobDb, 'userReports'), where('reporterUid', '==', 'bob'), orderBy('createdAt', 'desc'))),
+    );
+
+    // A regular reporter cannot change status or reply.
+    await assertFails(
+      updateDoc(doc(bobDb, 'userReports/r1'), {
+        status: 'resolved',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    // A non-target admin cannot answer either.
+    await assertFails(
+      updateDoc(doc(carolDb, 'userReports/r1'), {
+        status: 'reviewing',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    // The target admin answers, and the reply is logged.
+    const reply = writeBatch(aliceDb);
+    reply.update(doc(aliceDb, 'userReports/r1'), {
+      status: 'reviewing',
+      adminReply: 'Thanks, we are checking.',
+      repliedAt: serverTimestamp(),
+      repliedBy: 'alice',
+      updatedAt: serverTimestamp(),
+    });
+    reply.set(
+      doc(aliceDb, 'adminActions/reply1'),
+      auditDoc({ action: 'report_reply', targetUid: 'bob', reportId: 'r1', details: 'Thanks' }),
+    );
+    await assertSucceeds(reply.commit());
+    await assertFails(
+      updateDoc(doc(aliceDb, 'userReports/r1'), { text: 'rewritten', updatedAt: serverTimestamp() }),
+    );
+    await assertFails(deleteDoc(doc(aliceDb, 'userReports/r1')));
+  });
+
+  it('keeps admin profiles readable when hidden and declares report indexes', async () => {
+    const aliceDb = await seedUser('alice', 'alice1', 'Alice');
+    const bobDb = await seedUser('bob', 'bob1', 'Bob');
+    await setAdmin('alice');
+    await setDoc(doc(aliceDb, 'publicProfiles/alice'), publicDoc('alice', 'alice1'));
+    await setDoc(doc(bobDb, 'publicProfiles/bob'), publicDoc('bob', 'bob1'));
+
+    // The admin turns visibility off; the page stays readable to signed-in users.
+    await assertSucceeds(
+      updateDoc(doc(aliceDb, 'publicProfiles/alice'), {
+        visible: false,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(getDoc(doc(bobDb, 'publicProfiles/alice')));
+    await assertSucceeds(getDoc(doc(bobDb, 'publicProfiles/alice/cover/main')));
+
+    // An admin can read every public profile, including hidden ones.
+    await assertSucceeds(
+      updateDoc(doc(bobDb, 'publicProfiles/bob'), {
+        visible: false,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(getDoc(doc(aliceDb, 'publicProfiles/bob')));
+    await assertSucceeds(getDocs(collection(aliceDb, 'publicProfiles')));
+
+    const raw = fs.readFileSync(path.join(__dirname, '..', 'firestore.indexes.json'), 'utf8');
+    const config = JSON.parse(raw);
+    const reports = config.indexes.filter((entry) => entry.collectionGroup === 'userReports');
+    const hasFields = (fields) =>
+      reports.some(
+        (entry) =>
+          fields.every(
+            (field, index) =>
+              entry.fields[index]?.fieldPath === field.fieldPath &&
+              entry.fields[index]?.order === field.order,
+          ) && entry.fields.length === fields.length,
+      );
+    assert.ok(
+      hasFields([
+        { fieldPath: 'reporterUid', order: 'ASCENDING' },
+        { fieldPath: 'createdAt', order: 'DESCENDING' },
+      ]),
+      'my reports index is declared',
+    );
+    assert.ok(
+      hasFields([
+        { fieldPath: 'targetAdminUid', order: 'ASCENDING' },
+        { fieldPath: 'status', order: 'ASCENDING' },
+        { fieldPath: 'createdAt', order: 'DESCENDING' },
+      ]),
+      'admin reports index is declared',
+    );
   });
 });
 

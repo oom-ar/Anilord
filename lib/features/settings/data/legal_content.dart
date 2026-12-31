@@ -45,6 +45,10 @@ class LegalContent {
     const LegalSection('الإشعارات', <String>[
       'تنبيهات الحلقات الجديدة تُنشأ على جهازك من فحص دوري للمصادر. لا تحمل الإشعارات أي معرّفات شخصية، ويمكن إيقافها من الإعدادات أو من إعدادات النظام.',
     ]),
+    const LegalSection('البلاغات والإدارة', <String>[
+      'عند إرسال بلاغ تُحفظ نسخة من اسم المستخدم الظاهر والصورة والاسم المعروض وقت الإرسال مع نص البلاغ وتفاصيله وإصدار التطبيق، ويقرأها المرسل والأدمن الذي أُرسل إليه البلاغ فقط. يُحفظ عدّاد يومي لعدد البلاغات (بحد أقصى ثلاثة كل 24 ساعة) لمنع الإساءة.',
+      'يستطيع الأدمن إخفاء الحساب من المتصدرين أو حذف الصورة العامة أو الغلاف أو النبذة أو حظر الحساب مؤقتاً أو دائماً، وتُسجَّل هذه الإجراءات في سجل إجراءات لا يمكن تعديله أو حذفه من التطبيق. يمكن استئناف الحظر بالتواصل معنا عبر البريد المذكور أدناه.',
+    ]),
     const LegalSection('التنزيلات', <String>[
       'تُخزَّن الملفات المنزَّلة في مساحة التطبيق الخاصة. التطبيق لا يشاركها ولا يرفعها، وتُحذف عند حذف التنزيل أو مسح بيانات التطبيق.',
     ]),
@@ -84,6 +88,10 @@ class LegalContent {
     ]),
     const LegalSection('Notifications', <String>[
       'New-episode alerts are generated on your device from periodic checks. Notifications carry no personal identifiers, and you can disable them in the app or in the system settings.',
+    ]),
+    const LegalSection('Reports and moderation', <String>[
+      'When you send a report, a snapshot of your visible username, avatar and display name at that moment is stored with the report text, details and app version, and only you and the admin the report was sent to can read it. A rolling daily counter (at most three reports per 24 hours) is kept to prevent abuse.',
+      'An admin can hide an account from the leaderboard, delete its public photo, cover or bio, or ban it temporarily or permanently. These actions go into an audit log that cannot be edited or deleted from the app. To appeal a ban, contact us at the email below.',
     ]),
     const LegalSection('Downloads', <String>[
       'Downloaded files live in the app private storage. The app never shares or uploads them, and they are removed when you delete a download or clear app data.',

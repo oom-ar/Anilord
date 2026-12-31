@@ -12,6 +12,7 @@ import 'package:anilord/features/watch_stats/domain/watch_stats_models.dart';
 import 'package:anilord/features/watch_stats/domain/watch_stats_repository.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:crypto/crypto.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The own-profile state the settings section reads.
@@ -21,12 +22,18 @@ class OwnPublicProfileState {
     required this.hasCover,
     this.profile,
     this.offline = false,
+    this.bioCleared = false,
+    this.coverCleared = false,
+    this.avatarCleared = false,
   });
 
   final PublicProfileSettings settings;
   final bool hasCover;
   final PublicProfile? profile;
   final bool offline;
+  final bool bioCleared;
+  final bool coverCleared;
+  final bool avatarCleared;
 }
 
 /// One public page loaded from Firestore.
@@ -38,6 +45,7 @@ class PublicPageData {
     this.favorites = const <PublicFavorite>[],
     this.winnerWeekKey,
     this.rank,
+    this.isAdmin = false,
   });
 
   const PublicPageData.closed()
@@ -46,7 +54,8 @@ class PublicPageData {
       coverDataUrl = null,
       favorites = const <PublicFavorite>[],
       winnerWeekKey = null,
-      rank = null;
+      rank = null,
+      isAdmin = false;
 
   final bool closed;
   final PublicProfile? profile;
@@ -54,6 +63,7 @@ class PublicPageData {
   final List<PublicFavorite> favorites;
   final String? winnerWeekKey;
   final int? rank;
+  final bool isAdmin;
 }
 
 class LeaderboardLoadResult {
@@ -145,6 +155,9 @@ class PublicProfileService {
     PublicProfileSettings settings = _readSettings(uid);
     PublicProfile? profile;
     bool hasCover = false;
+    bool bioCleared = false;
+    bool coverCleared = false;
+    bool avatarCleared = false;
     try {
       final DocumentSnapshot<Map<String, dynamic>> snap = await _profileRef(
         uid,
@@ -160,17 +173,40 @@ class PublicProfileService {
         uid,
       ).get();
       hasCover = cover.exists;
+      try {
+        final DocumentSnapshot<Map<String, dynamic>> moderation = await _firestore
+            .collection('moderation')
+            .doc(uid)
+            .get();
+        if (moderation.exists) {
+          final Map<String, Object?> data =
+              moderation.data() ?? const <String, Object?>{};
+          bioCleared = data['bioCleared'] == true;
+          coverCleared = data['coverCleared'] == true;
+          avatarCleared = data['avatarCleared'] == true;
+          if (bioCleared) settings = settings.copyWith(bio: '');
+          if (coverCleared) hasCover = false;
+        }
+      } on Object {
+        // Moderation flags stay false when the read is unavailable.
+      }
     } on Object {
       return OwnPublicProfileState(
         settings: settings,
         hasCover: hasCover,
         offline: true,
+        bioCleared: bioCleared,
+        coverCleared: coverCleared,
+        avatarCleared: avatarCleared,
       );
     }
     return OwnPublicProfileState(
       settings: settings,
       hasCover: hasCover,
       profile: profile,
+      bioCleared: bioCleared,
+      coverCleared: coverCleared,
+      avatarCleared: avatarCleared,
     );
   }
 
@@ -251,9 +287,30 @@ class PublicProfileService {
     final PublicProfile? existing = existingSnap.exists
         ? PublicProfile.fromMap(uid, existingData)
         : null;
-    final bool hidden = existingData['hidden'] == true;
-    final PublicProfileSettings settings =
+    // Admin moderation overrides are respected on every sync. A cleared photo
+    // or bio never comes back from the local cache, and an admin hide stays.
+    bool avatarCleared = false;
+    bool bioCleared = false;
+    bool moderationHidden = false;
+    try {
+      final DocumentSnapshot<Map<String, dynamic>> moderationSnap =
+          await _firestore.collection('moderation').doc(uid).get();
+      if (moderationSnap.exists) {
+        final Map<String, Object?> moderation =
+            moderationSnap.data() ?? const <String, Object?>{};
+        avatarCleared = moderation['avatarCleared'] == true;
+        bioCleared = moderation['bioCleared'] == true;
+        moderationHidden = moderation['hidden'] == true;
+      }
+    } on Object {
+      // Without the moderation read the normal owner rules still apply.
+    }
+    final bool hidden = existingData['hidden'] == true || moderationHidden;
+    final PublicProfileSettings rawSettings =
         settingsOverride ?? existing?.settings ?? _readSettings(uid);
+    final PublicProfileSettings settings = bioCleared
+        ? rawSettings.copyWith(bio: '')
+        : rawSettings;
     await _writeSettings(uid, settings);
 
     final List<DailyWatchStats> daily = await _stats.watchDaily().first;
@@ -263,7 +320,9 @@ class PublicProfileService {
       totals: totals,
       now: now,
     );
-    final String avatar = await _avatarThumbnail(uid, user.avatarUrl);
+    final String avatar = avatarCleared
+        ? ''
+        : await _avatarThumbnail(uid, user.avatarUrl);
     final DateTime joinedAt =
         existing?.joinedAt ?? user.joinedAt?.toUtc() ?? now;
     final String displayName = user.displayName.trim().isEmpty
@@ -451,9 +510,27 @@ class PublicProfileService {
     if (!snap.exists) return const PublicPageData.closed();
     final PublicProfile? profile = PublicProfile.fromMap(
       uid,
-      snap.data() ?? const <String, Object?>{},
+      snap.data() ?? const <String, Object?> {},
     );
-    if (profile == null || !profile.isPublic) {
+    bool isAdminProfile = false;
+    bool viewerIsAdmin = false;
+    try {
+      final DocumentSnapshot<Map<String, dynamic>> admin = await _firestore
+          .collection('admins')
+          .doc(uid)
+          .get();
+      isAdminProfile = admin.exists;
+      final User? viewer = FirebaseAuth.instance.currentUser;
+      if (viewer != null) {
+        final DocumentSnapshot<Map<String, dynamic>> viewerAdmin =
+            await _firestore.collection('admins').doc(viewer.uid).get();
+        viewerIsAdmin = viewerAdmin.exists;
+      }
+    } on Object {
+      // Keep the public-only visibility check when the admin lookup fails.
+    }
+    if (profile == null ||
+        (!profile.isPublic && !isAdminProfile && !viewerIsAdmin)) {
       return const PublicPageData.closed();
     }
 
@@ -524,6 +601,7 @@ class PublicProfileService {
       favorites: favorites,
       winnerWeekKey: winnerWeekKey,
       rank: rank,
+      isAdmin: isAdminProfile,
     );
   }
 
@@ -606,10 +684,25 @@ class PublicProfileService {
         .orderBy(secondaryField, descending: true)
         .limit(10);
     final QuerySnapshot<Map<String, dynamic>> snap = await query.get();
+    Set<String> adminUids = const <String>{};
+    try {
+      final QuerySnapshot<Map<String, dynamic>> admins = await _firestore
+          .collection('admins')
+          .get();
+      adminUids = <String>{
+        for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+            in admins.docs)
+          doc.id,
+      };
+    } on Object {
+      adminUids = const <String>{};
+    }
     final List<PublicProfile> profiles = <PublicProfile>[];
     for (final QueryDocumentSnapshot<Map<String, dynamic>> doc in snap.docs) {
       final PublicProfile? profile = PublicProfile.fromMap(doc.id, doc.data());
-      if (profile != null) profiles.add(profile);
+      if (profile != null) {
+        profiles.add(profile.copyWith(isAdmin: adminUids.contains(doc.id)));
+      }
     }
     final List<PublicProfile> ranked = rankPublicProfiles(
       profiles,

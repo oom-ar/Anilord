@@ -1,6 +1,10 @@
+import 'package:anilord/core/l10n/generated/app_localizations.dart';
+import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_divider.dart';
 import 'package:anilord/core/widgets/dock_inset.dart';
+import 'package:anilord/features/admin/data/admin_providers.dart';
+import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/notifications/presentation/widgets/notification_bell.dart';
 import 'package:anilord/features/settings/presentation/sections/about_section.dart';
 import 'package:anilord/features/settings/presentation/sections/appearance_section.dart';
@@ -13,17 +17,20 @@ import 'package:anilord/features/settings/presentation/sections/privacy_section.
 import 'package:anilord/features/settings/presentation/widgets/app_footer.dart';
 import 'package:anilord/features/settings/presentation/widgets/profile_header.dart';
 import 'package:anilord/features/watch_stats/presentation/watch_stats_quick_glance.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The settings tab: profile and stats first, then one list of sections —
 /// appearance, player, downloads, content, notifications, help, privacy and
 /// about. On a tablet the profile and stats become a left pane and the
 /// sections scroll on the right.
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool isAdmin = ref.watch(isAdminProvider).value == true;
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -54,6 +61,12 @@ class SettingsScreen extends StatelessWidget {
               end: AppSpacing.sm,
               child: NotificationBell(),
             ),
+            if (isAdmin)
+              const PositionedDirectional(
+                top: 0,
+                start: AppSpacing.sm,
+                child: _AdminBadgeButton(),
+              ),
           ],
         ),
       ),
@@ -74,6 +87,30 @@ const List<Widget> _sections = <Widget>[
   AboutSection(),
   AppFooter(),
 ];
+
+class _AdminBadgeButton extends StatelessWidget {
+  const _AdminBadgeButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Tooltip(
+      message: l10n.adminBadgeTooltip,
+      child: Semantics(
+        button: true,
+        label: l10n.adminBadgeTooltip,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => context.push(AppRoutes.adminPanel),
+          child: const Padding(
+            padding: EdgeInsets.all(AppSpacing.sm),
+            child: AdminVerifiedBadge(isAdmin: true, size: 26),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _PhoneSettings extends StatelessWidget {
   const _PhoneSettings({required this.availableHeight});

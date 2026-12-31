@@ -45,8 +45,6 @@ import 'package:anilord/features/player/presentation/widgets/player_download_but
 import 'package:anilord/features/player/presentation/widgets/player_error_actions.dart';
 import 'package:anilord/features/player/presentation/widgets/player_server_panel.dart';
 import 'package:anilord/features/player/presentation/widgets/player_sheets.dart';
-import 'package:anilord/features/settings/domain/problem_report.dart';
-import 'package:anilord/features/settings/presentation/widgets/problem_report_sheet.dart';
 import 'package:anilord/features/sync/data/sync_providers.dart';
 import 'package:anilord/features/watch_stats/data/watch_stats_providers.dart';
 import 'package:floating/floating.dart';
@@ -2591,21 +2589,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   Future<void> _openReport({PlaybackErrorKind? kind}) async {
-    final Episode? episode = _currentEpisode;
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final ProblemReportType? type = kind == null
-        ? null
-        : ProblemReportType.playback;
-    final int number = episode?.number ?? _episodeNumber;
-    await AppSheets.raw<void>(
-      context,
-      builder: (BuildContext sheetContext) => ProblemReportSheet(
-        animeTitle: _summary?.title,
-        episodeNumber: number > 0 ? number : null,
-        initialType: type,
-        initialNote: kind == null ? null : _errorText(l10n, kind),
-      ),
-    );
+    if (!mounted) return;
+    await context.push('/admins');
   }
 
   void _setSleep(Duration? value) {

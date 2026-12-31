@@ -29,6 +29,16 @@ class HelpSection extends StatelessWidget {
           onTap: () => context.push(AppRoutes.helpFaq),
         ),
         SettingsRow(
+          icon: AppIcons.shieldCheck,
+          title: l10n.adminsPageTitle,
+          onTap: () => context.push(AppRoutes.admins),
+        ),
+        SettingsRow(
+          icon: AppIcons.flag,
+          title: l10n.myReportsTitle,
+          onTap: () => context.push(AppRoutes.myReports),
+        ),
+        SettingsRow(
           icon: AppIcons.envelopeSimple,
           title: l10n.helpContactTitle,
           value: supportEmail,

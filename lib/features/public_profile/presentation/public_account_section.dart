@@ -38,6 +38,8 @@ class _PublicAccountSectionState extends ConsumerState<PublicAccountSection> {
   bool _saving = false;
   PublicProfileSettings _settings = const PublicProfileSettings();
   bool _hasCover = false;
+  bool _bioCleared = false;
+  bool _coverCleared = false;
   String? _loadedUid;
 
   void _scheduleLoad(AppUser user) {
@@ -58,6 +60,8 @@ class _PublicAccountSectionState extends ConsumerState<PublicAccountSection> {
     setState(() {
       _settings = state.settings;
       _hasCover = state.hasCover;
+      _bioCleared = state.bioCleared;
+      _coverCleared = state.coverCleared;
       _loading = false;
     });
   }
@@ -255,16 +259,20 @@ class _PublicAccountSectionState extends ConsumerState<PublicAccountSection> {
           SettingsRow(
             icon: AppIcons.image,
             title: l10n.publicCoverLabel,
-            value: _hasCover ? l10n.publicCoverChange : l10n.publicCoverAdd,
-            enabled: enabled,
-            onTap: () => unawaited(_openCover(user)),
+            value: _coverCleared
+                ? l10n.adminUserCoverCleared
+                : (_hasCover ? l10n.publicCoverChange : l10n.publicCoverAdd),
+            enabled: enabled && !_coverCleared,
+            onTap: _coverCleared ? null : () => unawaited(_openCover(user)),
           ),
           SettingsRow(
             icon: AppIcons.pencilSimple,
             title: l10n.publicBioLabel,
-            value: _settings.bio.isEmpty ? l10n.notSet : _settings.bio,
-            enabled: enabled,
-            onTap: () => unawaited(_editBio(user)),
+            value: _bioCleared
+                ? l10n.adminUserBioCleared
+                : (_settings.bio.isEmpty ? l10n.notSet : _settings.bio),
+            enabled: enabled && !_bioCleared,
+            onTap: _bioCleared ? null : () => unawaited(_editBio(user)),
           ),
           SettingsSwitchRow(
             icon: AppIcons.books,

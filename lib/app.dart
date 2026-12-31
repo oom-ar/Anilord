@@ -32,6 +32,7 @@ import 'package:anilord/core/widgets/app_scroll_behavior.dart';
 import 'package:anilord/core/widgets/app_toast.dart';
 import 'package:anilord/core/widgets/system_ui_frame.dart';
 import 'package:anilord/features/account/presentation/consent_gate.dart';
+import 'package:anilord/features/admin/presentation/session_admin_gate.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/devices/presentation/device_session_host.dart';
@@ -436,7 +437,9 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
                           child: OrientationGuard(
                             router: router,
                             child: AppUpdateGate(
-                              child: child ?? const SizedBox.shrink(),
+                              child: SessionAdminGate(
+                                child: child ?? const SizedBox.shrink(),
+                              ),
                             ),
                           ),
                         ),

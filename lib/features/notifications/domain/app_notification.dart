@@ -1,7 +1,13 @@
 import 'package:flutter/foundation.dart';
 
 /// What an entry in the notifications centre is about.
-enum AppNotificationKind { episode, appUpdate, downloadDone, downloadFailed }
+enum AppNotificationKind {
+  episode,
+  appUpdate,
+  downloadDone,
+  downloadFailed,
+  reportReply,
+}
 
 /// One row of the in-app notifications centre.
 @immutable

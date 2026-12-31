@@ -7,10 +7,13 @@ import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
-import 'package:anilord/core/widgets/app_avatar.dart';
 import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/core/widgets/app_network_image.dart';
+import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
+import 'package:anilord/features/admin/data/admin_providers.dart';
+import 'package:anilord/features/admin/presentation/report_problem_sheet.dart';
+import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/public_profile/data/public_profile_images.dart';
@@ -108,6 +111,10 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         ref.watch(authControllerProvider).asData?.value ?? const AppUser.guest();
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
+    final Set<String>? adminUids = ref
+        .watch(adminUidSetProvider)
+        .asData
+        ?.value;
 
     return Scaffold(
       appBar: AppBar(
@@ -162,6 +169,9 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                 ),
               );
             }
+            final bool profileIsAdmin = adminUids == null
+                ? data.isAdmin
+                : adminUids.contains(widget.uid);
             return RefreshIndicator(
               onRefresh: _load,
               child: LayoutBuilder(
@@ -224,11 +234,12 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                                     ),
                                     child: Padding(
                                       padding: const EdgeInsets.all(4),
-                                      child: AppAvatar(
+                                      child: AdminAvatar(
                                         avatarUrl: profile.avatar.isEmpty
                                             ? null
                                             : profile.avatar,
                                         displayName: profile.displayName,
+                                        isAdmin: profileIsAdmin,
                                         size: avatarSize,
                                       ),
                                     ),
@@ -238,9 +249,9 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                             ),
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            '@${profile.username}',
-                            textDirection: TextDirection.ltr,
+                          AdminUsername(
+                            username: profile.username,
+                            isAdmin: profileIsAdmin,
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
@@ -254,6 +265,25 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
+                          if (profileIsAdmin) ...<Widget>[
+                            const SizedBox(height: AppSpacing.sm),
+                            Center(
+                              child: AppButton(
+                                label: l10n.reportProblemAction,
+                                icon: AppIcons.flag,
+                                variant: AppButtonVariant.secondary,
+                                compact: true,
+                                onPressed: () => AppSheets.show<void>(
+                                  context,
+                                  title: l10n.reportProblemAction,
+                                  body: ReportProblemSheet(
+                                    targetAdminUid: widget.uid,
+                                    targetAdminUsername: profile.username,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                           if (profile.bio.isNotEmpty) ...<Widget>[
                             const SizedBox(height: AppSpacing.xs),
                             Padding(

@@ -1912,7 +1912,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get reportProblemSuccess => 'شكراً، وصلنا بلاغك';
 
   @override
-  String get reportProblemLimitReached => 'لقد وصلت للحد اليومي (5 بلاغات).';
+  String get reportProblemLimitReached => 'لقد وصلت للحد اليومي (3 بلاغات).';
 
   @override
   String get reportProblemSignInRequired => 'سجّل الدخول للإبلاغ عن مشكلة.';
@@ -2704,7 +2704,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get toastReportFailed => 'تعذّر إرسال البلاغ';
 
   @override
-  String get toastReportLimit => 'تجاوزت الحد اليومي';
+  String get toastReportLimit => 'تجاوزت الحد اليومي (3 بلاغات)';
 
   @override
   String get toastReportSignIn => 'سجّل الدخول أولاً';
@@ -3386,4 +3386,272 @@ class AppLocalizationsAr extends AppLocalizations {
   String leaderboardRank(int rank) {
     return 'المركز $rank';
   }
+
+  @override
+  String get adminsPageTitle => 'المشرفون';
+
+  @override
+  String get adminsPageEmpty => 'لا يوجد مشرفون بعد';
+
+  @override
+  String get adminsPageFallbackName => 'مشرف';
+
+  @override
+  String get adminPanelTitle => 'لوحة الإدارة';
+
+  @override
+  String get adminBadgeTooltip => 'لوحة الإدارة';
+
+  @override
+  String get adminOnlyMessage => 'هذه الصفحة للإدارة فقط.';
+
+  @override
+  String get myReportsTitle => 'بلاغاتي';
+
+  @override
+  String get myReportsEmpty => 'لا توجد بلاغات';
+
+  @override
+  String get myReportsSignInRequired => 'سجّل الدخول لمتابعة بلاغاتك.';
+
+  @override
+  String reportTarget(String username) {
+    return 'إلى @$username';
+  }
+
+  @override
+  String get reportTypeLabel => 'النوع';
+
+  @override
+  String get reportTypeAccount => 'حسابي';
+
+  @override
+  String get reportTypeSync => 'المزامنة';
+
+  @override
+  String get reportTypeUnethical => 'محتوى أو تعامل غير أخلاقي من مستخدم آخر';
+
+  @override
+  String get reportTypeOther => 'أخرى';
+
+  @override
+  String get reportTextLabel => 'نص المشكلة';
+
+  @override
+  String get reportTextHint => 'اكتب المشكلة بالتفصيل…';
+
+  @override
+  String get reportReportedUserLabel => 'المستخدم المُبلَّغ عنه';
+
+  @override
+  String get reportUsernameHint => 'username@';
+
+  @override
+  String get reportUsernameChecking => 'جارٍ التحقق…';
+
+  @override
+  String get reportUsernameFound => 'المستخدم موجود';
+
+  @override
+  String get reportUsernameNotFound => 'لا يوجد مستخدم بهذا الاسم';
+
+  @override
+  String get reportAppVersionLabel => 'إصدار التطبيق';
+
+  @override
+  String get reportStartedSinceLabel => 'بدأت منذ';
+
+  @override
+  String get reportStartedFirstUse => 'أول استخدام';
+
+  @override
+  String get reportStartedShort => 'مدة قصيرة';
+
+  @override
+  String get reportStartedOther => 'أخرى';
+
+  @override
+  String get reportStartedDetailsLabel => 'اكتب المدة';
+
+  @override
+  String get reportStartedDetailsHint => 'مثال: ثلاثة أيام';
+
+  @override
+  String get reportReplyLabel => 'رد الإدارة';
+
+  @override
+  String get reportStatusNew => 'جديد';
+
+  @override
+  String get reportStatusReviewing => 'قيد المراجعة';
+
+  @override
+  String get reportStatusResolved => 'تم الحل';
+
+  @override
+  String get reportReplyNotificationTitle => 'رد على بلاغك';
+
+  @override
+  String get reportReplyNotificationBody => 'ردّ المشرف على بلاغك.';
+
+  @override
+  String get adminTabOverview => 'نظرة عامة';
+
+  @override
+  String get adminTabReports => 'البلاغات';
+
+  @override
+  String get adminTabUsers => 'المستخدمون';
+
+  @override
+  String get adminTabAudit => 'سجل الإجراءات';
+
+  @override
+  String get adminOverviewUsers => 'المستخدمون';
+
+  @override
+  String get adminOverviewNewUsers => 'الجدد هذا الأسبوع';
+
+  @override
+  String get adminOverviewOpenReports => 'البلاغات المفتوحة';
+
+  @override
+  String get adminNoReports => 'لا توجد بلاغات';
+
+  @override
+  String get adminReplyAction => 'رد';
+
+  @override
+  String get adminReplyTitle => 'الرد على المرسل';
+
+  @override
+  String get adminReplyHint => 'اكتب الرد…';
+
+  @override
+  String get adminReplySend => 'إرسال الرد';
+
+  @override
+  String get adminReportReporter => 'المرسل';
+
+  @override
+  String get adminUserSearchHint => 'ابحث باسم المستخدم';
+
+  @override
+  String get adminUserSearchEmpty => 'اكتب اسم مستخدم للبحث.';
+
+  @override
+  String get adminUserNoResults => 'لا يوجد مستخدمون';
+
+  @override
+  String get adminUserAdminCannotModerate => 'لا يمكن تطبيق الإجراءات على مشرف';
+
+  @override
+  String get adminActionHide => 'إخفاء من المتصدرين';
+
+  @override
+  String get adminActionShow => 'إظهار في المتصدرين';
+
+  @override
+  String get adminActionClearAvatar => 'حذف الصورة العامة';
+
+  @override
+  String get adminActionClearCover => 'حذف الغلاف';
+
+  @override
+  String get adminActionClearBio => 'حذف النبذة';
+
+  @override
+  String get adminActionBan => 'حظر';
+
+  @override
+  String get adminActionUnban => 'رفع الحظر';
+
+  @override
+  String get adminActionBanTitle => 'حظر المستخدم';
+
+  @override
+  String get adminActionBanReason => 'السبب';
+
+  @override
+  String get adminActionBanReasonHint => 'اكتب سبب الحظر…';
+
+  @override
+  String get adminActionBanDuration => 'المدة';
+
+  @override
+  String get adminBan1Day => 'يوم';
+
+  @override
+  String get adminBan7Days => '7 أيام';
+
+  @override
+  String get adminBan30Days => '30 يوم';
+
+  @override
+  String get adminBanPermanent => 'دائم';
+
+  @override
+  String get adminUserBanned => 'محظور';
+
+  @override
+  String get adminUserHidden => 'مخفي من المتصدرين';
+
+  @override
+  String get adminUserAvatarCleared => 'تم حذف الصورة العامة';
+
+  @override
+  String get adminUserBioCleared => 'تم حذف النبذة';
+
+  @override
+  String get adminUserCoverCleared => 'تم حذف الغلاف';
+
+  @override
+  String get adminAuditEmpty => 'لا توجد إجراءات بعد';
+
+  @override
+  String get adminAuditHide => 'أخفى من المتصدرين';
+
+  @override
+  String get adminAuditUnhide => 'أظهر في المتصدرين';
+
+  @override
+  String get adminAuditClearAvatar => 'حذف الصورة العامة';
+
+  @override
+  String get adminAuditClearBio => 'حذف النبذة';
+
+  @override
+  String get adminAuditClearCover => 'حذف الغلاف';
+
+  @override
+  String get adminAuditBan => 'حظر مستخدماً';
+
+  @override
+  String get adminAuditUnban => 'رفع الحظر';
+
+  @override
+  String get adminAuditReportStatus => 'غيّر حالة بلاغ';
+
+  @override
+  String get adminAuditReportReply => 'رد على بلاغ';
+
+  @override
+  String get bannedTitle => 'تم حظر حسابك';
+
+  @override
+  String get bannedReason => 'السبب';
+
+  @override
+  String get bannedDuration => 'المدة';
+
+  @override
+  String get bannedPermanent => 'دائم';
+
+  @override
+  String bannedUntil(String date) {
+    return 'حتى $date';
+  }
+
+  @override
+  String get bannedSignOut => 'تسجيل الخروج';
 }

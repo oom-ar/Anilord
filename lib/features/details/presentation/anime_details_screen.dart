@@ -50,7 +50,6 @@ import 'package:anilord/features/library/domain/watch_progress.dart';
 import 'package:anilord/features/library/presentation/library_labels.dart';
 import 'package:anilord/features/library/presentation/widgets/library_sheet.dart';
 import 'package:anilord/features/player/domain/player_launch.dart';
-import 'package:anilord/features/settings/presentation/widgets/problem_report_sheet.dart';
 import 'package:avatar_glow/avatar_glow.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -647,15 +646,7 @@ class _AnimeDetailsScreenState extends ConsumerState<AnimeDetailsScreen> {
             child: _CircleIconButton(
               icon: AppIcons.flag,
               tooltip: AppLocalizations.of(context).reportProblemAction,
-              onPressed: () {
-                unawaited(
-                  AppSheets.raw<void>(
-                    context,
-                    builder: (BuildContext ctx) =>
-                        ProblemReportSheet(animeTitle: summary.title),
-                  ),
-                );
-              },
+              onPressed: () => context.push('/admins'),
             ),
           ),
         ],
