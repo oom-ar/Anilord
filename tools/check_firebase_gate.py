@@ -11,9 +11,8 @@ Allowed files:
   * lib/core/startup/backend.dart - the single gateway (nullable accessors,
     readiness checks and the Crashlytics queue);
   * lib/features/auth/data/firebase_auth_repository.dart - resolves the
-    instances lazily on first member use, never in the constructor;
-  * lib/features/sync/data/sync_scheduler.dart - runs in the background
-    Workmanager isolate, which calls Firebase.initializeApp() itself first.
+    instances lazily on first member use, never in the constructor or in a
+    build/initState/provider body.
 """
 
 from __future__ import annotations
@@ -28,7 +27,6 @@ SCANNED = [ROOT / "lib"]
 ALLOWED_FILES = {
     ROOT / "lib" / "core" / "startup" / "backend.dart",
     ROOT / "lib" / "features" / "auth" / "data" / "firebase_auth_repository.dart",
-    ROOT / "lib" / "features" / "sync" / "data" / "sync_scheduler.dart",
 }
 
 # Matches FirebaseFirestore.instance, FirebaseAuth.instance,

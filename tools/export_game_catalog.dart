@@ -4,7 +4,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../lib/features/game/domain/game_catalog.dart';
+import 'package:anilord/features/game/domain/game_catalog.dart';
 
 void main() {
   final DateTime now = DateTime.now().toUtc();

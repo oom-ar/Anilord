@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:anilord/app.dart';
@@ -8,6 +9,7 @@ import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/core/system/connectivity_status.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_error_fallback.dart';
+import 'package:anilord/features/admin/data/admin_providers.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/splash/presentation/splash_screen.dart';
@@ -30,6 +32,15 @@ const AppUser _account = AppUser(
   profileComplete: true,
 );
 
+const AppUser _admin = AppUser(
+  id: 'admin1',
+  displayName: 'Admin',
+  username: 'admin1',
+  email: 'admin@example.com',
+  emailVerified: true,
+  profileComplete: true,
+);
+
 const List<String> _tabs = <String>[
   AppRoutes.latest,
   AppRoutes.explore,
@@ -46,6 +57,7 @@ Future<ProviderContainer> _pumpApp(
   required int savedTab,
   bool offline = false,
   bool firebaseThrows = false,
+  bool admin = false,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     StorageKeys.setupDone: true,
@@ -70,6 +82,8 @@ Future<ProviderContainer> _pumpApp(
       firestorePendingWipeProvider.overrideWithValue(() async {}),
       authRepositoryProvider.overrideWithValue(repository),
       offlineProvider.overrideWithValue(offline),
+      if (admin)
+        isAdminProvider.overrideWith((Ref ref) => Stream<bool>.value(true)),
     ],
   );
   addTearDown(container.dispose);
@@ -190,51 +204,116 @@ void main() {
           reason: 'saved tab $tab',
         );
       }
+      for (int tab = 0; tab < _tabs.length; tab++) {
+        final ProviderContainer container = await _pumpApp(
+          tester,
+          user: _admin,
+          savedTab: tab,
+          admin: true,
+        );
+        expect(
+          container.read(routerProvider).state.uri.path,
+          _tabs[tab],
+          reason: 'admin saved tab $tab',
+        );
+      }
     });
 
-    testWidgets('every saved tab opens without errors for guest and account', (
+    testWidgets(
+      'every saved tab opens without errors for guest, account and admin',
+      (WidgetTester tester) async {
+        for (final AppUser user in <AppUser>[_guest, _account, _admin]) {
+          final bool admin = user.id == _admin.id;
+          for (int tab = 0; tab < _tabs.length; tab++) {
+            final ProviderContainer container = await _pumpApp(
+              tester,
+              user: user,
+              savedTab: tab,
+              admin: admin,
+            );
+            expect(
+              container.read(routerProvider).state.uri.path,
+              _tabs[tab],
+              reason:
+                  '${admin ? 'admin' : (user.isGuest ? 'guest' : 'account')} '
+                  'tab $tab',
+            );
+          }
+        }
+      },
+    );
+
+    testWidgets('offline cold start reaches every saved tab for every user', (
       WidgetTester tester,
     ) async {
-      for (final AppUser user in <AppUser>[_guest, _account]) {
+      for (final AppUser user in <AppUser>[_guest, _account, _admin]) {
+        final bool admin = user.id == _admin.id;
         for (int tab = 0; tab < _tabs.length; tab++) {
           final ProviderContainer container = await _pumpApp(
             tester,
             user: user,
             savedTab: tab,
+            offline: true,
+            admin: admin,
           );
           expect(
             container.read(routerProvider).state.uri.path,
             _tabs[tab],
-            reason: '${user.isGuest ? 'guest' : 'account'} tab $tab',
+            reason:
+                '${admin ? 'admin' : (user.isGuest ? 'guest' : 'account')} '
+                'offline tab $tab',
           );
         }
       }
     });
 
-    testWidgets('offline cold start reaches the first screen', (
+    testWidgets('Firebase failure still reaches every saved tab for every user', (
       WidgetTester tester,
     ) async {
-      await _pumpApp(
-        tester,
-        user: _account,
-        savedTab: 3,
-        offline: true,
-      );
+      for (final AppUser user in <AppUser>[_guest, _account, _admin]) {
+        final bool admin = user.id == _admin.id;
+        for (int tab = 0; tab < _tabs.length; tab++) {
+          final ProviderContainer container = await _pumpApp(
+            tester,
+            user: user,
+            savedTab: tab,
+            firebaseThrows: true,
+            admin: admin,
+          );
+          expect(
+            container.read(routerProvider).state.uri.path,
+            _tabs[tab],
+            reason:
+                '${admin ? 'admin' : (user.isGuest ? 'guest' : 'account')} '
+                'failed Firebase tab $tab',
+          );
+        }
+      }
     });
 
-    testWidgets('Firebase initialization failure still reaches a screen', (
+    testWidgets('profile and its resume keep working without Firebase', (
       WidgetTester tester,
     ) async {
       final ProviderContainer container = await _pumpApp(
         tester,
         user: _account,
-        savedTab: 0,
+        savedTab: 3,
         firebaseThrows: true,
       );
-      expect(
-        container.read(routerProvider).state.uri.path,
-        isNot(AppRoutes.splash),
-      );
+      unawaited(container.read(routerProvider).push(AppRoutes.profile));
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(container.read(routerProvider).state.uri.path, AppRoutes.profile);
+      expect(find.byType(AppErrorFallback), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(milliseconds: 200));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(container.read(routerProvider).state.uri.path, AppRoutes.profile);
+      expect(find.byType(AppErrorFallback), findsNothing);
     });
 
     testWidgets('resume from background on the last tab stays on that tab', (
