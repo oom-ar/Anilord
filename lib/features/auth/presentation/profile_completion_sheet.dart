@@ -210,6 +210,12 @@ class _ProfileCompletionSheetState
     return !isOldEnough(ageFromBirthDate(date));
   }
 
+  /// True when the consent checkbox is visible on this step. The box is only
+  /// rendered for Google accounts on the country step, so only they must tick
+  /// it; other accounts and earlier steps are never blocked.
+  bool _consentRequired(AppUser? user) =>
+      _step == _countryStep && requiresProfileConsent(user);
+
   bool _valid(AppLocalizations l10n) {
     switch (_step) {
       case _usernameStep:
@@ -345,7 +351,10 @@ class _ProfileCompletionSheetState
     final String username = normalizeUsername(_usernameCtrl.text);
     final String displayName = _nameCtrl.text.trim();
     if (birth == null || country == null) return;
-    if (!_consent) return;
+    // The consent box appears only for Google accounts on the last step.
+    // Every other account is never blocked by a box it cannot see.
+    final AppUser? currentUser = ref.read(authControllerProvider).asData?.value;
+    if (requiresProfileConsent(currentUser)) return;
     setState(() {
       _submitting = true;
       _error = null;
@@ -754,7 +763,10 @@ class _ProfileCompletionSheetState
                     const SizedBox(height: AppSpacing.sm),
                   ],
                   FilledButton(
-                    onPressed: _submitting || !valid || !_consent
+                    onPressed:
+                        _submitting ||
+                            !valid ||
+                            (_consentRequired(user) && !_consent)
                         ? null
                         : _next,
                     style: FilledButton.styleFrom(
@@ -788,6 +800,12 @@ class _ProfileCompletionSheetState
     );
   }
 }
+
+/// Whether a completion account must tick the consent box before finishing.
+/// Only Google accounts see the box (on the country step). Email accounts do
+/// not see it and must never be blocked by it.
+bool requiresProfileConsent(AppUser? user) =>
+    user != null && !user.isGuest && user.hasProvider('google');
 
 /// The slide offset of one completion step, mirrored for right-to-left text.
 Offset completionStepSlideBegin({

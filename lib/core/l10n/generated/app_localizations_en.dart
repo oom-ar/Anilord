@@ -3908,4 +3908,284 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toastPostPollInvalid => 'Add 2 to 4 non-empty options';
+
+  @override
+  String get closeAction => 'Close';
+
+  @override
+  String get badgeFeatured => 'Featured';
+
+  @override
+  String get badgeFeaturedDesc =>
+      'Granted by an admin to outstanding community members.';
+
+  @override
+  String get badgeSupporter => 'Supporter';
+
+  @override
+  String get badgeSupporterDesc =>
+      'Granted by an admin to supporters of the app.';
+
+  @override
+  String get badgeAdminName => 'Admin';
+
+  @override
+  String get badgeAdminDesc => 'A verified admin account.';
+
+  @override
+  String get badgeWeeklyName => 'Weekly champion';
+
+  @override
+  String get badgeWeeklyDesc => 'The most watch time in one week.';
+
+  @override
+  String get badgesManageTitle => 'Manage badges';
+
+  @override
+  String get badgeGrant => 'Grant';
+
+  @override
+  String get badgeRevoke => 'Revoke';
+
+  @override
+  String get toastBadgeGranted => 'Badge granted';
+
+  @override
+  String get toastBadgeRevoked => 'Badge revoked';
+
+  @override
+  String get adminAuditGrantBadge => 'Granted a badge';
+
+  @override
+  String get adminAuditRevokeBadge => 'Revoked a badge';
+
+  @override
+  String get reportReasonLabel => 'Reason';
+
+  @override
+  String get reportReasonPhoto => 'Offensive photo';
+
+  @override
+  String get reportReasonCover => 'Offensive cover';
+
+  @override
+  String get reportReasonBio => 'Offensive bio';
+
+  @override
+  String get reportReasonName => 'Offensive name';
+
+  @override
+  String get reportReasonOther => 'Other';
+
+  @override
+  String get reportAdminLabel => 'Send report to';
+
+  @override
+  String get reportUserAction => 'Report';
+
+  @override
+  String reportUserTitle(String username) {
+    return 'Report $username';
+  }
+
+  @override
+  String get leaderboardSearchHint => 'Search @username';
+
+  @override
+  String get leaderboardSearchRecent => 'Recent searches';
+
+  @override
+  String get leaderboardSearchClear => 'Clear';
+
+  @override
+  String get leaderboardSearchNoResults => 'No results';
+
+  @override
+  String get leaderboardUpdated => 'Updated';
+
+  @override
+  String get leaderboardCachedNotice =>
+      'Could not refresh; showing the saved copy';
+
+  @override
+  String get leaderboardOpenStats => 'My statistics';
+
+  @override
+  String publicCompatibility(String percent) {
+    return 'Compatibility $percent%';
+  }
+
+  @override
+  String get publicCompatibilityTitle => 'Compatibility';
+
+  @override
+  String get publicSharedWorks => 'Shared works';
+
+  @override
+  String get publicSharedWorksEmpty => 'No shared works';
+
+  @override
+  String get adminTabReplies => 'Canned replies';
+
+  @override
+  String get adminOverviewNewToday => 'New today';
+
+  @override
+  String get adminOverviewActive => 'Active this week';
+
+  @override
+  String get adminOverviewBanned => 'Banned';
+
+  @override
+  String get adminOverviewHidden => 'Hidden';
+
+  @override
+  String get adminOverviewReportsByStatus => 'Reports by status';
+
+  @override
+  String get adminOverviewReportsByType => 'Reports by type';
+
+  @override
+  String get adminOverviewNewUsersChart => 'New users';
+
+  @override
+  String get adminOverviewQuickActions => 'Quick actions';
+
+  @override
+  String get adminReportsAll => 'All';
+
+  @override
+  String get adminReportsFilterType => 'Filter by type';
+
+  @override
+  String get adminReportsSearchHint => 'Search reports';
+
+  @override
+  String get adminReportDetailsTitle => 'Report details';
+
+  @override
+  String get adminReportFrom => 'Reporter';
+
+  @override
+  String get adminReportAbout => 'Reported user';
+
+  @override
+  String get adminReportAppVersion => 'App version';
+
+  @override
+  String get adminReportAge => 'Age';
+
+  @override
+  String get adminReportDate => 'Date';
+
+  @override
+  String get adminReportReason => 'Reason';
+
+  @override
+  String get adminReportHistory => 'Status history';
+
+  @override
+  String get adminReportText => 'Report text';
+
+  @override
+  String get adminReportStartedSince => 'Using the app for';
+
+  @override
+  String get adminCannedRepliesTitle => 'Canned replies';
+
+  @override
+  String get adminCannedRepliesEmpty => 'No canned replies';
+
+  @override
+  String get adminCannedReplyAdd => 'Add reply';
+
+  @override
+  String get adminCannedReplyEdit => 'Edit reply';
+
+  @override
+  String get adminCannedReplyHint => 'Write the reply…';
+
+  @override
+  String get adminCannedReplySendOneTap => 'Send';
+
+  @override
+  String get adminCannedReplyDeleteTitle => 'Delete reply';
+
+  @override
+  String get adminCannedReplyDeleteBody => 'Delete this reply?';
+
+  @override
+  String get toastCannedReplySaved => 'Reply saved';
+
+  @override
+  String get toastCannedReplyDeleted => 'Reply deleted';
+
+  @override
+  String get adminUsersNew => 'New';
+
+  @override
+  String get adminUsersFilterBanned => 'Banned';
+
+  @override
+  String get adminUsersFilterHidden => 'Hidden';
+
+  @override
+  String get adminUsersFilterAdmin => 'Admin';
+
+  @override
+  String get adminUsersLoadMore => 'Load more';
+
+  @override
+  String get adminUserTitle => 'User page';
+
+  @override
+  String get adminUserPublicData => 'Public details';
+
+  @override
+  String get adminUserStats => 'Statistics';
+
+  @override
+  String get adminUserReports => 'Reports';
+
+  @override
+  String get adminUserAudit => 'Action history';
+
+  @override
+  String get adminUserBioEmpty => 'No bio';
+
+  @override
+  String get adminUserJoined => 'Joined';
+
+  @override
+  String get adminUserActions => 'Actions';
+
+  @override
+  String get adminUserNoReports => 'No reports';
+
+  @override
+  String get adminUserNoAudit => 'No actions';
+
+  @override
+  String get adminAuditFilterAdmin => 'All admins';
+
+  @override
+  String get adminAuditFilterType => 'All types';
+
+  @override
+  String get adminConfirmActionTitle => 'Confirm action';
+
+  @override
+  String get adminConfirmActionBody => 'Run this action?';
+
+  @override
+  String get adminConfirmAction => 'Confirm';
+
+  @override
+  String get adminCommentsBlocked => 'Comments blocked';
+
+  @override
+  String get adminCommentsAllow => 'Allow comments';
+
+  @override
+  String get adminUserLink => 'View public page';
 }

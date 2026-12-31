@@ -7,6 +7,7 @@ const int kReportDurationMaxLength = 140;
 const int kBanReasonMaxLength = 300;
 const int kAdminAuditDetailsMaxLength = 500;
 const int kDailyReportLimit = 3;
+const int kCannedReplyMaxLength = 500;
 
 DateTime? _parseDate(Object? value) {
   if (value is String) return DateTime.tryParse(value);
@@ -80,6 +81,26 @@ enum ReportStartedSince {
   }
 }
 
+/// Why a user was reported for unethical content or behaviour.
+enum UserReportReason {
+  photo('photo'),
+  cover('cover'),
+  bio('bio'),
+  name('name'),
+  other('other');
+
+  const UserReportReason(this.wireValue);
+
+  final String wireValue;
+
+  static UserReportReason? fromWire(Object? value) {
+    for (final UserReportReason item in values) {
+      if (item.wireValue == value) return item;
+    }
+    return null;
+  }
+}
+
 enum AdminActionType {
   hideUser('hide_user'),
   unhideUser('unhide_user'),
@@ -98,6 +119,8 @@ enum AdminActionType {
   deleteComment('delete_comment'),
   blockComments('block_comments'),
   unblockComments('unblock_comments'),
+  grantBadge('grant_badge'),
+  revokeBadge('revoke_badge'),
   setMinVersion('set_min_version');
 
   const AdminActionType(this.wireValue);
@@ -241,6 +264,7 @@ class UserReport {
     required this.targetAdminUsername,
     required this.type,
     required this.text,
+    required this.reason,
     required this.reportedUsername,
     required this.reportedUid,
     required this.appVersion,
@@ -263,6 +287,7 @@ class UserReport {
   final String targetAdminUsername;
   final UserReportType type;
   final String text;
+  final UserReportReason? reason;
   final String reportedUsername;
   final String reportedUid;
   final String appVersion;
@@ -287,6 +312,7 @@ class UserReport {
     targetAdminUsername: _asString(data['targetAdminUsername']),
     type: UserReportType.fromWire(data['type']),
     text: _asString(data['text']),
+    reason: UserReportReason.fromWire(data['reason']),
     reportedUsername: _asString(data['reportedUsername']),
     reportedUid: _asString(data['reportedUid']),
     appVersion: _asString(data['appVersion']),
@@ -299,6 +325,35 @@ class UserReport {
     createdAt: _parseDate(data['createdAt']),
     updatedAt: _parseDate(data['updatedAt']),
   );
+}
+
+/// One page of the admin users list.
+class AdminUsersPage {
+  const AdminUsersPage({
+    required this.rows,
+    required this.cursor,
+    required this.hasMore,
+  });
+
+  final List<AdminUserRow> rows;
+  final Object? cursor;
+  final bool hasMore;
+}
+
+/// Everything the admin user page shows for one account.
+@immutable
+class AdminUserDetail {
+  const AdminUserDetail({
+    required this.profile,
+    required this.moderation,
+    required this.badges,
+    required this.isAdmin,
+  });
+
+  final dynamic profile;
+  final ModerationState moderation;
+  final UserBadges badges;
+  final bool isAdmin;
 }
 
 /// One admin account and its public identity, when available.
@@ -325,11 +380,73 @@ class AdminOverview {
     required this.users,
     required this.newUsersThisWeek,
     required this.openReports,
+    this.newUsersToday = 0,
+    this.activeUsers = 0,
+    this.bannedUsers = 0,
+    this.hiddenUsers = 0,
+    this.reportsByStatus = const <String, int>{},
+    this.reportsByType = const <String, int>{},
+    this.newUsersSeries = const <DateTime, int>{},
   });
 
   final int users;
   final int newUsersThisWeek;
   final int openReports;
+  final int newUsersToday;
+  final int activeUsers;
+  final int bannedUsers;
+  final int hiddenUsers;
+  final Map<String, int> reportsByStatus;
+  final Map<String, int> reportsByType;
+  final Map<DateTime, int> newUsersSeries;
+}
+
+/// One saved reply an admin can reuse for reports.
+@immutable
+class CannedReply {
+  const CannedReply({
+    required this.id,
+    required this.text,
+    required this.createdBy,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String text;
+  final String createdBy;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  static CannedReply fromMap(String id, Map<String, Object?> data) =>
+      CannedReply(
+        id: id,
+        text: _asString(data['text']),
+        createdBy: _asString(data['createdBy']),
+        createdAt: _parseDate(data['createdAt']),
+        updatedAt: _parseDate(data['updatedAt']),
+      );
+}
+
+/// Badge ids an admin granted to one account.
+@immutable
+class UserBadges {
+  const UserBadges({required this.uid, required this.ids});
+
+  const UserBadges.empty(this.uid) : ids = const <String>[];
+
+  final String uid;
+  final List<String> ids;
+
+  static UserBadges fromMap(String uid, Map<String, Object?> data) =>
+      UserBadges(
+        uid: uid,
+        ids: <String>[
+          if (data['ids'] is List)
+            for (final Object? item in data['ids']! as List<Object?>)
+              if (item is String && item.isNotEmpty) item,
+        ],
+      );
 }
 
 @immutable
@@ -401,6 +518,20 @@ class UsernameLookup {
 
   final bool found;
   final String? uid;
+}
+
+/// One report plus the history of its status, kept in the report document.
+@immutable
+class ReportHistoryEntry {
+  const ReportHistoryEntry({
+    required this.status,
+    required this.at,
+    required this.by,
+  });
+
+  final String status;
+  final DateTime? at;
+  final String by;
 }
 
 int _auditCount(Object? value) => value is num ? value.toInt() : 0;

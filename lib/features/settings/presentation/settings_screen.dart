@@ -88,12 +88,13 @@ const List<Widget> _sections = <Widget>[
   AppFooter(),
 ];
 
-class _AdminBadgeButton extends StatelessWidget {
+class _AdminBadgeButton extends ConsumerWidget {
   const _AdminBadgeButton();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final int newReports = ref.watch(adminNewReportsCountProvider);
     return Tooltip(
       message: l10n.adminBadgeTooltip,
       child: Semantics(
@@ -102,9 +103,9 @@ class _AdminBadgeButton extends StatelessWidget {
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: () => context.push(AppRoutes.adminPanel),
-          child: const Padding(
-            padding: EdgeInsets.all(AppSpacing.sm),
-            child: AdminVerifiedBadge(isAdmin: true, size: 26),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: AdminPanelIcon(count: newReports, size: 26),
           ),
         ),
       ),

@@ -3915,4 +3915,281 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get toastPostPollInvalid => 'أضف خيارين إلى 4 خيارات غير فارغة';
+
+  @override
+  String get closeAction => 'إغلاق';
+
+  @override
+  String get badgeFeatured => 'مميز';
+
+  @override
+  String get badgeFeaturedDesc => 'وسام يمنحه الأدمن لأصحاب المحتوى المميز.';
+
+  @override
+  String get badgeSupporter => 'داعم';
+
+  @override
+  String get badgeSupporterDesc => 'وسام يمنحه الأدمن لداعمي التطبيق.';
+
+  @override
+  String get badgeAdminName => 'مشرف';
+
+  @override
+  String get badgeAdminDesc => 'حساب مشرف موثّق في التطبيق.';
+
+  @override
+  String get badgeWeeklyName => 'بطل الأسبوع';
+
+  @override
+  String get badgeWeeklyDesc => 'أكثر وقت مشاهدة في أسبوع.';
+
+  @override
+  String get badgesManageTitle => 'إدارة الأوسمة';
+
+  @override
+  String get badgeGrant => 'منح';
+
+  @override
+  String get badgeRevoke => 'سحب';
+
+  @override
+  String get toastBadgeGranted => 'أُضيف الوسام';
+
+  @override
+  String get toastBadgeRevoked => 'أُزيل الوسام';
+
+  @override
+  String get adminAuditGrantBadge => 'منح وساماً';
+
+  @override
+  String get adminAuditRevokeBadge => 'سحب وساماً';
+
+  @override
+  String get reportReasonLabel => 'السبب';
+
+  @override
+  String get reportReasonPhoto => 'صورة مسيئة';
+
+  @override
+  String get reportReasonCover => 'غلاف مسيء';
+
+  @override
+  String get reportReasonBio => 'نبذة مسيئة';
+
+  @override
+  String get reportReasonName => 'اسم مسيء';
+
+  @override
+  String get reportReasonOther => 'أخرى';
+
+  @override
+  String get reportAdminLabel => 'إرسال البلاغ إلى';
+
+  @override
+  String get reportUserAction => 'إبلاغ';
+
+  @override
+  String reportUserTitle(String username) {
+    return 'الإبلاغ عن $username';
+  }
+
+  @override
+  String get leaderboardSearchHint => 'ابحث عن @username';
+
+  @override
+  String get leaderboardSearchRecent => 'عمليات البحث الأخيرة';
+
+  @override
+  String get leaderboardSearchClear => 'مسح';
+
+  @override
+  String get leaderboardSearchNoResults => 'لا نتائج';
+
+  @override
+  String get leaderboardUpdated => 'تم التحديث';
+
+  @override
+  String get leaderboardCachedNotice => 'تعذّر التحديث، عرض نسخة محفوظة';
+
+  @override
+  String get leaderboardOpenStats => 'إحصائياتي';
+
+  @override
+  String publicCompatibility(String percent) {
+    return 'التوافق $percent%';
+  }
+
+  @override
+  String get publicCompatibilityTitle => 'نسبة التوافق';
+
+  @override
+  String get publicSharedWorks => 'الأعمال المشتركة';
+
+  @override
+  String get publicSharedWorksEmpty => 'لا توجد أعمال مشتركة';
+
+  @override
+  String get adminTabReplies => 'الردود الجاهزة';
+
+  @override
+  String get adminOverviewNewToday => 'جدد اليوم';
+
+  @override
+  String get adminOverviewActive => 'النشطون هذا الأسبوع';
+
+  @override
+  String get adminOverviewBanned => 'المحظورون';
+
+  @override
+  String get adminOverviewHidden => 'المخفيون';
+
+  @override
+  String get adminOverviewReportsByStatus => 'البلاغات حسب الحالة';
+
+  @override
+  String get adminOverviewReportsByType => 'البلاغات حسب النوع';
+
+  @override
+  String get adminOverviewNewUsersChart => 'المستخدمون الجدد';
+
+  @override
+  String get adminOverviewQuickActions => 'اختصارات سريعة';
+
+  @override
+  String get adminReportsAll => 'الكل';
+
+  @override
+  String get adminReportsFilterType => 'تصفية بالنوع';
+
+  @override
+  String get adminReportsSearchHint => 'بحث في البلاغات';
+
+  @override
+  String get adminReportDetailsTitle => 'تفاصيل البلاغ';
+
+  @override
+  String get adminReportFrom => 'المرسل';
+
+  @override
+  String get adminReportAbout => 'المبلَّغ عنه';
+
+  @override
+  String get adminReportAppVersion => 'الإصدار';
+
+  @override
+  String get adminReportAge => 'منذ';
+
+  @override
+  String get adminReportDate => 'التاريخ';
+
+  @override
+  String get adminReportReason => 'السبب';
+
+  @override
+  String get adminReportHistory => 'سجل الحالة';
+
+  @override
+  String get adminReportText => 'نص البلاغ';
+
+  @override
+  String get adminReportStartedSince => 'يستخدم التطبيق منذ';
+
+  @override
+  String get adminCannedRepliesTitle => 'الردود الجاهزة';
+
+  @override
+  String get adminCannedRepliesEmpty => 'لا توجد ردود جاهزة';
+
+  @override
+  String get adminCannedReplyAdd => 'إضافة رد';
+
+  @override
+  String get adminCannedReplyEdit => 'تعديل الرد';
+
+  @override
+  String get adminCannedReplyHint => 'اكتب نص الرد…';
+
+  @override
+  String get adminCannedReplySendOneTap => 'إرسال';
+
+  @override
+  String get adminCannedReplyDeleteTitle => 'حذف الرد';
+
+  @override
+  String get adminCannedReplyDeleteBody => 'هل تريد حذف هذا الرد؟';
+
+  @override
+  String get toastCannedReplySaved => 'حُفظ الرد';
+
+  @override
+  String get toastCannedReplyDeleted => 'حُذف الرد';
+
+  @override
+  String get adminUsersNew => 'جديد';
+
+  @override
+  String get adminUsersFilterBanned => 'محظور';
+
+  @override
+  String get adminUsersFilterHidden => 'مخفي';
+
+  @override
+  String get adminUsersFilterAdmin => 'أدمن';
+
+  @override
+  String get adminUsersLoadMore => 'المزيد';
+
+  @override
+  String get adminUserTitle => 'صفحة المستخدم';
+
+  @override
+  String get adminUserPublicData => 'البيانات العامة';
+
+  @override
+  String get adminUserStats => 'الإحصائيات';
+
+  @override
+  String get adminUserReports => 'البلاغات';
+
+  @override
+  String get adminUserAudit => 'تاريخ الإجراءات';
+
+  @override
+  String get adminUserBioEmpty => 'لا توجد نبذة';
+
+  @override
+  String get adminUserJoined => 'تاريخ الانضمام';
+
+  @override
+  String get adminUserActions => 'الإجراءات';
+
+  @override
+  String get adminUserNoReports => 'لا توجد بلاغات';
+
+  @override
+  String get adminUserNoAudit => 'لا توجد إجراءات';
+
+  @override
+  String get adminAuditFilterAdmin => 'كل المشرفين';
+
+  @override
+  String get adminAuditFilterType => 'كل الأنواع';
+
+  @override
+  String get adminConfirmActionTitle => 'تأكيد الإجراء';
+
+  @override
+  String get adminConfirmActionBody => 'هل تريد تنفيذ هذا الإجراء؟';
+
+  @override
+  String get adminConfirmAction => 'تأكيد';
+
+  @override
+  String get adminCommentsBlocked => 'التعليق موقوف';
+
+  @override
+  String get adminCommentsAllow => 'السماح بالتعليق';
+
+  @override
+  String get adminUserLink => 'عرض الصفحة العامة';
 }

@@ -17,17 +17,33 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-/// Form sent to one chosen admin. The target admin is fixed by the page that
-/// opened the sheet (the admin's public page).
+String reportReasonLabel(AppLocalizations l10n, UserReportReason reason) =>
+    switch (reason) {
+      UserReportReason.photo => l10n.reportReasonPhoto,
+      UserReportReason.cover => l10n.reportReasonCover,
+      UserReportReason.bio => l10n.reportReasonBio,
+      UserReportReason.name => l10n.reportReasonName,
+      UserReportReason.other => l10n.reportReasonOther,
+    };
+
+/// Form sent to one chosen admin. The admin can be fixed by the page that
+/// opened the sheet, or chosen here when [allowAdminChoice] is true and more
+/// than one admin exists.
 class ReportProblemSheet extends ConsumerStatefulWidget {
   const ReportProblemSheet({
-    required this.targetAdminUid,
-    required this.targetAdminUsername,
+    this.targetAdminUid = '',
+    this.targetAdminUsername = '',
+    this.allowAdminChoice = false,
+    this.initialType = UserReportType.account,
+    this.initialReportedUsername = '',
     super.key,
   });
 
   final String targetAdminUid;
   final String targetAdminUsername;
+  final bool allowAdminChoice;
+  final UserReportType initialType;
+  final String initialReportedUsername;
 
   @override
   ConsumerState<ReportProblemSheet> createState() => _ReportProblemSheetState();
@@ -40,17 +56,32 @@ class _ReportProblemSheetState extends ConsumerState<ReportProblemSheet> {
   final TextEditingController _reportedController = TextEditingController();
   final TextEditingController _durationController = TextEditingController();
 
-  UserReportType _type = UserReportType.account;
+  late UserReportType _type;
   ReportStartedSince _startedSince = ReportStartedSince.firstUse;
+  UserReportReason? _reason = UserReportReason.other;
   _UsernameState _usernameState = _UsernameState.idle;
   String? _reportedUid;
   String _appVersion = '';
   bool _busy = false;
   Timer? _lookupTimer;
+  late String _targetAdminUid;
+  late String _targetAdminUsername;
+  String? _selectedAdminUid;
 
   @override
   void initState() {
     super.initState();
+    _type = widget.initialType;
+    _targetAdminUid = widget.targetAdminUid;
+    _targetAdminUsername = widget.targetAdminUsername;
+    final String initialName = normalizeUsername(widget.initialReportedUsername);
+    if (initialName.isNotEmpty) {
+      _reportedController.text = initialName;
+      _usernameState = _UsernameState.checking;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_lookup(initialName));
+      });
+    }
     unawaited(_loadVersion());
   }
 
@@ -112,7 +143,7 @@ class _ReportProblemSheetState extends ConsumerState<ReportProblemSheet> {
         _usernameState = result.found
             ? _UsernameState.found
             : _UsernameState.notFound;
-        _reportedUid = result.found ? result.uid : null;
+        _reportedUid = result.found ? (result.uid ?? '') : null;
       });
     } on Object {
       if (!mounted || normalizeUsername(_reportedController.text) != name) {
@@ -125,7 +156,7 @@ class _ReportProblemSheetState extends ConsumerState<ReportProblemSheet> {
     }
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit(List<AdminAccount> admins) async {
     if (_busy) return;
     final AppUser user =
         ref.read(authControllerProvider).asData?.value ?? const AppUser.guest();
@@ -133,6 +164,18 @@ class _ReportProblemSheetState extends ConsumerState<ReportProblemSheet> {
       _toast(ToastKey.reportSignIn, kind: AppToastKind.warning);
       return;
     }
+    if (widget.allowAdminChoice && admins.isNotEmpty) {
+      AdminAccount selected = admins.first;
+      for (final AdminAccount admin in admins) {
+        if (admin.uid == _selectedAdminUid) {
+          selected = admin;
+          break;
+        }
+      }
+      _targetAdminUid = selected.uid;
+      _targetAdminUsername = selected.username;
+    }
+    if (_targetAdminUid.isEmpty) return;
     final String text = _textController.text.trim();
     if (text.isEmpty) return;
     final String reportedName = normalizeUsername(_reportedController.text);
@@ -142,8 +185,7 @@ class _ReportProblemSheetState extends ConsumerState<ReportProblemSheet> {
             reportedName.isEmpty)) {
       return;
     }
-    if (_type == UserReportType.unethicalUser &&
-        reportedName == user.username) {
+    if (_type == UserReportType.unethicalUser && reportedName == user.username) {
       return;
     }
     final String duration = _durationController.text.trim();
@@ -156,15 +198,16 @@ class _ReportProblemSheetState extends ConsumerState<ReportProblemSheet> {
           .read(adminServiceProvider)
           .submitReport(
             user: user,
-            targetAdminUid: widget.targetAdminUid,
-            targetAdminUsername: widget.targetAdminUsername,
+            targetAdminUid: _targetAdminUid,
+            targetAdminUsername: _targetAdminUsername,
             type: _type,
             text: text,
             reportedUsername: _type == UserReportType.unethicalUser
                 ? reportedName
                 : '',
-            reportedUid: _type == UserReportType.unethicalUser
-                ? (_reportedUid ?? '')
+            reportedUid: '',
+            reason: _type == UserReportType.unethicalUser
+                ? (_reason ?? UserReportReason.other).wireValue
                 : '',
             appVersion: _appVersion,
             startedSince: _startedSince,
@@ -202,9 +245,14 @@ class _ReportProblemSheetState extends ConsumerState<ReportProblemSheet> {
         ReportStartedSince.other => l10n.reportStartedOther,
       };
 
-  bool get _canSubmit {
+  bool _canSubmit(List<AdminAccount> admins) {
     if (_busy || _appVersion.isEmpty) return false;
     if (_textController.text.trim().isEmpty) return false;
+    if (widget.allowAdminChoice &&
+        admins.isEmpty &&
+        _targetAdminUid.isEmpty) {
+      return false;
+    }
     if (_type == UserReportType.unethicalUser &&
         (_usernameState != _UsernameState.found ||
             _reportedUid == null ||
@@ -223,6 +271,26 @@ class _ReportProblemSheetState extends ConsumerState<ReportProblemSheet> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
+    final List<AdminAccount> admins = widget.allowAdminChoice
+        ? (ref.watch(adminAccountsProvider).asData?.value ??
+              const <AdminAccount>[])
+        : const <AdminAccount>[];
+    if (widget.allowAdminChoice && admins.isNotEmpty) {
+      AdminAccount selected = admins.first;
+      if (_selectedAdminUid != null) {
+        for (final AdminAccount admin in admins) {
+          if (admin.uid == _selectedAdminUid) {
+            selected = admin;
+            break;
+          }
+        }
+      }
+      _selectedAdminUid = selected.uid;
+      _targetAdminUid = selected.uid;
+      _targetAdminUsername = selected.username;
+    }
+    final AdminAccount? selectedAdmin = _selected();
+    final bool showAdminChooser = widget.allowAdminChoice && admins.length > 1;
 
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(
@@ -235,9 +303,40 @@ class _ReportProblemSheetState extends ConsumerState<ReportProblemSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          if (widget.targetAdminUsername.isNotEmpty)
+          if (showAdminChooser) ...<Widget>[
+            Text(
+              l10n.reportAdminLabel,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: <Widget>[
+                for (final AdminAccount admin in admins)
+                  ChoiceChip(
+                    label: Text(
+                      admin.username.isEmpty
+                          ? admin.displayName
+                          : '@${admin.username}',
+                      textDirection: TextDirection.ltr,
+                    ),
+                    selected: selectedAdmin?.uid == admin.uid,
+                    onSelected: (_) => setState(() {
+                      _selectedAdminUid = admin.uid;
+                      _targetAdminUid = admin.uid;
+                      _targetAdminUsername = admin.username;
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ] else if (widget.targetAdminUsername.isNotEmpty &&
+              !widget.allowAdminChoice)
             Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: Text(
                 l10n.reportTarget(widget.targetAdminUsername),
                 style: theme.textTheme.labelLarge?.copyWith(
@@ -268,40 +367,73 @@ class _ReportProblemSheetState extends ConsumerState<ReportProblemSheet> {
             const SizedBox(height: AppSpacing.sm),
             TextField(
               controller: _reportedController,
+              enabled: !_busy,
               textDirection: TextDirection.ltr,
-              textInputAction: TextInputAction.next,
+              onChanged: _onReportedChanged,
               inputFormatters: <TextInputFormatter>[
                 LengthLimitingTextInputFormatter(21),
-                FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9._@]')),
               ],
-              onChanged: _onReportedChanged,
               decoration: InputDecoration(
                 labelText: l10n.reportReportedUserLabel,
                 hintText: l10n.reportUsernameHint,
-                prefixIcon: const Icon(AppIcons.at, size: 18),
                 border: const OutlineInputBorder(),
+                prefixIcon: const Icon(AppIcons.at, size: 18),
+                suffixIcon: switch (_usernameState) {
+                  _UsernameState.checking => const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                  _UsernameState.found => Icon(
+                    AppIcons.checkCircleFill,
+                    size: 18,
+                    color: scheme.primary,
+                  ),
+                  _UsernameState.notFound => Icon(
+                    AppIcons.xCircleFill,
+                    size: 18,
+                    color: scheme.error,
+                  ),
+                  _UsernameState.idle => null,
+                },
+                helperText: switch (_usernameState) {
+                  _UsernameState.checking => l10n.reportUsernameChecking,
+                  _UsernameState.found => l10n.reportUsernameFound,
+                  _UsernameState.notFound => l10n.reportUsernameNotFound,
+                  _UsernameState.idle => null,
+                },
+                helperStyle: theme.textTheme.bodySmall?.copyWith(
+                  color: _usernameState == _UsernameState.notFound
+                      ? scheme.error
+                      : _usernameState == _UsernameState.found
+                      ? scheme.primary
+                      : null,
+                ),
               ),
             ),
-            if (_usernameState != _UsernameState.idle)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  top: AppSpacing.xs,
-                  start: AppSpacing.xs,
-                ),
-                child: Text(
-                  switch (_usernameState) {
-                    _UsernameState.checking => l10n.reportUsernameChecking,
-                    _UsernameState.found => l10n.reportUsernameFound,
-                    _UsernameState.notFound => l10n.reportUsernameNotFound,
-                    _UsernameState.idle => '',
-                  },
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: _usernameState == _UsernameState.found
-                        ? scheme.primary
-                        : scheme.error,
-                  ),
-                ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              l10n.reportReasonLabel,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: <Widget>[
+                for (final UserReportReason reason in UserReportReason.values)
+                  ChoiceChip(
+                    label: Text(reportReasonLabel(l10n, reason)),
+                    selected: _reason == reason,
+                    onSelected: (_) => setState(() => _reason = reason),
+                  ),
+              ],
+            ),
           ],
           const SizedBox(height: AppSpacing.sm),
           Text(
@@ -380,10 +512,24 @@ class _ReportProblemSheetState extends ConsumerState<ReportProblemSheet> {
           AppButton(
             label: l10n.reportProblemSubmit,
             loading: _busy,
-            onPressed: _canSubmit ? _submit : null,
+            onPressed: _canSubmit(admins) ? () => _submit(admins) : null,
           ),
         ],
       ),
     );
+  }
+
+  AdminAccount? _selected() {
+    final List<AdminAccount> admins = widget.allowAdminChoice
+        ? (ref.read(adminAccountsProvider).asData?.value ??
+              const <AdminAccount>[])
+        : const <AdminAccount>[];
+    if (admins.isEmpty) return null;
+    if (_selectedAdminUid != null) {
+      for (final AdminAccount admin in admins) {
+        if (admin.uid == _selectedAdminUid) return admin;
+      }
+    }
+    return admins.first;
   }
 }
