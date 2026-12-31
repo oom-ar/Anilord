@@ -12,6 +12,7 @@ import 'package:anilord/core/widgets/app_network_image.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/features/admin/data/admin_providers.dart';
+import 'package:anilord/features/admin/domain/admin_models.dart';
 import 'package:anilord/features/admin/presentation/report_problem_sheet.dart';
 import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
@@ -110,6 +111,16 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         .watch(adminUidSetProvider)
         .asData
         ?.value;
+    final Map<String, List<String>> liveBadges =
+        ref.watch(allUserBadgesProvider).asData?.value ??
+        const <String, List<String>>{};
+    final PublicProfile? headerProfile = _data?.closed == false
+        ? _data?.profile
+        : null;
+    final bool canReport =
+        widget.uid.isNotEmpty &&
+        widget.uid != user.id &&
+        headerProfile != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -119,6 +130,40 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
               : context.go(AppRoutes.settings),
         ),
         title: Text(l10n.publicPageTitle),
+        actions: <Widget>[
+          if (canReport)
+            PopupMenuButton<String>(
+              icon: const Icon(AppIcons.dotsThreeVertical),
+              tooltip: l10n.reportUserAction,
+              onSelected: (String value) {
+                if (value == 'report') {
+                  unawaited(
+                    AppSheets.show<void>(
+                      context,
+                      title: l10n.reportUserTitle('@${headerProfile.username}'),
+                      body: ReportProblemSheet(
+                        allowAdminChoice: true,
+                        initialType: UserReportType.unethicalUser,
+                        initialReportedUsername: headerProfile.username,
+                      ),
+                    ),
+                  );
+                }
+              },
+              itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(
+                  value: 'report',
+                  child: Row(
+                    children: <Widget>[
+                      const Icon(AppIcons.flag, size: 18),
+                      const SizedBox(width: AppSpacing.sm),
+                      Text(l10n.reportUserAction),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+        ],
       ),
       body: SafeArea(
         top: false,
@@ -262,25 +307,6 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          if (profileIsAdmin) ...<Widget>[
-                            const SizedBox(height: AppSpacing.sm),
-                            Center(
-                              child: AppButton(
-                                label: l10n.reportProblemAction,
-                                icon: AppIcons.flag,
-                                variant: AppButtonVariant.secondary,
-                                compact: true,
-                                onPressed: () => AppSheets.show<void>(
-                                  context,
-                                  title: l10n.reportProblemAction,
-                                  body: ReportProblemSheet(
-                                    targetAdminUid: widget.uid,
-                                    targetAdminUsername: profile.username,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
                           if (profile.bio.isNotEmpty) ...<Widget>[
                             const SizedBox(height: AppSpacing.xs),
                             Padding(
@@ -317,6 +343,14 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                             profile: profile,
                             rank: data.rank,
                           ),
+                          if (data.compatibility != null) ...<Widget>[
+                            const SizedBox(height: AppSpacing.md),
+                            _compatibilityCard(
+                              context,
+                              data,
+                              l10n,
+                            ),
+                          ],
                           if (profile.topGenres.isNotEmpty) ...<Widget>[
                             const SizedBox(height: AppSpacing.lg),
                             _sectionTitle(context, l10n.publicTopGenres),
@@ -345,39 +379,25 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                               ],
                             ),
                           ],
-                          if (data.winnerWeekKey != null) ...<Widget>[
+                          if (data.winnerWeekKey != null ||
+                              profileIsAdmin ||
+                              _badgesOf(profile, liveBadges).isNotEmpty) ...<Widget>[
                             const SizedBox(height: AppSpacing.lg),
                             _sectionTitle(context, l10n.publicBadgesTitle),
                             const SizedBox(height: AppSpacing.xs),
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: scheme.surfaceContainerHighest,
-                                borderRadius: AppRadii.largeShape,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                  vertical: AppSpacing.sm,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    const Icon(
-                                      AppIcons.starFilled,
-                                      size: 18,
-                                      color: AppColors.rating,
-                                    ),
-                                    const SizedBox(width: AppSpacing.xs),
-                                    Text(
-                                      l10n.publicWeeklyChampion,
-                                      style: theme.textTheme.labelLarge
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                            Wrap(
+                              spacing: AppSpacing.xs,
+                              runSpacing: AppSpacing.xs,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: <Widget>[
+                                if (profileIsAdmin)
+                                  const AdminVerifiedBadge(isAdmin: true, size: 28),
+                                for (final String badge
+                                    in _badgesOf(profile, liveBadges))
+                                  UserBadgeChip(badgeId: badge),
+                                if (data.winnerWeekKey != null)
+                                  _weeklyBadge(context, l10n),
+                              ],
                             ),
                           ],
                           if (profile.showLibrary) ...<Widget>[
@@ -390,7 +410,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                                 message: l10n.publicFavoritesEmpty,
                               )
                             else
-                              _favoritesGrid(context, data.favorites),
+                              _favoritesRow(context, data.favorites),
                           ],
                           if (profileIsAdmin) ...<Widget>[
                             const SizedBox(height: AppSpacing.lg),
@@ -507,22 +527,214 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
     );
   }
 
-  Widget _favoritesGrid(BuildContext context, List<PublicFavorite> favorites) {
+  List<String> _badgesOf(
+    PublicProfile profile,
+    Map<String, List<String>> liveBadges,
+  ) {
+    if (liveBadges.containsKey(profile.uid)) return liveBadges[profile.uid]!;
+    return profile.badges;
+  }
+
+  Widget _weeklyBadge(BuildContext context, AppLocalizations l10n) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    return GestureDetector(
+      onLongPress: () => showBadgeInfo(
+        context,
+        title: l10n.badgeWeeklyName,
+        description: l10n.badgeWeeklyDesc,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: AppRadii.pillShape,
+          border: Border.all(
+            color: AppColors.rating.withValues(alpha: 0.4),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(
+                AppIcons.starFilled,
+                size: 15,
+                color: AppColors.rating,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Text(
+                l10n.publicWeeklyChampion,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _compatibilityCard(
+    BuildContext context,
+    PublicPageData data,
+    AppLocalizations l10n,
+  ) {
+    final CompatibilityResult result = data.compatibility!;
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    return Material(
+      color: scheme.surfaceContainerHighest,
+      borderRadius: AppRadii.largeShape,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openSharedWorks(context, data, l10n),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      l10n.publicCompatibilityTitle,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    l10n.publicCompatibility(
+                      appNumbersOf(context).integer(result.percent),
+                    ),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              ClipRRect(
+                borderRadius: AppRadii.pillShape,
+                child: LinearProgressIndicator(
+                  value: result.percent / 100,
+                  minHeight: 8,
+                  backgroundColor: scheme.surfaceContainerLow,
+                  valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                l10n.publicSharedWorks,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openSharedWorks(
+    BuildContext context,
+    PublicPageData data,
+    AppLocalizations l10n,
+  ) {
+    final ThemeData theme = Theme.of(context);
+    return AppSheets.show<void>(
+      context,
+      title: l10n.publicSharedWorks,
+      body: data.sharedFavorites.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: AppEmptyState(
+                icon: AppIcons.books,
+                message: l10n.publicSharedWorksEmpty,
+              ),
+            )
+          : SizedBox(
+              height: 380,
+              child: ListView.separated(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  AppSpacing.lg,
+                  0,
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                ),
+                itemCount: data.sharedFavorites.length,
+                separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.xs),
+                itemBuilder: (BuildContext itemContext, int index) {
+                  final PublicFavorite favorite =
+                      data.sharedFavorites[index];
+                  return InkWell(
+                    borderRadius: AppRadii.mediumShape,
+                    onTap: () {
+                      Navigator.of(itemContext).pop();
+                      context.push('/anime/${favorite.refOpaque}');
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: <Widget>[
+                          SizedBox(
+                            width: 46,
+                            child: AspectRatio(
+                              aspectRatio: AppSizes.posterAspectRatio,
+                              child: AppNetworkImage(
+                                url: favorite.coverUrl,
+                                radius: AppRadii.small,
+                                cacheWidth: 160,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              favorite.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+    );
+  }
+
+  Widget _favoritesRow(
+    BuildContext context,
+    List<PublicFavorite> favorites,
+  ) {
     final ThemeData theme = Theme.of(context);
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final int columns = constraints.maxWidth >= AppBreakpoints.tablet
-            ? 5
-            : 3;
-        const double spacing = AppSpacing.sm;
-        final double cardWidth =
-            (constraints.maxWidth - spacing * (columns - 1)) / columns;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: AppSpacing.md,
-          children: <Widget>[
-            for (final PublicFavorite favorite in favorites)
-              SizedBox(
+        final bool wide = constraints.maxWidth >= AppBreakpoints.tablet;
+        final double cardWidth = wide ? 136 : 112;
+        final double rowHeight =
+            cardWidth / AppSizes.posterAspectRatio + 46;
+        // Five or more titles repeat forever while swiping sideways; fewer
+        // titles stay as a single, non-repeating row.
+        final bool repeat = favorites.length >= 5;
+        final int count = repeat ? 100000 : favorites.length;
+        return SizedBox(
+          height: rowHeight,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: count,
+            separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
+            itemBuilder: (BuildContext context, int index) {
+              final PublicFavorite favorite = favorites[index % favorites.length];
+              return SizedBox(
                 width: cardWidth,
                 child: InkWell(
                   borderRadius: AppRadii.mediumShape,
@@ -548,8 +760,9 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                     ],
                   ),
                 ),
-              ),
-          ],
+              );
+            },
+          ),
         );
       },
     );

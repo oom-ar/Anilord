@@ -119,28 +119,91 @@ class AdminService {
   Future<AdminOverview> loadOverview(String adminUid) async {
     final DateTime now = _clock().toUtc();
     final DateTime weekStart = startOfWeekUtc(now);
+    final DateTime dayStart = DateTime.utc(now.year, now.month, now.day);
+    final DateTime seriesStart = dayStart.subtract(const Duration(days: 13));
     final AggregateQuerySnapshot usersSnap = await _profiles.count().get();
-    final AggregateQuerySnapshot newUsersSnap = await _profiles
+    final AggregateQuerySnapshot activeSnap = await _profiles
+        .where('weekKey', isEqualTo: currentWeekKey(now))
+        .count()
+        .get();
+
+    // Profiles that joined in the last 14 days give today, this week and the
+    // small chart without scanning the whole collection.
+    final QuerySnapshot<Map<String, dynamic>> newProfiles = await _profiles
         .where(
           'joinedAt',
-          isGreaterThanOrEqualTo: Timestamp.fromDate(weekStart),
+          isGreaterThanOrEqualTo: Timestamp.fromDate(seriesStart),
         )
-        .count()
         .get();
-    final AggregateQuerySnapshot newReports = await _reports
-        .where('targetAdminUid', isEqualTo: adminUid)
-        .where('status', isEqualTo: UserReportStatus.incoming.wireValue)
-        .count()
-        .get();
-    final AggregateQuerySnapshot reviewingReports = await _reports
-        .where('targetAdminUid', isEqualTo: adminUid)
-        .where('status', isEqualTo: UserReportStatus.reviewing.wireValue)
-        .count()
-        .get();
+    int newToday = 0;
+    int newThisWeek = 0;
+    final Map<DateTime, int> series = <DateTime, int>{
+      for (int i = 0; i < 14; i++)
+        DateTime.utc(seriesStart.year, seriesStart.month, seriesStart.day + i):
+            0,
+    };
+    for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+        in newProfiles.docs) {
+      final DateTime? joined = _dateOf(doc.data()['joinedAt'])?.toUtc();
+      if (joined == null) continue;
+      if (!joined.isBefore(weekStart)) newThisWeek++;
+      if (!joined.isBefore(dayStart)) newToday++;
+      final DateTime bucket = DateTime.utc(
+        joined.year,
+        joined.month,
+        joined.day,
+      );
+      if (series.containsKey(bucket)) series[bucket] = series[bucket]! + 1;
+    }
+
+    int banned = 0;
+    int hidden = 0;
+    try {
+      final QuerySnapshot<Map<String, dynamic>> moderation = await _moderation
+          .get();
+      for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+          in moderation.docs) {
+        final ModerationState state = ModerationState.fromMap(
+          doc.id,
+          doc.data(),
+        );
+        if (state.isBannedAt(now)) banned++;
+        if (state.hidden) hidden++;
+      }
+    } on Object {
+      // Moderation counts stay zero when the read fails.
+    }
+
+    final Map<String, int> byStatus = <String, int>{};
+    final Map<String, int> byType = <String, int>{};
+    try {
+      final QuerySnapshot<Map<String, dynamic>> reports = await _reports
+          .where('targetAdminUid', isEqualTo: adminUid)
+          .get();
+      for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+          in reports.docs) {
+        final UserReport report = UserReport.fromMap(doc.id, doc.data());
+        byStatus[report.status.wireValue] =
+            (byStatus[report.status.wireValue] ?? 0) + 1;
+        byType[report.type.wireValue] =
+            (byType[report.type.wireValue] ?? 0) + 1;
+      }
+    } on Object {
+      // Report counts stay empty when the read fails.
+    }
     return AdminOverview(
       users: usersSnap.count ?? 0,
-      newUsersThisWeek: newUsersSnap.count ?? 0,
-      openReports: (newReports.count ?? 0) + (reviewingReports.count ?? 0),
+      newUsersThisWeek: newThisWeek,
+      openReports:
+          (byStatus[UserReportStatus.incoming.wireValue] ?? 0) +
+          (byStatus[UserReportStatus.reviewing.wireValue] ?? 0),
+      newUsersToday: newToday,
+      activeUsers: activeSnap.count ?? 0,
+      bannedUsers: banned,
+      hiddenUsers: hidden,
+      reportsByStatus: byStatus,
+      reportsByType: byType,
+      newUsersSeries: series,
     );
   }
 
@@ -205,6 +268,58 @@ class AdminService {
       .snapshots()
       .map(_reportsFromSnapshot);
 
+  /// Every report sent to this admin, all statuses, newest first. No status
+  /// filter and no orderBy on the server, so it never needs a new index; the
+  /// list is small and sorted on the device.
+  Stream<List<UserReport>> watchAllAdminReports(String adminUid) => _reports
+      .where('targetAdminUid', isEqualTo: adminUid)
+      .limit(300)
+      .snapshots()
+      .map((QuerySnapshot<Map<String, dynamic>> snap) {
+        final List<UserReport> list = _reportsFromSnapshot(snap);
+        list.sort((UserReport a, UserReport b) {
+          final DateTime? x = a.createdAt;
+          final DateTime? y = b.createdAt;
+          if (x == null && y == null) return 0;
+          if (x == null) return 1;
+          if (y == null) return -1;
+          return y.compareTo(x);
+        });
+        return list;
+      });
+
+  Stream<List<ReportHistoryEntry>> watchReportHistory(
+    String reportId,
+  ) => _reports
+      .doc(reportId)
+      .collection('history')
+      .limit(50)
+      .snapshots()
+      .map((QuerySnapshot<Map<String, dynamic>> snap) {
+        final List<ReportHistoryEntry> list = <ReportHistoryEntry>[
+          for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+              in snap.docs)
+            ReportHistoryEntry(
+              status: doc.data()['status'] is String
+                  ? doc.data()['status']! as String
+                  : '',
+              at: _dateOf(doc.data()['at']),
+              by: doc.data()['by'] is String
+                  ? doc.data()['by']! as String
+                  : '',
+            ),
+        ];
+        list.sort((ReportHistoryEntry a, ReportHistoryEntry b) {
+          final DateTime? x = a.at;
+          final DateTime? y = b.at;
+          if (x == null && y == null) return 0;
+          if (x == null) return 1;
+          if (y == null) return -1;
+          return y.compareTo(x);
+        });
+        return list;
+      });
+
   List<UserReport> _reportsFromSnapshot(
     QuerySnapshot<Map<String, dynamic>> snap,
   ) => <UserReport>[
@@ -220,6 +335,7 @@ class AdminService {
     required String text,
     required String reportedUsername,
     required String reportedUid,
+    String reason = '',
     required String appVersion,
     required ReportStartedSince startedSince,
     required String startedDetails,
@@ -298,6 +414,7 @@ class AdminService {
         'targetAdminUsername': targetAdminUsername.trim(),
         'type': type.wireValue,
         'text': trimmedText,
+        'reason': type == UserReportType.unethicalUser ? reason : '',
         'reportedUsername': trimmedReported,
         'reportedUid': type == UserReportType.unethicalUser ? reportedUid : '',
         'appVersion': appVersion.trim(),
@@ -608,6 +725,14 @@ class AdminService {
     final String trimmed = reply.trim();
     final bool replyChanged = trimmed != report.adminReply;
     final WriteBatch batch = _firestore.batch();
+    if (report.status != status || replyChanged) {
+      batch.set(_reports.doc(report.id).collection('history').doc(),
+          <String, Object?>{
+            'status': status.wireValue,
+            'by': actor.id,
+            'at': FieldValue.serverTimestamp(),
+          });
+    }
     batch.update(_reports.doc(report.id), <String, Object?>{
       'status': status.wireValue,
       'adminReply': trimmed,
@@ -717,6 +842,269 @@ class AdminService {
             AdminActionEntry.fromMap(doc.id, doc.data()),
         ],
       );
+
+  /// One page of accounts, newest first, for the admin users list. The page
+  /// cursor is the last profile document of the previous page.
+  Future<AdminUsersPage> loadUsersPage({
+    DocumentSnapshot<Map<String, dynamic>>? after,
+    int limit = 20,
+  }) async {
+    Query<Map<String, dynamic>> query = _profiles.orderBy(
+      'joinedAt',
+      descending: true,
+    );
+    if (after != null) query = query.startAfterDocument(after);
+    final QuerySnapshot<Map<String, dynamic>> snap = await query
+        .limit(limit + 1)
+        .get();
+    final bool hasMore = snap.docs.length > limit;
+    final List<QueryDocumentSnapshot<Map<String, dynamic>>> docs = hasMore
+        ? snap.docs.take(limit).toList()
+        : snap.docs;
+    final Set<String> adminUids = await _adminUidSet();
+    final Map<String, ModerationState> moderation = <String, ModerationState>{};
+    try {
+      final QuerySnapshot<Map<String, dynamic>> mods = await _moderation.get();
+      for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+          in mods.docs) {
+        moderation[doc.id] = ModerationState.fromMap(doc.id, doc.data());
+      }
+    } on Object {
+      // Moderation stays empty when the read fails.
+    }
+    final List<AdminUserRow> rows = <AdminUserRow>[];
+    for (final QueryDocumentSnapshot<Map<String, dynamic>> doc in docs) {
+      final PublicProfile? profile = PublicProfile.fromMap(doc.id, doc.data());
+      if (profile == null) continue;
+      rows.add(
+        AdminUserRow(
+          uid: doc.id,
+          username: profile.username,
+          displayName: profile.displayName,
+          avatar: profile.avatar,
+          joinedAt: profile.joinedAt,
+          moderation:
+              moderation[doc.id] ?? ModerationState.empty(doc.id),
+          isAdmin: adminUids.contains(doc.id),
+        ),
+      );
+    }
+    return AdminUsersPage(
+      rows: rows,
+      cursor: docs.isEmpty ? null : docs.last,
+      hasMore: hasMore,
+    );
+  }
+
+  /// Full admin view of one account: public profile, moderation and badges.
+  Future<AdminUserDetail> loadUserDetail(String uid) async {
+    final DocumentSnapshot<Map<String, dynamic>> snap = await _profiles
+        .doc(uid)
+        .get();
+    if (!snap.exists) {
+      throw StateError('profile missing');
+    }
+    final PublicProfile? profile = PublicProfile.fromMap(
+      uid,
+      snap.data() ?? const <String, Object?> {},
+    );
+    if (profile == null) throw StateError('profile invalid');
+    final ModerationState moderation = await _moderationOrEmpty(uid);
+    final UserBadges badges = await getUserBadges(uid);
+    final bool isAdmin = (await _adminUidSet()).contains(uid);
+    return AdminUserDetail(
+      profile: profile,
+      moderation: moderation,
+      badges: badges,
+      isAdmin: isAdmin,
+    );
+  }
+
+  /// Reports addressed to this admin that name the given @username.
+  Future<List<UserReport>> loadReportsAboutUser({
+    required String adminUid,
+    required String username,
+  }) async {
+    final String name = username.trim().toLowerCase();
+    if (name.isEmpty) return const <UserReport>[];
+    try {
+      final QuerySnapshot<Map<String, dynamic>> snap = await _reports
+          .where('targetAdminUid', isEqualTo: adminUid)
+          .limit(300)
+          .get();
+      final List<UserReport> list = <UserReport>[
+        for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+            in snap.docs)
+          if ((doc.data()['reportedUsername'] is String) &&
+              (doc.data()['reportedUsername']! as String) == name)
+            UserReport.fromMap(doc.id, doc.data()),
+      ];
+      list.sort((UserReport a, UserReport b) {
+        final DateTime? x = a.createdAt;
+        final DateTime? y = b.createdAt;
+        if (x == null && y == null) return 0;
+        if (x == null) return 1;
+        if (y == null) return -1;
+        return y.compareTo(x);
+      });
+      return list;
+    } on Object {
+      return const <UserReport>[];
+    }
+  }
+
+  /// Audit entries that targeted one account, newest first.
+  Future<List<AdminActionEntry>> loadAuditForUser(String uid) async {
+    try {
+      final QuerySnapshot<Map<String, dynamic>> snap = await _audit
+          .where('targetUid', isEqualTo: uid)
+          .limit(100)
+          .get();
+      final List<AdminActionEntry> list = <AdminActionEntry>[
+        for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+            in snap.docs)
+          AdminActionEntry.fromMap(doc.id, doc.data()),
+      ];
+      list.sort((AdminActionEntry a, AdminActionEntry b) {
+        final DateTime? x = a.createdAt;
+        final DateTime? y = b.createdAt;
+        if (x == null && y == null) return 0;
+        if (x == null) return 1;
+        if (y == null) return -1;
+        return x.compareTo(y);
+      });
+      return list;
+    } on Object {
+      return const <AdminActionEntry>[];
+    }
+  }
+
+  // --------------------------------------------------------------- badges
+
+  Future<UserBadges> getUserBadges(String uid) async {
+    try {
+      final DocumentSnapshot<Map<String, dynamic>> snap = await _firestore
+          .collection('userBadges')
+          .doc(uid)
+          .get();
+      if (!snap.exists) return UserBadges.empty(uid);
+      return UserBadges.fromMap(uid, snap.data() ?? const <String, Object?>{});
+    } on Object {
+      return UserBadges.empty(uid);
+    }
+  }
+
+  Stream<List<String>> watchUserBadges(String uid) => _firestore
+      .collection('userBadges')
+      .doc(uid)
+      .snapshots()
+      .map(
+        (DocumentSnapshot<Map<String, dynamic>> snap) => snap.exists
+            ? UserBadges.fromMap(
+                uid,
+                snap.data() ?? const <String, Object?> {},
+              ).ids
+            : const <String>[],
+      );
+
+  Stream<Map<String, List<String>>> watchAllBadges() => _firestore
+      .collection('userBadges')
+      .snapshots()
+      .map((QuerySnapshot<Map<String, dynamic>> snap) {
+        return <String, List<String>>{
+          for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+              in snap.docs)
+            doc.id: UserBadges.fromMap(doc.id, doc.data()).ids,
+        };
+      });
+
+  Future<void> setBadge({
+    required AppUser actor,
+    required String targetUid,
+    required String targetUsername,
+    required String badgeId,
+    required bool grant,
+  }) async {
+    final UserBadges current = await getUserBadges(targetUid);
+    final List<String> ids = <String>[
+      for (final String id in current.ids)
+        if (id != badgeId) id,
+      if (grant) badgeId,
+    ];
+    final WriteBatch batch = _firestore.batch();
+    batch.set(_firestore.collection('userBadges').doc(targetUid),
+        <String, Object?>{
+          'uid': targetUid,
+          'ids': ids,
+          'updatedAt': FieldValue.serverTimestamp(),
+          'updatedBy': actor.id,
+        });
+    _addAudit(
+      batch,
+      actor: actor,
+      targetUid: targetUid,
+      targetUsername: targetUsername,
+      action: grant ? AdminActionType.grantBadge : AdminActionType.revokeBadge,
+      details: badgeId,
+    );
+    await batch.commit();
+  }
+
+  // -------------------------------------------------------- canned replies
+
+  Stream<List<CannedReply>> watchCannedReplies() => _firestore
+      .collection('cannedReplies')
+      .limit(100)
+      .snapshots()
+      .map((QuerySnapshot<Map<String, dynamic>> snap) {
+        final List<CannedReply> list = <CannedReply>[
+          for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+              in snap.docs)
+            CannedReply.fromMap(doc.id, doc.data()),
+        ];
+        list.sort((CannedReply a, CannedReply b) {
+          final DateTime? x = a.createdAt;
+          final DateTime? y = b.createdAt;
+          if (x == null && y == null) return 0;
+          if (x == null) return 1;
+          if (y == null) return -1;
+          return x.compareTo(y);
+        });
+        return list;
+      });
+
+  Future<void> saveCannedReply({
+    required AppUser actor,
+    String? id,
+    required String text,
+  }) async {
+    final String trimmed = text.trim();
+    if (trimmed.isEmpty) throw ArgumentError.value(text, 'text');
+    final String clipped = trimmed.length > kCannedReplyMaxLength
+        ? trimmed.substring(0, kCannedReplyMaxLength)
+        : trimmed;
+    final CollectionReference<Map<String, dynamic>> col = _firestore
+        .collection('cannedReplies');
+    if (id == null || id.isEmpty) {
+      await col.add(<String, Object?>{
+        'text': clipped,
+        'createdBy': actor.id,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } else {
+      final DocumentSnapshot<Map<String, dynamic>> old = await col.doc(id).get();
+      await col.doc(id).set(<String, Object?>{
+        'text': clipped,
+        'createdBy': old.data()?['createdBy'] ?? actor.id,
+        'createdAt': old.data()?['createdAt'] ?? FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+  }
+
+  Future<void> deleteCannedReply(String id) =>
+      _firestore.collection('cannedReplies').doc(id).delete();
 
   DateTime? _dateOf(Object? value) {
     if (value == null) return null;

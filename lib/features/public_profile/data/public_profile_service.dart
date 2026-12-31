@@ -46,6 +46,9 @@ class PublicPageData {
     this.winnerWeekKey,
     this.rank,
     this.isAdmin = false,
+    this.badges = const <String>[],
+    this.compatibility,
+    this.sharedFavorites = const <PublicFavorite>[],
   });
 
   const PublicPageData.closed()
@@ -55,7 +58,10 @@ class PublicPageData {
       favorites = const <PublicFavorite>[],
       winnerWeekKey = null,
       rank = null,
-      isAdmin = false;
+      isAdmin = false,
+      badges = const <String>[],
+      compatibility = null,
+      sharedFavorites = const <PublicFavorite>[];
 
   final bool closed;
   final PublicProfile? profile;
@@ -64,6 +70,9 @@ class PublicPageData {
   final String? winnerWeekKey;
   final int? rank;
   final bool isAdmin;
+  final List<String> badges;
+  final CompatibilityResult? compatibility;
+  final List<PublicFavorite> sharedFavorites;
 }
 
 class LeaderboardLoadResult {
@@ -598,15 +607,180 @@ class PublicProfileService {
       rank = null;
     }
 
+    List<String> badges = const <String>[];
+    try {
+      final DocumentSnapshot<Map<String, dynamic>> badgeSnap = await _firestore
+          .collection('userBadges')
+          .doc(uid)
+          .get();
+      if (badgeSnap.exists) {
+        final Object? ids = badgeSnap.data()?['ids'];
+        if (ids is List) {
+          badges = <String>[
+            for (final Object? item in ids)
+              if (item is String && item.isNotEmpty) item,
+          ];
+        }
+      }
+    } on Object {
+      badges = const <String>[];
+    }
+
+    CompatibilityResult? compatibility;
+    List<PublicFavorite> sharedFavorites = const <PublicFavorite>[];
+    if (viewer != null && viewer.uid != uid && profile.showLibrary && favorites.isNotEmpty) {
+      try {
+        final List<LibraryEntry> mine = await _library.watchAll().first;
+        final Set<String> myRefs = <String>{
+          for (final LibraryEntry entry in mine)
+            if (!_isAdultWork(entry)) entry.animeRef.opaque,
+        };
+        List<String> myGenres = const <String>[];
+        try {
+          final DocumentSnapshot<Map<String, dynamic>> mySnap =
+              await _profileRef(viewer.uid).get();
+          final Object? rawGenres = mySnap.data()?['topGenres'];
+          if (rawGenres is List) {
+            myGenres = <String>[
+              for (final Object? g in rawGenres)
+                if (g is String) g,
+            ];
+          }
+        } on Object {
+          myGenres = const <String>[];
+        }
+        final Set<String> otherRefs = <String>{
+          for (final PublicFavorite favorite in favorites) favorite.refOpaque,
+        };
+        compatibility = computeCompatibility(
+          myGenres: myGenres,
+          myRefs: myRefs,
+          otherGenres: profile.topGenres,
+          otherRefs: otherRefs,
+        );
+        final CompatibilityResult? result = compatibility;
+        if (result != null && result.sharedRefs.isNotEmpty) {
+          sharedFavorites = <PublicFavorite>[
+            for (final PublicFavorite favorite in favorites)
+              if (result.sharedRefs.contains(favorite.refOpaque)) favorite,
+          ];
+        }
+      } on Object {
+        compatibility = null;
+      }
+    }
+
     return PublicPageData(
       closed: false,
-      profile: profile,
+      profile: profile.copyWith(badges: badges),
       coverDataUrl: coverDataUrl,
       favorites: favorites,
       winnerWeekKey: winnerWeekKey,
       rank: rank,
       isAdmin: isAdminProfile,
+      badges: badges,
+      compatibility: compatibility,
+      sharedFavorites: sharedFavorites,
     );
+  }
+
+  /// Only the saved copy of one leaderboard, read without any network call so
+  /// the screen can draw it at once and refresh quietly behind it.
+  LeaderboardLoadResult? readCachedLeaderboard({
+    required String currentUid,
+    required LeaderboardMetric metric,
+    required LeaderboardPeriod period,
+  }) {
+    final DateTime now = _clock().toUtc();
+    final String weekKey = currentWeekKey(now);
+    final String cacheKey = _leaderboardCacheKey(currentUid, metric, period);
+    final String? raw = _prefs.getString(cacheKey);
+    if (raw == null) return null;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final int fetchedAt = decoded['fetchedAt'] is num
+          ? (decoded['fetchedAt']! as num).toInt()
+          : 0;
+      final bool sameWeek =
+          period == LeaderboardPeriod.allTime || decoded['weekKey'] == weekKey;
+      if (!sameWeek) return null;
+      final List<LeaderboardEntry> cached = <LeaderboardEntry>[];
+      for (final Object? item
+          in (decoded['entries'] as List<Object?>?) ?? const <Object?>[]) {
+        final LeaderboardEntry? entry = LeaderboardEntry.fromJson(item);
+        if (entry != null) cached.add(entry);
+      }
+      return LeaderboardLoadResult(
+        entries: cached,
+        fromCache: true,
+        weekKey: weekKey,
+        fetchedAt: DateTime.fromMillisecondsSinceEpoch(
+          fetchedAt,
+          isUtc: true,
+        ),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Public accounts whose @username starts with the typed text, limited to
+  /// ten. Only visible, non-hidden accounts can match.
+  Future<List<PublicProfile>> searchPublicProfiles(
+    String raw, {
+    int limit = 10,
+  }) async {
+    final String prefix = raw.trim().toLowerCase().replaceAll('@', '');
+    if (prefix.length < 2) return const <PublicProfile>[];
+    final QuerySnapshot<Map<String, dynamic>> snap = await _firestore
+        .collection('publicProfiles')
+        .where('visible', isEqualTo: true)
+        .where('hidden', isEqualTo: false)
+        .orderBy('username')
+        .startAt(<Object?>[prefix])
+        .endAt(<Object?>['$prefix\uf8ff'])
+        .limit(limit)
+        .get();
+    if (snap.docs.isEmpty) return const <PublicProfile>[];
+    Set<String> adminUids = const <String>{};
+    Map<String, List<String>> badgeMap = const <String, List<String>>{};
+    try {
+      final QuerySnapshot<Map<String, dynamic>> admins = await _firestore
+          .collection('admins')
+          .get();
+      adminUids = <String>{for (final doc in admins.docs) doc.id};
+    } on Object {
+      adminUids = const <String>{};
+    }
+    try {
+      final QuerySnapshot<Map<String, dynamic>> badgeSnap = await _firestore
+          .collection('userBadges')
+          .limit(500)
+          .get();
+      badgeMap = <String, List<String>>{
+        for (final doc in badgeSnap.docs)
+          doc.id: <String>[
+            if (doc.data()['ids'] is List)
+              for (final Object? item in doc.data()['ids']! as List<Object?>)
+                if (item is String) item,
+          ],
+      };
+    } on Object {
+      badgeMap = const <String, List<String>>{};
+    }
+    final List<PublicProfile> result = <PublicProfile>[];
+    for (final QueryDocumentSnapshot<Map<String, dynamic>> doc in snap.docs) {
+      final PublicProfile? profile = PublicProfile.fromMap(doc.id, doc.data());
+      if (profile == null) continue;
+      result.add(
+        profile.copyWith(
+          isAdmin: adminUids.contains(doc.id),
+          badges: badgeMap[doc.id] ?? const <String>[],
+        ),
+      );
+    }
+    return result;
   }
 
   // ---------------------------------------------------------- leaderboard
@@ -660,13 +834,16 @@ class PublicProfileService {
       }
     }
 
+    // The week key is checked on the device by rankPublicProfiles instead of
+    // being an equality filter on the server. A profile that has not opened
+    // the app since the week rolled over still carries the old weekKey, and a
+    // server filter would drop it before it could be judged. Ordering only by
+    // the visible/hidden flags and the two counters also needs the two stable
+    // composite indexes that ship in firestore.indexes.json.
     Query<Map<String, dynamic>> query = _firestore
         .collection('publicProfiles')
         .where('visible', isEqualTo: true)
         .where('hidden', isEqualTo: false);
-    if (period == LeaderboardPeriod.weekly) {
-      query = query.where('weekKey', isEqualTo: weekKey);
-    }
     final String primaryField;
     final String secondaryField;
     switch ((metric, period)) {
@@ -686,7 +863,7 @@ class PublicProfileService {
     query = query
         .orderBy(primaryField, descending: true)
         .orderBy(secondaryField, descending: true)
-        .limit(10);
+        .limit(100);
     final QuerySnapshot<Map<String, dynamic>> snap = await query.get();
     Set<String> adminUids = const <String>{};
     try {
@@ -701,11 +878,35 @@ class PublicProfileService {
     } on Object {
       adminUids = const <String>{};
     }
+    Map<String, List<String>> badgeMap = const <String, List<String>>{};
+    try {
+      final QuerySnapshot<Map<String, dynamic>> badgeSnap = await _firestore
+          .collection('userBadges')
+          .limit(500)
+          .get();
+      badgeMap = <String, List<String>>{
+        for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+            in badgeSnap.docs)
+          doc.id: <String>[
+            if (doc.data()['ids'] is List)
+              for (final Object? item
+                  in doc.data()['ids']! as List<Object?>)
+                if (item is String) item,
+          ],
+      };
+    } on Object {
+      badgeMap = const <String, List<String>>{};
+    }
     final List<PublicProfile> profiles = <PublicProfile>[];
     for (final QueryDocumentSnapshot<Map<String, dynamic>> doc in snap.docs) {
       final PublicProfile? profile = PublicProfile.fromMap(doc.id, doc.data());
       if (profile != null) {
-        profiles.add(profile.copyWith(isAdmin: adminUids.contains(doc.id)));
+        profiles.add(
+          profile.copyWith(
+            isAdmin: adminUids.contains(doc.id),
+            badges: badgeMap[doc.id] ?? const <String>[],
+          ),
+        );
       }
     }
     final List<PublicProfile> ranked = rankPublicProfiles(

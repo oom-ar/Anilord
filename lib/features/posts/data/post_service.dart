@@ -52,6 +52,7 @@ class PostService {
     SharedPreferences? prefs,
     DateTime Function()? clock,
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       // ignore: prefer_initializing_formals
        _prefs = prefs,
        _clock = clock ?? DateTime.now;
 

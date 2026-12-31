@@ -7207,6 +7207,552 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'أضف خيارين إلى 4 خيارات غير فارغة'**
   String get toastPostPollInvalid;
+
+  /// No description provided for @closeAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'إغلاق'**
+  String get closeAction;
+
+  /// No description provided for @badgeFeatured.
+  ///
+  /// In ar, this message translates to:
+  /// **'مميز'**
+  String get badgeFeatured;
+
+  /// No description provided for @badgeFeaturedDesc.
+  ///
+  /// In ar, this message translates to:
+  /// **'وسام يمنحه الأدمن لأصحاب المحتوى المميز.'**
+  String get badgeFeaturedDesc;
+
+  /// No description provided for @badgeSupporter.
+  ///
+  /// In ar, this message translates to:
+  /// **'داعم'**
+  String get badgeSupporter;
+
+  /// No description provided for @badgeSupporterDesc.
+  ///
+  /// In ar, this message translates to:
+  /// **'وسام يمنحه الأدمن لداعمي التطبيق.'**
+  String get badgeSupporterDesc;
+
+  /// No description provided for @badgeAdminName.
+  ///
+  /// In ar, this message translates to:
+  /// **'مشرف'**
+  String get badgeAdminName;
+
+  /// No description provided for @badgeAdminDesc.
+  ///
+  /// In ar, this message translates to:
+  /// **'حساب مشرف موثّق في التطبيق.'**
+  String get badgeAdminDesc;
+
+  /// No description provided for @badgeWeeklyName.
+  ///
+  /// In ar, this message translates to:
+  /// **'بطل الأسبوع'**
+  String get badgeWeeklyName;
+
+  /// No description provided for @badgeWeeklyDesc.
+  ///
+  /// In ar, this message translates to:
+  /// **'أكثر وقت مشاهدة في أسبوع.'**
+  String get badgeWeeklyDesc;
+
+  /// No description provided for @badgesManageTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'إدارة الأوسمة'**
+  String get badgesManageTitle;
+
+  /// No description provided for @badgeGrant.
+  ///
+  /// In ar, this message translates to:
+  /// **'منح'**
+  String get badgeGrant;
+
+  /// No description provided for @badgeRevoke.
+  ///
+  /// In ar, this message translates to:
+  /// **'سحب'**
+  String get badgeRevoke;
+
+  /// No description provided for @toastBadgeGranted.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُضيف الوسام'**
+  String get toastBadgeGranted;
+
+  /// No description provided for @toastBadgeRevoked.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُزيل الوسام'**
+  String get toastBadgeRevoked;
+
+  /// No description provided for @adminAuditGrantBadge.
+  ///
+  /// In ar, this message translates to:
+  /// **'منح وساماً'**
+  String get adminAuditGrantBadge;
+
+  /// No description provided for @adminAuditRevokeBadge.
+  ///
+  /// In ar, this message translates to:
+  /// **'سحب وساماً'**
+  String get adminAuditRevokeBadge;
+
+  /// No description provided for @reportReasonLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'السبب'**
+  String get reportReasonLabel;
+
+  /// No description provided for @reportReasonPhoto.
+  ///
+  /// In ar, this message translates to:
+  /// **'صورة مسيئة'**
+  String get reportReasonPhoto;
+
+  /// No description provided for @reportReasonCover.
+  ///
+  /// In ar, this message translates to:
+  /// **'غلاف مسيء'**
+  String get reportReasonCover;
+
+  /// No description provided for @reportReasonBio.
+  ///
+  /// In ar, this message translates to:
+  /// **'نبذة مسيئة'**
+  String get reportReasonBio;
+
+  /// No description provided for @reportReasonName.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسم مسيء'**
+  String get reportReasonName;
+
+  /// No description provided for @reportReasonOther.
+  ///
+  /// In ar, this message translates to:
+  /// **'أخرى'**
+  String get reportReasonOther;
+
+  /// No description provided for @reportAdminLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'إرسال البلاغ إلى'**
+  String get reportAdminLabel;
+
+  /// No description provided for @reportUserAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'إبلاغ'**
+  String get reportUserAction;
+
+  /// No description provided for @reportUserTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإبلاغ عن {username}'**
+  String reportUserTitle(String username);
+
+  /// No description provided for @leaderboardSearchHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابحث عن @username'**
+  String get leaderboardSearchHint;
+
+  /// No description provided for @leaderboardSearchRecent.
+  ///
+  /// In ar, this message translates to:
+  /// **'عمليات البحث الأخيرة'**
+  String get leaderboardSearchRecent;
+
+  /// No description provided for @leaderboardSearchClear.
+  ///
+  /// In ar, this message translates to:
+  /// **'مسح'**
+  String get leaderboardSearchClear;
+
+  /// No description provided for @leaderboardSearchNoResults.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا نتائج'**
+  String get leaderboardSearchNoResults;
+
+  /// No description provided for @leaderboardUpdated.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم التحديث'**
+  String get leaderboardUpdated;
+
+  /// No description provided for @leaderboardCachedNotice.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر التحديث، عرض نسخة محفوظة'**
+  String get leaderboardCachedNotice;
+
+  /// No description provided for @leaderboardOpenStats.
+  ///
+  /// In ar, this message translates to:
+  /// **'إحصائياتي'**
+  String get leaderboardOpenStats;
+
+  /// No description provided for @publicCompatibility.
+  ///
+  /// In ar, this message translates to:
+  /// **'التوافق {percent}%'**
+  String publicCompatibility(String percent);
+
+  /// No description provided for @publicCompatibilityTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'نسبة التوافق'**
+  String get publicCompatibilityTitle;
+
+  /// No description provided for @publicSharedWorks.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأعمال المشتركة'**
+  String get publicSharedWorks;
+
+  /// No description provided for @publicSharedWorksEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد أعمال مشتركة'**
+  String get publicSharedWorksEmpty;
+
+  /// No description provided for @adminTabReplies.
+  ///
+  /// In ar, this message translates to:
+  /// **'الردود الجاهزة'**
+  String get adminTabReplies;
+
+  /// No description provided for @adminOverviewNewToday.
+  ///
+  /// In ar, this message translates to:
+  /// **'جدد اليوم'**
+  String get adminOverviewNewToday;
+
+  /// No description provided for @adminOverviewActive.
+  ///
+  /// In ar, this message translates to:
+  /// **'النشطون هذا الأسبوع'**
+  String get adminOverviewActive;
+
+  /// No description provided for @adminOverviewBanned.
+  ///
+  /// In ar, this message translates to:
+  /// **'المحظورون'**
+  String get adminOverviewBanned;
+
+  /// No description provided for @adminOverviewHidden.
+  ///
+  /// In ar, this message translates to:
+  /// **'المخفيون'**
+  String get adminOverviewHidden;
+
+  /// No description provided for @adminOverviewReportsByStatus.
+  ///
+  /// In ar, this message translates to:
+  /// **'البلاغات حسب الحالة'**
+  String get adminOverviewReportsByStatus;
+
+  /// No description provided for @adminOverviewReportsByType.
+  ///
+  /// In ar, this message translates to:
+  /// **'البلاغات حسب النوع'**
+  String get adminOverviewReportsByType;
+
+  /// No description provided for @adminOverviewNewUsersChart.
+  ///
+  /// In ar, this message translates to:
+  /// **'المستخدمون الجدد'**
+  String get adminOverviewNewUsersChart;
+
+  /// No description provided for @adminOverviewQuickActions.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختصارات سريعة'**
+  String get adminOverviewQuickActions;
+
+  /// No description provided for @adminReportsAll.
+  ///
+  /// In ar, this message translates to:
+  /// **'الكل'**
+  String get adminReportsAll;
+
+  /// No description provided for @adminReportsFilterType.
+  ///
+  /// In ar, this message translates to:
+  /// **'تصفية بالنوع'**
+  String get adminReportsFilterType;
+
+  /// No description provided for @adminReportsSearchHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'بحث في البلاغات'**
+  String get adminReportsSearchHint;
+
+  /// No description provided for @adminReportDetailsTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تفاصيل البلاغ'**
+  String get adminReportDetailsTitle;
+
+  /// No description provided for @adminReportFrom.
+  ///
+  /// In ar, this message translates to:
+  /// **'المرسل'**
+  String get adminReportFrom;
+
+  /// No description provided for @adminReportAbout.
+  ///
+  /// In ar, this message translates to:
+  /// **'المبلَّغ عنه'**
+  String get adminReportAbout;
+
+  /// No description provided for @adminReportAppVersion.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإصدار'**
+  String get adminReportAppVersion;
+
+  /// No description provided for @adminReportAge.
+  ///
+  /// In ar, this message translates to:
+  /// **'منذ'**
+  String get adminReportAge;
+
+  /// No description provided for @adminReportDate.
+  ///
+  /// In ar, this message translates to:
+  /// **'التاريخ'**
+  String get adminReportDate;
+
+  /// No description provided for @adminReportReason.
+  ///
+  /// In ar, this message translates to:
+  /// **'السبب'**
+  String get adminReportReason;
+
+  /// No description provided for @adminReportHistory.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجل الحالة'**
+  String get adminReportHistory;
+
+  /// No description provided for @adminReportText.
+  ///
+  /// In ar, this message translates to:
+  /// **'نص البلاغ'**
+  String get adminReportText;
+
+  /// No description provided for @adminReportStartedSince.
+  ///
+  /// In ar, this message translates to:
+  /// **'يستخدم التطبيق منذ'**
+  String get adminReportStartedSince;
+
+  /// No description provided for @adminCannedRepliesTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الردود الجاهزة'**
+  String get adminCannedRepliesTitle;
+
+  /// No description provided for @adminCannedRepliesEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد ردود جاهزة'**
+  String get adminCannedRepliesEmpty;
+
+  /// No description provided for @adminCannedReplyAdd.
+  ///
+  /// In ar, this message translates to:
+  /// **'إضافة رد'**
+  String get adminCannedReplyAdd;
+
+  /// No description provided for @adminCannedReplyEdit.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعديل الرد'**
+  String get adminCannedReplyEdit;
+
+  /// No description provided for @adminCannedReplyHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب نص الرد…'**
+  String get adminCannedReplyHint;
+
+  /// No description provided for @adminCannedReplySendOneTap.
+  ///
+  /// In ar, this message translates to:
+  /// **'إرسال'**
+  String get adminCannedReplySendOneTap;
+
+  /// No description provided for @adminCannedReplyDeleteTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'حذف الرد'**
+  String get adminCannedReplyDeleteTitle;
+
+  /// No description provided for @adminCannedReplyDeleteBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هل تريد حذف هذا الرد؟'**
+  String get adminCannedReplyDeleteBody;
+
+  /// No description provided for @toastCannedReplySaved.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُفظ الرد'**
+  String get toastCannedReplySaved;
+
+  /// No description provided for @toastCannedReplyDeleted.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُذف الرد'**
+  String get toastCannedReplyDeleted;
+
+  /// No description provided for @adminUsersNew.
+  ///
+  /// In ar, this message translates to:
+  /// **'جديد'**
+  String get adminUsersNew;
+
+  /// No description provided for @adminUsersFilterBanned.
+  ///
+  /// In ar, this message translates to:
+  /// **'محظور'**
+  String get adminUsersFilterBanned;
+
+  /// No description provided for @adminUsersFilterHidden.
+  ///
+  /// In ar, this message translates to:
+  /// **'مخفي'**
+  String get adminUsersFilterHidden;
+
+  /// No description provided for @adminUsersFilterAdmin.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدمن'**
+  String get adminUsersFilterAdmin;
+
+  /// No description provided for @adminUsersLoadMore.
+  ///
+  /// In ar, this message translates to:
+  /// **'المزيد'**
+  String get adminUsersLoadMore;
+
+  /// No description provided for @adminUserTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'صفحة المستخدم'**
+  String get adminUserTitle;
+
+  /// No description provided for @adminUserPublicData.
+  ///
+  /// In ar, this message translates to:
+  /// **'البيانات العامة'**
+  String get adminUserPublicData;
+
+  /// No description provided for @adminUserStats.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإحصائيات'**
+  String get adminUserStats;
+
+  /// No description provided for @adminUserReports.
+  ///
+  /// In ar, this message translates to:
+  /// **'البلاغات'**
+  String get adminUserReports;
+
+  /// No description provided for @adminUserAudit.
+  ///
+  /// In ar, this message translates to:
+  /// **'تاريخ الإجراءات'**
+  String get adminUserAudit;
+
+  /// No description provided for @adminUserBioEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد نبذة'**
+  String get adminUserBioEmpty;
+
+  /// No description provided for @adminUserJoined.
+  ///
+  /// In ar, this message translates to:
+  /// **'تاريخ الانضمام'**
+  String get adminUserJoined;
+
+  /// No description provided for @adminUserActions.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإجراءات'**
+  String get adminUserActions;
+
+  /// No description provided for @adminUserNoReports.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد بلاغات'**
+  String get adminUserNoReports;
+
+  /// No description provided for @adminUserNoAudit.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد إجراءات'**
+  String get adminUserNoAudit;
+
+  /// No description provided for @adminAuditFilterAdmin.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل المشرفين'**
+  String get adminAuditFilterAdmin;
+
+  /// No description provided for @adminAuditFilterType.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل الأنواع'**
+  String get adminAuditFilterType;
+
+  /// No description provided for @adminConfirmActionTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تأكيد الإجراء'**
+  String get adminConfirmActionTitle;
+
+  /// No description provided for @adminConfirmActionBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هل تريد تنفيذ هذا الإجراء؟'**
+  String get adminConfirmActionBody;
+
+  /// No description provided for @adminConfirmAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'تأكيد'**
+  String get adminConfirmAction;
+
+  /// No description provided for @adminCommentsBlocked.
+  ///
+  /// In ar, this message translates to:
+  /// **'التعليق موقوف'**
+  String get adminCommentsBlocked;
+
+  /// No description provided for @adminCommentsAllow.
+  ///
+  /// In ar, this message translates to:
+  /// **'السماح بالتعليق'**
+  String get adminCommentsAllow;
+
+  /// No description provided for @adminUserLink.
+  ///
+  /// In ar, this message translates to:
+  /// **'عرض الصفحة العامة'**
+  String get adminUserLink;
 }
 
 class _AppLocalizationsDelegate

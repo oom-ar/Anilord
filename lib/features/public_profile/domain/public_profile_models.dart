@@ -143,6 +143,7 @@ class PublicProfile {
     required this.librarySections,
     this.updatedAt,
     this.isAdmin = false,
+    this.badges = const <String>[],
   });
 
   final String uid;
@@ -171,9 +172,12 @@ class PublicProfile {
   /// Derived from the admins collection, never stored in the public document.
   final bool isAdmin;
 
+  /// Badge ids granted by admins, stored in userBadges/{uid}.
+  final List<String> badges;
+
   bool get isPublic => visible && !hidden;
 
-  PublicProfile copyWith({bool? isAdmin}) => PublicProfile(
+  PublicProfile copyWith({bool? isAdmin, List<String>? badges}) => PublicProfile(
     uid: uid,
     username: username,
     displayName: displayName,
@@ -195,6 +199,7 @@ class PublicProfile {
     librarySections: librarySections,
     updatedAt: updatedAt,
     isAdmin: isAdmin ?? this.isAdmin,
+    badges: badges ?? this.badges,
   );
 
   PublicProfileSettings get settings => PublicProfileSettings(
@@ -242,6 +247,7 @@ class PublicProfile {
           : _stringList(data['librarySections']),
       updatedAt: _parseDate(data['updatedAt']),
       isAdmin: data['isAdmin'] == true,
+      badges: _stringList(data['badges']),
     );
   }
 
@@ -267,6 +273,7 @@ class PublicProfile {
     'librarySections': librarySections,
     'updatedAt': updatedAt?.toUtc().toIso8601String(),
     'isAdmin': isAdmin,
+    'badges': badges,
   };
 }
 
@@ -570,6 +577,60 @@ List<LeaderboardEntry> buildLeaderboardEntries(
         },
       ),
   ];
+}
+
+/// How two accounts match: half from shared top genres, half from shared works.
+/// It exists only when both sides have at least five works.
+@immutable
+class CompatibilityResult {
+  const CompatibilityResult({
+    required this.percent,
+    required this.sharedRefs,
+    required this.sharedCount,
+  });
+
+  final int percent;
+  final Set<String> sharedRefs;
+  final int sharedCount;
+}
+
+CompatibilityResult? computeCompatibility({
+  required List<String> myGenres,
+  required Set<String> myRefs,
+  required List<String> otherGenres,
+  required Set<String> otherRefs,
+}) {
+  const int minimumWorks = 5;
+  if (myRefs.length < minimumWorks || otherRefs.length < minimumWorks) {
+    return null;
+  }
+  final Set<String> shared = myRefs.intersection(otherRefs);
+  final int largerLibrary = myRefs.length > otherRefs.length
+      ? myRefs.length
+      : otherRefs.length;
+  final double sharedScore = largerLibrary == 0
+      ? 0
+      : shared.length / largerLibrary;
+  final Set<String> mySet = <String>{
+    for (final String g in myGenres)
+      if (g.trim().isNotEmpty) g.trim().toLowerCase(),
+  };
+  final Set<String> otherSet = <String>{
+    for (final String g in otherGenres)
+      if (g.trim().isNotEmpty) g.trim().toLowerCase(),
+  };
+  final Set<String> union = mySet.union(otherSet);
+  final double genreScore = union.isEmpty
+      ? 0
+      : mySet.intersection(otherSet).length / union.length;
+  final int percent = ((sharedScore * 0.5 + genreScore * 0.5) * 100)
+      .round()
+      .clamp(0, 100);
+  return CompatibilityResult(
+    percent: percent,
+    sharedRefs: shared,
+    sharedCount: shared.length,
+  );
 }
 
 /// Picks the better of two weekly records (hours first, then episodes).

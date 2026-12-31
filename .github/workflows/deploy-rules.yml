@@ -1,21 +1,29 @@
-name: Deploy Firestore rules
+name: Deploy Firestore rules and indexes
 
-# Manual only: deploys the rules with the service account through the Firebase
-# Rules REST API. See the README for the one-time secret setup, or paste the
-# rules in the console.
+# Deploys firestore.rules and firestore.indexes.json together after the rules
+# tests pass. Runs on every push to main that changes the rules, the indexes,
+# firebase.json or this workflow, and can still be started by hand.
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'firestore.rules'
+      - 'firestore.indexes.json'
+      - 'firebase.json'
+      - '.github/workflows/deploy-rules.yml'
+      - 'firestore-tests/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-rules
+  group: deploy-firestore
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Deploy rules
+  rules:
+    name: Firestore rules tests
     runs-on: ubuntu-latest
 
     steps:
@@ -26,6 +34,47 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
+
+      - name: Install firebase-tools
+        run: npm install --global firebase-tools@14
+
+      - name: Install the test project
+        working-directory: firestore-tests
+        run: npm ci
+
+      - name: Cache the Firestore emulator
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firestore-emulator-v14-${{ runner.os }}
+
+      - name: Download the Firestore emulator
+        run: firebase setup:emulators:firestore
+
+      - name: Run the rules tests against the emulator
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
+        run: |
+          set -o pipefail
+          firebase emulators:exec --only firestore --project demo-anilord \
+            "node --test firestore-tests/rules.test.cjs"
+
+  deploy:
+    name: Deploy rules and indexes
+    needs: rules
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install firebase-tools
+        run: npm install --global firebase-tools@14
 
       - name: Authenticate with the service account
         env:
@@ -38,69 +87,7 @@ jobs:
           printf '%s' "${FIREBASE_SERVICE_ACCOUNT}" > "${RUNNER_TEMP}/service-account.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=${RUNNER_TEMP}/service-account.json" >> "${GITHUB_ENV}"
 
-      - name: Deploy rules
+      - name: Deploy Firestore rules and indexes
         env:
           PROJECT_ID: anilord281474
-        run: |
-          node --input-type=module <<'EOF'
-          import fs from 'node:fs';
-          import crypto from 'node:crypto';
-
-          const project = process.env.PROJECT_ID;
-          const key = JSON.parse(fs.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8'));
-          const tokenUri = key.token_uri || 'https://oauth2.googleapis.com/token';
-          const now = Math.floor(Date.now() / 1000);
-          const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-          const header = b64({ alg: 'RS256', typ: 'JWT' });
-          const claim = b64({
-            iss: key.client_email,
-            scope: 'https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/firebase',
-            aud: tokenUri,
-            iat: now,
-            exp: now + 3600,
-          });
-          const signer = crypto.createSign('RSA-SHA256');
-          signer.update(`${header}.${claim}`);
-          const signature = signer.sign(key.private_key).toString('base64url');
-          const tokenResponse = await fetch(tokenUri, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({
-              grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-              assertion: `${header}.${claim}.${signature}`,
-            }),
-          });
-          if (!tokenResponse.ok) {
-            console.error(`Token error ${tokenResponse.status}: ${await tokenResponse.text()}`);
-            process.exit(1);
-          }
-          const token = (await tokenResponse.json()).access_token;
-          if (!token) {
-            console.error('No access token in the token response');
-            process.exit(1);
-          }
-          const base = `https://firebaserules.googleapis.com/v1/projects/${project}`;
-          const rules = fs.readFileSync('firestore.rules', 'utf8');
-          const rulesetResponse = await fetch(`${base}/rulesets`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'x-goog-user-project': project },
-            body: JSON.stringify({ source: { files: [{ name: 'firestore.rules', content: rules }] } }),
-          });
-          if (!rulesetResponse.ok) {
-            console.error(`Ruleset error ${rulesetResponse.status}: ${await rulesetResponse.text()}`);
-            process.exit(1);
-          }
-          const ruleset = await rulesetResponse.json();
-          console.log(`Created ruleset ${ruleset.name}`);
-          const releaseName = `projects/${project}/releases/cloud.firestore`;
-          const releaseResponse = await fetch(`${base}/releases`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'x-goog-user-project': project },
-            body: JSON.stringify({ name: releaseName, rulesetName: ruleset.name }),
-          });
-          if (!releaseResponse.ok) {
-            console.error(`Release error ${releaseResponse.status}: ${await releaseResponse.text()}`);
-            process.exit(1);
-          }
-          console.log(`Released ruleset ${ruleset.name} to ${releaseName}`);
-          EOF
+        run: firebase deploy --only firestore --project "${PROJECT_ID}" --non-interactive

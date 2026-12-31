@@ -186,24 +186,31 @@ service cloud.firestore {
           && serverUpdatedAt(data);
     }
 
+    // Legacy profiles created by older builds may miss a field that a newer
+    // build writes (for example hidden or a weekly counter). Reading a
+    // missing field with .get() keeps those accounts able to refresh their
+    // profile instead of failing with permission-denied forever.
     function validPublicProfileUpdate(data) {
-      return data.totalSeconds >= resource.data.totalSeconds
-          && (data.totalSeconds - resource.data.totalSeconds) * 1000
+      return data.totalSeconds >= resource.data.get('totalSeconds', 0)
+          && (data.totalSeconds - resource.data.get('totalSeconds', 0)) * 1000
               <= request.time.toMillis() - resource.data.updatedAt.toMillis() + 1800000
-          && data.totalEpisodes >= resource.data.totalEpisodes
-          && (data.totalEpisodes - resource.data.totalEpisodes) * 60000
+          && data.totalEpisodes >= resource.data.get('totalEpisodes', 0)
+          && (data.totalEpisodes - resource.data.get('totalEpisodes', 0)) * 60000
               <= request.time.toMillis() - resource.data.updatedAt.toMillis() + 1200000
           && (
-            data.weekKey == resource.data.weekKey
+            data.weekKey == resource.data.get('weekKey', '')
               ? (
-                data.weeklySeconds >= resource.data.weeklySeconds
-                && (data.weeklySeconds - resource.data.weeklySeconds) * 1000
-                    <= request.time.toMillis() - resource.data.updatedAt.toMillis() + 1800000
-                && data.weeklyEpisodes >= resource.data.weeklyEpisodes
-                && (data.weeklyEpisodes - resource.data.weeklyEpisodes) * 60000
-                    <= request.time.toMillis() - resource.data.updatedAt.toMillis() + 1200000
+                data.weekKey == ''
+                  || (
+                    data.weeklySeconds >= resource.data.get('weeklySeconds', 0)
+                    && (data.weeklySeconds - resource.data.get('weeklySeconds', 0)) * 1000
+                        <= request.time.toMillis() - resource.data.updatedAt.toMillis() + 1800000
+                    && data.weeklyEpisodes >= resource.data.get('weeklyEpisodes', 0)
+                    && (data.weeklyEpisodes - resource.data.get('weeklyEpisodes', 0)) * 60000
+                        <= request.time.toMillis() - resource.data.updatedAt.toMillis() + 1200000
+                  )
               )
-              : data.weekKey > resource.data.weekKey
+              : data.weekKey > resource.data.get('weekKey', '')
           );
     }
 
@@ -310,14 +317,18 @@ service cloud.firestore {
         'reporterAvatar', 'targetAdminUid', 'targetAdminUsername', 'type',
         'text', 'reportedUsername', 'reportedUid', 'appVersion',
         'startedSince', 'startedDetails', 'status', 'adminReply',
-        'repliedAt', 'repliedBy', 'createdAt', 'updatedAt'
+        'repliedAt', 'repliedBy', 'createdAt', 'updatedAt', 'reason'
       ];
     }
 
     function validReportFields(data) {
       return data.keys().hasOnly(reportKeys())
           && data.keys().hasAll(reportKeys())
-          && data.size() == 19
+          && data.size() == 20
+          && validString(data.reason, 0, 20)
+          && (data.type == 'unethical_user'
+              ? data.reason in ['photo', 'cover', 'bio', 'name', 'other']
+              : data.reason == '')
           && validString(data.reporterUid, 1, 128)
           && data.reporterUid == request.auth.uid
           && validString(data.reporterUsername, 1, 20)
@@ -377,7 +388,8 @@ service cloud.firestore {
                'clear_cover', 'ban_user', 'unban_user', 'report_status',
                'report_reply', 'create_post', 'update_post', 'delete_post',
                'pin_post', 'unpin_post', 'delete_comment', 'block_comments',
-               'unblock_comments', 'set_min_version'
+               'unblock_comments', 'set_min_version', 'grant_badge',
+               'revoke_badge'
              ]
           && validString(data.reportId, 0, 128)
           && validString(data.details, 0, 500)
@@ -1182,7 +1194,7 @@ service cloud.firestore {
               && validPublicProfileFields(request.resource.data, uid)
               && request.resource.data.uid == resource.data.uid
               && request.resource.data.joinedAt == resource.data.joinedAt
-              && request.resource.data.hidden == resource.data.hidden
+              && request.resource.data.hidden == resource.data.get('hidden', false)
               && validPublicProfileUpdate(request.resource.data)
               && (!moderationCleared(uid, 'avatarCleared')
                   || request.resource.data.avatar == '')
@@ -1255,6 +1267,53 @@ service cloud.firestore {
       }
     }
 
+    // Badges granted by admins: one document per account with the badge ids.
+    // Everyone can read them (they show on public pages and the leaderboard);
+    // only an admin can write them, and only known badge ids are accepted.
+    match /userBadges/{uid} {
+      allow get, list: if true;
+      allow create, update: if isAdmin()
+          && request.resource.data.keys().hasOnly(['uid', 'ids', 'updatedAt', 'updatedBy'])
+          && request.resource.data.keys().hasAll(['uid', 'ids', 'updatedAt', 'updatedBy'])
+          && request.resource.data.size() == 4
+          && request.resource.data.uid == uid
+          && request.resource.data.ids is list
+          && request.resource.data.ids.size() <= 4
+          && (request.resource.data.ids.size() < 1
+              || request.resource.data.ids[0] in ['featured', 'supporter'])
+          && (request.resource.data.ids.size() < 2
+              || request.resource.data.ids[1] in ['featured', 'supporter'])
+          && (request.resource.data.ids.size() < 3
+              || request.resource.data.ids[2] in ['featured', 'supporter'])
+          && (request.resource.data.ids.size() < 4
+              || request.resource.data.ids[3] in ['featured', 'supporter'])
+          && atServerTime(request.resource.data.updatedAt)
+          && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
+    // Ready-made report replies managed by admins.
+    match /cannedReplies/{replyId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+          && request.resource.data.keys().hasOnly(['text', 'createdBy', 'createdAt', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['text', 'createdBy', 'createdAt', 'updatedAt'])
+          && request.resource.data.size() == 4
+          && validString(request.resource.data.text, 1, 500)
+          && request.resource.data.createdBy == request.auth.uid
+          && atServerTime(request.resource.data.createdAt)
+          && atServerTime(request.resource.data.updatedAt);
+      allow update: if isAdmin()
+          && request.resource.data.keys().hasOnly(['text', 'createdBy', 'createdAt', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['text', 'createdBy', 'createdAt', 'updatedAt'])
+          && request.resource.data.size() == 4
+          && validString(request.resource.data.text, 1, 500)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && atServerTime(request.resource.data.updatedAt);
+      allow delete: if isAdmin();
+    }
+
     // Admins are added and removed by hand in the Firebase Console. Signed-in
     // clients may only read the list; no client can write here.
     match /admins/{uid} {
@@ -1317,6 +1376,23 @@ service cloud.firestore {
       allow create: if signedIn()
           && !userBanned(request.auth.uid)
           && validReportFields(request.resource.data);
+
+      match /history/{entryId} {
+        allow get, list: if signedIn()
+            && (get(/databases/$(database)/documents/userReports/$(reportId)).data.reporterUid == request.auth.uid
+                || (isAdmin()
+                    && get(/databases/$(database)/documents/userReports/$(reportId)).data.targetAdminUid == request.auth.uid));
+        allow create: if isAdmin()
+            && exists(/databases/$(database)/documents/userReports/$(reportId))
+            && get(/databases/$(database)/documents/userReports/$(reportId)).data.targetAdminUid == request.auth.uid
+            && request.resource.data.keys().hasOnly(['status', 'by', 'at'])
+            && request.resource.data.keys().hasAll(['status', 'by', 'at'])
+            && request.resource.data.size() == 3
+            && request.resource.data.status in ['new', 'reviewing', 'resolved']
+            && request.resource.data.by == request.auth.uid
+            && atServerTime(request.resource.data.at);
+        allow update, delete: if false;
+      }
 
       allow update: if isAdmin()
           && resource.data.targetAdminUid == request.auth.uid

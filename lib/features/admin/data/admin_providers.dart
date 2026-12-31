@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:anilord/core/session/session_providers.dart';
 import 'package:anilord/features/admin/data/admin_service.dart';
 import 'package:anilord/features/admin/domain/admin_models.dart';
@@ -45,24 +47,98 @@ final adminUidSetProvider = StreamProvider<Set<String>>((ref) {
   return ref.watch(adminServiceProvider).watchAdminUids();
 });
 
+/// Reports can take long on a weak network. A timeout turns that into a clear
+/// error with a retry button instead of a spinner that never ends.
+const Duration kReportsStreamTimeout = Duration(seconds: 15);
+
+/// Riverpod 3 retries failed providers by itself and shows loading again,
+/// which hides the real error behind an endless spinner. Reports must show
+/// the error with a retry action, so automatic retry is disabled here.
+Duration? _noRetry(int retryCount, Object error) => null;
+
 /// The reports sent by the signed-in account, newest first.
-final myReportsProvider = StreamProvider<List<UserReport>>((ref) {
-  final AppUser? user = _account(ref);
-  if (user == null) return Stream<List<UserReport>>.value(const []);
-  return ref.watch(adminServiceProvider).watchMyReports(user.id);
-});
+final myReportsProvider = StreamProvider<List<UserReport>>(
+  (ref) {
+    final AppUser? user = _account(ref);
+    if (user == null) return Stream<List<UserReport>>.value(const []);
+    return ref
+        .watch(adminServiceProvider)
+        .watchMyReports(user.id)
+        .timeout(kReportsStreamTimeout);
+  },
+  retry: _noRetry,
+);
 
 /// Reports sent to the current admin, filtered by status.
 final adminReportsProvider =
-    StreamProvider.family<List<UserReport>, UserReportStatus>((ref, status) {
-      final AppUser? user = _account(ref);
-      if (user == null || ref.watch(isAdminProvider).value != true) {
-        return Stream<List<UserReport>>.value(const []);
-      }
-      return ref
-          .watch(adminServiceProvider)
-          .watchAdminReports(user.id, status);
-    });
+    StreamProvider.family<List<UserReport>, UserReportStatus>(
+      (ref, status) {
+        final AppUser? user = _account(ref);
+        if (user == null || ref.watch(isAdminProvider).value != true) {
+          return Stream<List<UserReport>>.value(const []);
+        }
+        return ref
+            .watch(adminServiceProvider)
+            .watchAdminReports(user.id, status)
+            .timeout(kReportsStreamTimeout);
+      },
+      retry: _noRetry,
+    );
+
+/// Every granted badge, live, so leaderboard and pages stay current.
+final allUserBadgesProvider = StreamProvider<Map<String, List<String>>>(
+  (ref) {
+    final AppUser? user = _account(ref);
+    if (user == null) {
+      return Stream<Map<String, List<String>>>.value(
+        const <String, List<String>>{},
+      );
+    }
+    return ref.watch(adminServiceProvider).watchAllBadges();
+  },
+  retry: (int retryCount, Object error) => null,
+);
+
+/// Admin-managed ready replies for reports.
+final cannedRepliesProvider = StreamProvider<List<CannedReply>>(
+  (ref) {
+    final AppUser? user = _account(ref);
+    if (user == null || ref.watch(isAdminProvider).value != true) {
+      return Stream<List<CannedReply>>.value(const []);
+    }
+    return ref
+        .watch(adminServiceProvider)
+        .watchCannedReplies()
+        .timeout(kReportsStreamTimeout);
+  },
+  retry: _noRetry,
+);
+
+/// Count of new reports waiting for the signed-in admin, for the entry icon.
+final adminNewReportsCountProvider = Provider<int>((ref) {
+  final List<UserReport>? reports = ref.watch(adminAllReportsProvider).asData?.value;
+  if (reports == null) return 0;
+  int count = 0;
+  for (final UserReport report in reports) {
+    if (report.status == UserReportStatus.incoming) count++;
+  }
+  return count;
+});
+
+/// All reports sent to the current admin, every status, for the overview.
+final adminAllReportsProvider = StreamProvider<List<UserReport>>(
+  (ref) {
+    final AppUser? user = _account(ref);
+    if (user == null || ref.watch(isAdminProvider).value != true) {
+      return Stream<List<UserReport>>.value(const []);
+    }
+    return ref
+        .watch(adminServiceProvider)
+        .watchAllAdminReports(user.id)
+        .timeout(kReportsStreamTimeout);
+  },
+  retry: _noRetry,
+);
 
 final adminOverviewProvider = FutureProvider.autoDispose<AdminOverview>((
   ref,

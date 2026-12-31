@@ -83,6 +83,13 @@ class _WatchStatsScreenState extends ConsumerState<WatchStatsScreen> {
               : context.go(AppRoutes.settings),
         ),
         title: Text(l10n.watchStatsTitle),
+        actions: <Widget>[
+          IconButton(
+            tooltip: l10n.publicLeaderboardTitle,
+            onPressed: () => context.push(AppRoutes.leaderboard),
+            icon: const Icon(AppIcons.sortDescending),
+          ),
+        ],
       ),
       body: SafeArea(
         bottom: false,

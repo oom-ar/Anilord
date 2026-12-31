@@ -179,28 +179,38 @@ android/      إعدادات أندرويد والتوقيع
 
 قواعد السلوك: تنبيه واحد في كل مرة، والأولوية للخطأ والإجراء (تراجع/إعادة) على المعلومة والنجاح، وتكرار المفتاح نفسه خلال ٥ ثوانٍ يُعرض مرة واحدة، وبعد ٣ تنبيهات في ١٠ ثوانٍ تُسقط الرسائل العادية، والمؤقت يتوقف أثناء الضغط، والتنبيه يُغلق عند الانتقال لشاشة أخرى (ويبقى «تراجع» عند تبديل التبويب فقط). حارس CI (`tools/check_toast_usage.py`) يمنع أي `SnackBar` أو `ScaffoldMessenger` أو استدعاء مباشر خارج الخدمة.
 
-### قواعد Firestore وترتيب النشر
+### قواعد Firestore والنشر التلقائي
 
-ملف القواعد النهائي موجود في المستودع: [`firestore.rules`](firestore.rules). لا يُنشر تلقائياً من التطبيق؛ انشره يدوياً من Firebase Console ← Firestore Database ← Rules ← الصق محتوى الملف ← Publish.
+ملف القواعد النهائي في المستودع: [`firestore.rules`](firestore.rules)، وملف الفهارس: [`firestore.indexes.json`](firestore.indexes.json). لا ينشر التطبيق أياً منهما؛ النشر يتم عبر GitHub Actions.
 
-ملف الفهارس موجود أيضاً في المستودع: [`firestore.indexes.json`](firestore.indexes.json). يعلن فهارس أحادية الحقل صاعدة لحقل `updatedAt` في مجموعات `library` و`progress` و`stats` (تُستخدم في استعلامات المؤشر `updatedAt >= since` مع `orderBy('updatedAt')`)، وفهارس مركّبة لمجموعة `publicProfiles` لترتيب المتصدرين (أسبوعي/كل الوقت، ساعات/حلقات)، وفهرسين جديدين لمجموعة `userReports`: (`reporterUid` تصاعدي + `createdAt` تنازلي) لـ«بلاغاتي»، و(`targetAdminUid` تصاعدي + `status` تصاعدي + `createdAt` تنازلي) لبلاغات الأدمن. لم يُنشر أي من الملفين تلقائياً من التطبيق أو من هذه المراجعة.
+**سبب تعذّر تحميل المتصدرين سابقاً:** الفهارس المركّبة لـ`publicProfiles` كانت مكتوبة في `firestore.indexes.json` لكن سير العمل القديم كان ينشر القواعد فقط، فرفض Firestore استعلامات الترتيب بخطأ `failed-precondition`. وكان استعلام الأسبوع يفلتر أيضاً `weekKey == currentWeekKey`، فتُستبعد الحسابات التي لم تفتح التطبيق بعد تدوير الأسبوع، وفشلت قواعد تحديث `publicProfiles` للحسابات القديمة الناقصة حقلاً. الآن: نشر القواعد والفهارس معاً، وإزالة فلتر `weekKey` من الاستعلام (الترتيب محلي عبر `rankPublicProfiles`) ورفع الحد إلى 100، وإضافة `.get()` في قواعد الملف العام للتوافق مع البيانات القديمة.
 
-نظام الإدارة والبلاغات يضيف المجموعات التالية، وكلها محمية في `firestore.rules` وليست بإخفاء الأزرار فقط:
+**سير العمل `.github/workflows/deploy-rules.yml`:** يعمل تلقائياً على كل push إلى `main` يغيّر `firestore.rules` أو `firestore.indexes.json` أو `firebase.json` أو سير العمل أو اختبارات القواعد، ويمكن تشغيله يدوياً (`workflow_dispatch`). مهمة `rules` تشغّل اختبارات المحاكي، ومهمة `deploy` تعتمد عليها (`needs: rules`) وتنشر القواعد والفهارس معاً عبر `firebase deploy --only firestore --project anilord281474 --non-interactive` بدون `--force` وبدون حذف فهارس. تحتاج السر `FIREBASE_SERVICE_ACCOUNT` (مفتاح حساب خدمة Firebase بصلاحية Firebase Rules Admin وFirebase Hosting/Firestore مناسبة) في GitHub Secrets. يتطلب النشر أن تكون الخطة Blaze أو أن يسمح المشروع بالنشر؛ Spark تبقى كافية للتشغيل.
+
+**الفهارس:** أحادية الحقل صاعدة لـ`updatedAt` في `library` و`progress` و`stats`، وفهارس مركّبة لـ`publicProfiles`: (`visible, hidden, weeklySeconds desc, weeklyEpisodes desc`) و(`visible, hidden, weeklyEpisodes desc, weeklySeconds desc`) و(`visible, hidden, username`) للبحث بالـ@username، وفهارس `userReports`: (`reporterUid asc, createdAt desc`) لـ«بلاغاتي»، و(`targetAdminUid asc, status asc, createdAt desc`) لبلاغات الأدمن.
+
+**المجموعات:**
 
 - `admins/{uid}`: وجود المستند يعني أن الحساب أدمن. يُضاف ويُحذف من Firebase Console فقط، والقراءة متاحة للمسجلين كي تعرض صفحة «المشرفون» الجميع فوراً، والكتابة مرفوضة لأي عميل.
-- `moderation/{uid}`: حالة الإخفاء (`hidden`) والحظر (`banned` و`banType` و`banReason` و`banUntil`) والمحتوى المحذوف (`avatarCleared` و`bioCleared` و`coverCleared`) وحقول منع التعليق المستقبلية (`commentsBlocked` و`commentsBlockedUntil`). يكتبها الأدمن فقط، ولا يمكن استهداف أي أدمن بها.
-- `userReports/{id}`: البلاغات موجّهة إلى أدمن محدد، يقرأها المرسل والأدمن المستهدف فقط، ويرد عليها الأدمن المستهدف فقط.
+- `moderation/{uid}`: حالة الإخفاء (`hidden`) والحظر (`banned` و`banType` و`banReason` و`banUntil`) والمحتوى المحذوف (`avatarCleared` و`bioCleared` و`coverCleared`) وحقول منع التعليق (`commentsBlocked` و`commentsBlockedUntil`). يكتبها الأدمن فقط، ولا يمكن استهداف أي أدمن بها.
+- `userReports/{id}`: البلاغات موجّهة إلى أدمن محدد، يقرأها المرسل والأدمن المستهدف فقط، ويرد عليها الأدمن المستهدف فقط. بلاغ المستخدم غير الأخلاقي يحمل `reason` أحد (`photo`, `cover`, `bio`, `name`, `other`) و`reportedUsername` فقط دون `reportedUid`.
+- `userReports/{id}/history/{entryId}`: سجل حالة البلاغ (`status`, `by`, `at`) يكتبه الأدمن المستهدف فقط، ويُقرأ للمرسل والأدمن المستهدف.
 - `reportQuota/{uid}`: نافذة 24 ساعة متجددة بحد أقصى ثلاثة بلاغات، تُحدَّث في نفس معاملة إنشاء البلاغ فلا يمكن تجاوز الحد.
-- `adminActions/{id}`: سجل إجراءات الأدمن، قراءة وإنشاء للأدمن فقط، وبلا تعديل أو حذف من التطبيق.
+- `userBadges/{uid}`: شارات الأدمن (`ids` من `featured` و`supporter`، بألوان بنفسجي وأخضر بعيدة عن الأزرق الإداري والذهبي الأسبوعي). قراءة للجميع، وكتابة للأدمن فقط، وكل منح أو سحب مسجّل في `adminActions`.
+- `cannedReplies/{id}`: ردود الأدمن الجاهزة (`text` و`createdBy` و`createdAt` و`updatedAt`)، قراءة وكتابة للأدمن فقط.
+- `adminActions/{id}`: سجل إجراءات الأدمن (يشمل `grant_badge` و`revoke_badge`)، قراءة وإنشاء للأدمن فقط، وبلا تعديل أو حذف من التطبيق.
 
 **ترتيب النشر الموصى به:**
 
-1. انشر `firestore.rules` أولاً من Firebase Console ← Firestore Database ← Rules ← الصق محتوى `firestore.rules` كاملاً ← Publish (أو شغّل يدوياً `Deploy Firestore rules` من GitHub Actions، أو محلياً `firebase deploy --only firestore:rules`).
-2. انشر `firestore.indexes.json` من Firebase Console ← Firestore Database ← Indexes ← Composite (أضف الفهارس الثمانية كما في الملف)، أو محلياً `firebase deploy --only firestore:indexes`. انتظر حتى تصبح كل الفهارس **Enabled** قبل اختبار المتصدرين وأوسمة الأسبوع وصفحتي «بلاغاتي» وبلاغات الأدمن.
-3. أضف حسابات الإدارة يدوياً من Firebase Console ← Firestore Database ← أنشئ مجموعة `admins` وأضف مستنداً بمعرّف `uid` الخاص بالحساب (مثال: `admins/<uid>`) بأي حقول؛ التطبيق يقرأ وجود المستند فقط ولا يستطيع الكتابة فيه. لا تنشئ مستندات `moderation` أو `reportQuota` أو `userReports` أو `adminActions` يدوياً؛ التطبيق ينشئها وفق القواعد. لا تضيف مستندات في `weeklyWinners` يدوياً؛ يكتبها التطبيق تلقائياً عند فتح حساب الأدمن، مرة واحدة لكل أسبوع.
-4. ثم انشر تحديث التطبيق (APK).
+1. أضف السر `FIREBASE_SERVICE_ACCOUNT` في GitHub Secrets (مطلوب للنشر التلقائي).
+2. ادفع إلى `main`؛ سير العمل يشغّل اختبارات القواعد أولاً ثم ينشر `firestore.rules` و`firestore.indexes.json` معاً. يمكن أيضاً تشغيله يدوياً من Actions ← «Deploy Firestore rules and indexes» ← Run workflow، أو محلياً `firebase deploy --only firestore`.
+3. انتظر حتى تصبح كل الفهارس **Enabled** قبل اختبار المتصدرين والبحث بالـ@username وصفحتي «بلاغاتي» وبلاغات الأدمن.
+4. أضف حسابات الإدارة يدوياً من Firebase Console ← Firestore Database ← أنشئ مجموعة `admins` وأضف مستنداً بمعرّف `uid` الخاص بالحساب (مثال: `admins/<uid>`) بأي حقول. لا تنشئ مستندات `moderation` أو `reportQuota` أو `userReports` أو `adminActions` أو `userBadges` أو `cannedReplies` يدوياً. لا تضيف مستندات في `weeklyWinners` يدوياً؛ يكتبها التطبيق تلقائياً عند فتح حساب الأدمن، مرة واحدة لكل أسبوع.
+5. ثم انشر تحديث التطبيق (APK).
 
-القواعد الجديدة متوافقة مع بيانات النسخة السابقة: تقبل `avatarUrl` القديم دون تغيير حتى يُحذف في أول تحديث للملف، وتقبل إنشاء الملف الشخصي الناقص كما كانت، وتقبل حفظ إعدادات المزامنة وبيانات المكتبة والتقدّم والإحصاءات بالشكل الحالي بما فيها شواهد الحذف (`deleted: true`)، وتضيف مجموعات `publicProfiles` و`admins` و`weeklyWinners` و`moderation` و`userReports` و`reportQuota` و`adminActions` دون تغيير شكل بيانات المجموعات الحالية. المستخدمون الحاليون تُنشأ ملفاتهم العامة تلقائياً عند فتح التطبيق. الحساب المحظور يُمنع من الكتابة في مجموعاته المتزامنة فوراً، وصفحات الأدمن تبقى مقروءة للمسجلين حتى لو أوقف الأدمن ظهوره. نشر القواعد والفهارس أولاً لا يكسر المستخدمين الحاليين، والفهارس الجديدة لا تتطلب أي ترحيل.
+القواعد الجديدة متوافقة مع بيانات النسخة السابقة: تقبل `avatarUrl` القديم دون تغيير حتى يُحذف في أول تحديث للملف، وتقبل إنشاء الملف الشخصي الناقص والملفات القديمة الناقصة حقولاً في التحديث (عبر `.get()`)، وتضيف المجموعات الجديدة دون تغيير شكل بيانات المجموعات الحالية. المستخدمون الحاليون تُنشأ ملفاتهم العامة تلقائياً عند فتح التطبيق. الحساب المحظور يُمنع من الكتابة في مجموعاته المتزامنة فوراً، وصفحات الأدمن تبقى مقروءة للمسجلين حتى لو أوقف الأدمن ظهوره. نشر القواعد والفهارس أولاً لا يكسر المستخدمين الحاليين، والفهارس الجديدة لا تتطلب أي ترحيل.
+
+**المزايا المضافة في هذا الإصدار:** زر إبلاغ في القائمة العلوية لصفحة أي مستخدم (نوع «سلوك غير أخلاقي» مع @username وسبب، واختيار الأدمن عند تعددهم، وحد 3 بلاغات يومياً)؛ شارات `featured` و`supporter` مع ضغط مطوّل يعرض الاسم والتعريف؛ ختم توثيق الأدمن مرسوم بـ`CustomPainter` (ختم مسنن وتدرج أزرق وعلامة بيضاء ولمعة هادئة)؛ أيقونة لوحة الإدارة (درع ونجمة) مع عداد البلاغات الجديدة؛ لوحة إدارة بتبويبات (نظرة عامة مع مخطط، بلاغات بفلترة وبحث وتفاصيل وسجل حالة وردود جاهزة، مستخدمون بفلاتر وصفحة تفاصيل وإدارة شارات وإجراءات مؤكدة، سجل إجراءات بفلترة) وتخطيط جانبي على التابلت؛ بحث @username في المتصدرين مع اقتراحات وسجل بحث، ونسبة توافق تظهر عند ≥5 أعمال لكل طرف؛ إصلاح زر «متابعة» في استكمال الملف ليتطلب الموافقة على حسابات Google فقط في خطوة البلد؛ «المفضلة» صف أفقي متكرر عند ≥5 أعمال؛ تسريع «إحصائياتي» وربطها بالمتصدرين.
 
 **ملاحظات Firebase Console:**
 
@@ -208,7 +218,7 @@ android/      إعدادات أندرويد والتوقيع
 - مكتبة `weeklyWinners` تُقرأ من المسجلين فقط، والكتابة محصورة في حسابات `admins/{uid}`.
 - التحقق من وجود `@username` في نموذج البلاغ يتم بقراءة `usernames/{username}`: المستند الحر يُقرأ كمفقود، ومستند شخص آخر يردّ برفض صلاحية يُفسَّر كوجود دون كشف `uid`؛ لا تُخفَّف قاعدة خصوصية الأسماء.
 - لا تغيّر إعدادات App Check ضمن هذا التحديث؛ إن فُعّل لاحقاً فاجعله بعد إصدار تطبيق يحمل مزوّد App Check.
-- بعد نشر القواعد نفّذ اختبارات المحاكي محلياً (`cd firestore-tests && npm ci && firebase emulators:exec --only firestore --project demo-anilord "node --test rules.test.cjs"`) أو انتظر مهمة `Firestore rules tests` في GitHub Actions للتأكد.
+- بعد نشر القواعد نفّذ اختبارات المحاكي محلياً (`cd firestore-tests && npm ci && firebase emulators:exec --only firestore --project demo-anilord "node --test rules.test.cjs"`) أو انتظر مهمة `Firestore rules tests` داخل سير عمل النشر في GitHub Actions للتأكد.
 - الحذف الكامل للحساب يعتمد على قاعدة "إعادة المصادقة قبل الحذف" في Firebase Authentication؛ لا يمكن اختبارها من المحاكي.
 
 ### معمارية المصادر والمحتوى

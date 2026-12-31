@@ -1844,6 +1844,7 @@ describe('admin system, reports, moderation and audit', () => {
       targetAdminUid: 'alice',
       targetAdminUsername: 'alice1',
       type: 'account',
+      reason: '',
       text: 'Something is wrong',
       reportedUsername: '',
       reportedUid: '',
@@ -1858,6 +1859,10 @@ describe('admin system, reports, moderation and audit', () => {
       updatedAt: serverTimestamp(),
       ...overrides,
     };
+  }
+
+  function reportlessReply(_db, reply) {
+    return reply;
   }
 
   function submitBatch(db, quota, report, reportId = 'r1') {
@@ -2135,7 +2140,7 @@ describe('admin system, reports, moderation and audit', () => {
       submitBatch(
         bobDb,
         resetOld(),
-        reportDoc('bob', 'bob1', { type: 'unethical_user', reportedUsername: 'ghost1' }),
+        reportDoc('bob', 'bob1', { type: 'unethical_user', reason: 'photo', reportedUsername: 'ghost1' }),
         'r5',
       ).commit(),
     );
@@ -2145,6 +2150,7 @@ describe('admin system, reports, moderation and audit', () => {
         resetOld(),
         reportDoc('bob', 'bob1', {
           type: 'unethical_user',
+          reason: 'photo',
           reportedUsername: 'alice1',
           reportedUid: 'alice',
         }),
@@ -2157,6 +2163,7 @@ describe('admin system, reports, moderation and audit', () => {
         resetOld(),
         reportDoc('bob', 'bob1', {
           type: 'unethical_user',
+          reason: 'photo',
           reportedUsername: 'bob1',
         }),
         'r6',
@@ -2168,6 +2175,7 @@ describe('admin system, reports, moderation and audit', () => {
         resetOld(),
         reportDoc('bob', 'bob1', {
           type: 'unethical_user',
+          reason: 'photo',
           reportedUsername: 'alice1',
         }),
         'r7',
@@ -2272,6 +2280,172 @@ describe('admin system, reports, moderation and audit', () => {
         { fieldPath: 'createdAt', order: 'DESCENDING' },
       ]),
       'admin reports index is declared',
+    );
+
+    const leaderboardFields = [
+      { fieldPath: 'visible', order: 'ASCENDING' },
+      { fieldPath: 'hidden', order: 'ASCENDING' },
+      { fieldPath: 'weeklySeconds', order: 'DESCENDING' },
+      { fieldPath: 'weeklyEpisodes', order: 'DESCENDING' },
+    ];
+    const leaderboard = config.indexes.filter(
+      (entry) => entry.collectionGroup === 'publicProfiles',
+    );
+    const hasPublic = (fields) =>
+      leaderboard.some(
+        (entry) =>
+          fields.every(
+            (field, index) =>
+              entry.fields[index]?.fieldPath === field.fieldPath &&
+              entry.fields[index]?.order === field.order,
+          ) && entry.fields.length === fields.length,
+      );
+    assert.ok(hasPublic(leaderboardFields), 'weekly leaderboard index is declared');
+    assert.ok(
+      hasPublic([
+        { fieldPath: 'visible', order: 'ASCENDING' },
+        { fieldPath: 'hidden', order: 'ASCENDING' },
+        { fieldPath: 'username', order: 'ASCENDING' },
+      ]),
+      'username search index is declared',
+    );
+  });
+
+  it('guards badges, canned replies and report history, and validates the report reason', async () => {
+    const aliceDb = await seedUser('alice', 'alice1', 'Alice');
+    const bobDb = await seedUser('bob', 'bob1', 'Bob');
+    await setAdmin('alice');
+
+    // Badges: admin writes with an audit row, everyone reads, users cannot write.
+    const badge = () => ({
+      uid: 'bob',
+      ids: ['featured'],
+      updatedAt: serverTimestamp(),
+      updatedBy: 'alice',
+    });
+    await assertFails(setDoc(doc(bobDb, 'userBadges/bob'), badge()));
+    await assertFails(
+      setDoc(doc(aliceDb, 'userBadges/bob'), { ...badge(), ids: ['gold'] }),
+    );
+    const grant = writeBatch(aliceDb);
+    grant.set(doc(aliceDb, 'userBadges/bob'), badge());
+    grant.set(
+      doc(aliceDb, 'adminActions/badge1'),
+      auditDoc({ action: 'grant_badge', targetUid: 'bob', targetUsername: 'bob1', details: 'featured' }),
+    );
+    await assertSucceeds(grant.commit());
+    await assertSucceeds(getDoc(doc(anonymous().firestore(), 'userBadges/bob')));
+    await assertFails(deleteDoc(doc(bobDb, 'userBadges/bob')));
+    const revoke = writeBatch(aliceDb);
+    revoke.delete(doc(aliceDb, 'userBadges/bob'));
+    revoke.set(
+      doc(aliceDb, 'adminActions/badge2'),
+      auditDoc({ action: 'revoke_badge', targetUid: 'bob', targetUsername: 'bob1', details: 'featured' }),
+    );
+    await assertSucceeds(revoke.commit());
+    await assertFails(
+      setDoc(doc(aliceDb, 'adminActions/badge3'), auditDoc({ action: 'grant_badge', targetUid: 'bob' })),
+    );
+
+    // Canned replies: admin only.
+    const reply = () => ({
+      text: 'We are checking this now.',
+      createdBy: 'alice',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await assertFails(setDoc(doc(aliceDb, 'cannedReplies/c1'), { ...reply(), text: '' }));
+    await assertFails(setDoc(doc(bobDb, 'cannedReplies/c1'), reportlessReply(bobDb, reply())));
+    await assertSucceeds(setDoc(doc(aliceDb, 'cannedReplies/c1'), reply()));
+    await assertFails(getDocs(collection(bobDb, 'cannedReplies')));
+    await assertSucceeds(getDocs(collection(aliceDb, 'cannedReplies')));
+    await assertFails(
+      updateDoc(doc(aliceDb, 'cannedReplies/c1'), { text: 'Changed', updatedAt: serverTimestamp() }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(aliceDb, 'cannedReplies/c1'), {
+        text: 'Changed',
+        createdBy: 'alice',
+        createdAt: (await getDoc(doc(aliceDb, 'cannedReplies/c1'))).data().createdAt,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(deleteDoc(doc(bobDb, 'cannedReplies/c1')));
+    await assertSucceeds(deleteDoc(doc(aliceDb, 'cannedReplies/c1')));
+
+    // Report reason: required only for unethical reports.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'usernames/alice1'), {
+        uid: 'alice',
+        username: 'alice1',
+        updatedAt: Timestamp.now(),
+      });
+      await setDoc(doc(context.firestore(), 'reportQuota/bob'), {
+        uid: 'bob',
+        windowStart: Timestamp.fromMillis(Date.now() - DAY_MS - 60000),
+        count: 3,
+        updatedAt: Timestamp.fromMillis(Date.now() - DAY_MS - 60000),
+      });
+    });
+    const quota = () => ({
+      uid: 'bob',
+      windowStart: serverTimestamp(),
+      count: 1,
+      updatedAt: serverTimestamp(),
+    });
+    await assertFails(
+      submitBatch(
+        bobDb,
+        quota(),
+        reportDoc('bob', 'bob1', { type: 'unethical_user', reason: '', reportedUsername: 'alice1' }),
+        'bad-reason',
+      ).commit(),
+    );
+    await assertFails(
+      submitBatch(
+        bobDb,
+        quota(),
+        reportDoc('bob', 'bob1', { type: 'unethical_user', reason: 'gold', reportedUsername: 'alice1' }),
+        'bad-reason',
+      ).commit(),
+    );
+    await assertFails(
+      submitBatch(
+        bobDb,
+        quota(),
+        reportDoc('bob', 'bob1', { type: 'account', reason: 'photo' }),
+        'bad-reason',
+      ).commit(),
+    );
+    await assertSucceeds(
+      submitBatch(
+        bobDb,
+        quota(),
+        reportDoc('bob', 'bob1', { type: 'unethical_user', reason: 'bio', reportedUsername: 'alice1' }),
+        'good-reason',
+      ).commit(),
+    );
+
+    // Report history: written by the target admin only.
+    const history = (overrides = {}) => ({
+      status: 'reviewing',
+      by: 'alice',
+      at: serverTimestamp(),
+      ...overrides,
+    });
+    await assertFails(
+      setDoc(doc(bobDb, 'userReports/good-reason/history/h1'), history({ by: 'bob' })),
+    );
+    await assertFails(
+      setDoc(doc(aliceDb, 'userReports/bad-reason/history/h1'), history()),
+    );
+    await assertSucceeds(
+      setDoc(doc(aliceDb, 'userReports/good-reason/history/h1'), history()),
+    );
+    await assertSucceeds(getDocs(collection(aliceDb, 'userReports/good-reason/history')));
+    await assertFails(getDocs(collection(bobDb, 'userReports/good-reason/history')));
+    await assertFails(
+      updateDoc(doc(aliceDb, 'userReports/good-reason/history/h1'), { status: 'resolved' }),
     );
   });
 });
