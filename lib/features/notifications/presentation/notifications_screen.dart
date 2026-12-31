@@ -316,7 +316,8 @@ class _NotificationRow extends ConsumerWidget {
   }
 
   Widget _cover(BuildContext context, ColorScheme scheme) {
-    if (item.kind == AppNotificationKind.reportReply) {
+    if (item.kind == AppNotificationKind.reportReply ||
+        item.kind == AppNotificationKind.adminPost) {
       return SizedBox(
         width: 44,
         height: 64,
@@ -326,7 +327,9 @@ class _NotificationRow extends ConsumerWidget {
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(
-            AppIcons.shieldCheck,
+            item.kind == AppNotificationKind.adminPost
+                ? AppIcons.envelopeSimple
+                : AppIcons.shieldCheck,
             size: 22,
             color: scheme.primary,
           ),

@@ -2276,6 +2276,82 @@ describe('admin system, reports, moderation and audit', () => {
   });
 });
 
+
+describe('admin posts and forced update config', () => {
+  async function setAdmin(uid) {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), `admins/${uid}`), {
+        addedAt: Timestamp.fromDate(new Date()),
+      });
+    });
+  }
+
+  function postDoc(authorUid, overrides = {}) {
+    return {
+      authorUid,
+      authorUsername: `${authorUid}1`,
+      authorDisplayName: authorUid,
+      authorAvatar: '',
+      type: 'text',
+      text: 'hello',
+      pollOptions: [],
+      pollEndsAt: null,
+      pinned: false,
+      notifyUsers: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      schemaVersion: 1,
+      ...overrides,
+    };
+  }
+
+  it('lets only an admin publish posts and change the minimum version', async () => {
+    const aliceDb = testEnv.authenticatedContext('alice', {
+      email: 'alice@example.com',
+      email_verified: true,
+    }).firestore();
+    const bobDb = testEnv.authenticatedContext('bob', {
+      email: 'bob@example.com',
+      email_verified: true,
+    }).firestore();
+    await setAdmin('alice');
+
+    await assertSucceeds(setDoc(doc(aliceDb, 'adminPosts/p1'), postDoc('alice')));
+    await assertFails(setDoc(doc(bobDb, 'adminPosts/p2'), postDoc('bob')));
+    await assertFails(
+      updateDoc(doc(bobDb, 'adminPosts/p1'), { text: 'hacked', updatedAt: serverTimestamp() }),
+    );
+    await assertFails(deleteDoc(doc(bobDb, 'adminPosts/p1')));
+
+    // Guests and signed-in users can read the forced-update floor.
+    await assertSucceeds(getDoc(doc(testEnv.unauthenticatedContext().firestore(), 'config/app')));
+    // A regular user cannot create or change it.
+    await assertFails(
+      setDoc(doc(bobDb, 'config/app'), {
+        minimumVersion: '9.9.9',
+        updatedAt: serverTimestamp(),
+        updatedBy: 'bob',
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(bobDb, 'config/app'), {
+        minimumVersion: '9.9.9',
+        updatedAt: serverTimestamp(),
+        updatedBy: 'bob',
+      }),
+    );
+    // An admin can write a valid floor.
+    await assertSucceeds(
+      setDoc(doc(aliceDb, 'config/app'), {
+        minimumVersion: '1.2.3',
+        updatedAt: serverTimestamp(),
+        updatedBy: 'alice',
+      }),
+    );
+  });
+});
+
+
 describe('everything else stays closed', () => {
   it('denies any other collection', async () => {
     const db = aliceDb();

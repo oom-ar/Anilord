@@ -6703,6 +6703,510 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'تسجيل الخروج'**
   String get bannedSignOut;
+
+  /// No description provided for @postsTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإعلانات'**
+  String get postsTitle;
+
+  /// No description provided for @postsEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد منشورات بعد'**
+  String get postsEmpty;
+
+  /// No description provided for @postShowMore.
+  ///
+  /// In ar, this message translates to:
+  /// **'عرض المزيد'**
+  String get postShowMore;
+
+  /// No description provided for @postPinned.
+  ///
+  /// In ar, this message translates to:
+  /// **'مثبت'**
+  String get postPinned;
+
+  /// No description provided for @postPollEnded.
+  ///
+  /// In ar, this message translates to:
+  /// **'انتهى التصويت'**
+  String get postPollEnded;
+
+  /// No description provided for @postPollHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختر إجابة واحدة'**
+  String get postPollHint;
+
+  /// No description provided for @postPollVotes.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count} صوت'**
+  String postPollVotes(int count);
+
+  /// No description provided for @postLike.
+  ///
+  /// In ar, this message translates to:
+  /// **'إعجاب'**
+  String get postLike;
+
+  /// No description provided for @postComments.
+  ///
+  /// In ar, this message translates to:
+  /// **'التعليقات'**
+  String get postComments;
+
+  /// No description provided for @postCommentsEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد تعليقات'**
+  String get postCommentsEmpty;
+
+  /// No description provided for @postCommentHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب تعليقاً…'**
+  String get postCommentHint;
+
+  /// No description provided for @postCommentSend.
+  ///
+  /// In ar, this message translates to:
+  /// **'إرسال'**
+  String get postCommentSend;
+
+  /// No description provided for @postCommentBlocked.
+  ///
+  /// In ar, this message translates to:
+  /// **'التعليق موقوف لحسابك.'**
+  String get postCommentBlocked;
+
+  /// No description provided for @postDeleteTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'حذف المنشور'**
+  String get postDeleteTitle;
+
+  /// No description provided for @postDeleteBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هل تريد حذف هذا المنشور نهائياً؟'**
+  String get postDeleteBody;
+
+  /// No description provided for @commentDeleteTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'حذف التعليق'**
+  String get commentDeleteTitle;
+
+  /// No description provided for @commentDeleteBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هل تريد حذف هذا التعليق؟'**
+  String get commentDeleteBody;
+
+  /// No description provided for @deleteAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'حذف'**
+  String get deleteAction;
+
+  /// No description provided for @loadingLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ التحميل…'**
+  String get loadingLabel;
+
+  /// No description provided for @adminTabPosts.
+  ///
+  /// In ar, this message translates to:
+  /// **'المنشورات'**
+  String get adminTabPosts;
+
+  /// No description provided for @adminPostsCreate.
+  ///
+  /// In ar, this message translates to:
+  /// **'منشور جديد'**
+  String get adminPostsCreate;
+
+  /// No description provided for @adminPostsEdit.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعديل المنشور'**
+  String get adminPostsEdit;
+
+  /// No description provided for @adminPostsEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد منشورات'**
+  String get adminPostsEmpty;
+
+  /// No description provided for @adminPostTypeLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'نوع المنشور'**
+  String get adminPostTypeLabel;
+
+  /// No description provided for @adminPostTypeText.
+  ///
+  /// In ar, this message translates to:
+  /// **'نص'**
+  String get adminPostTypeText;
+
+  /// No description provided for @adminPostTypeImage.
+  ///
+  /// In ar, this message translates to:
+  /// **'صورة'**
+  String get adminPostTypeImage;
+
+  /// No description provided for @adminPostTypePoll.
+  ///
+  /// In ar, this message translates to:
+  /// **'تصويت'**
+  String get adminPostTypePoll;
+
+  /// No description provided for @adminPostTextLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'النص'**
+  String get adminPostTextLabel;
+
+  /// No description provided for @adminPostTextHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب محتوى المنشور…'**
+  String get adminPostTextHint;
+
+  /// No description provided for @adminPostImageAdd.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختيار صورة'**
+  String get adminPostImageAdd;
+
+  /// No description provided for @adminPostImageChange.
+  ///
+  /// In ar, this message translates to:
+  /// **'تغيير الصورة'**
+  String get adminPostImageChange;
+
+  /// No description provided for @adminPostImageRemove.
+  ///
+  /// In ar, this message translates to:
+  /// **'إزالة الصورة'**
+  String get adminPostImageRemove;
+
+  /// No description provided for @adminPostImageHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'نص اختياري مع الصورة'**
+  String get adminPostImageHint;
+
+  /// No description provided for @adminPostPollOptionsLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'خيارات التصويت'**
+  String get adminPostPollOptionsLabel;
+
+  /// No description provided for @adminPostPollOptionHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'خيار {n}'**
+  String adminPostPollOptionHint(String n);
+
+  /// No description provided for @adminPostAddOption.
+  ///
+  /// In ar, this message translates to:
+  /// **'إضافة خيار'**
+  String get adminPostAddOption;
+
+  /// No description provided for @adminPostPollDuration.
+  ///
+  /// In ar, this message translates to:
+  /// **'مدة التصويت'**
+  String get adminPostPollDuration;
+
+  /// No description provided for @adminPostPollNoEnd.
+  ///
+  /// In ar, this message translates to:
+  /// **'بدون نهاية'**
+  String get adminPostPollNoEnd;
+
+  /// No description provided for @adminPostPoll1Day.
+  ///
+  /// In ar, this message translates to:
+  /// **'يوم'**
+  String get adminPostPoll1Day;
+
+  /// No description provided for @adminPostPoll3Days.
+  ///
+  /// In ar, this message translates to:
+  /// **'3 أيام'**
+  String get adminPostPoll3Days;
+
+  /// No description provided for @adminPostPoll7Days.
+  ///
+  /// In ar, this message translates to:
+  /// **'7 أيام'**
+  String get adminPostPoll7Days;
+
+  /// No description provided for @adminPostNotifyUsers.
+  ///
+  /// In ar, this message translates to:
+  /// **'إشعار المستخدمين'**
+  String get adminPostNotifyUsers;
+
+  /// No description provided for @adminPostNotifyHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'يُرسل إشعاراً عند النشر عبر الفحص الدوري.'**
+  String get adminPostNotifyHint;
+
+  /// No description provided for @adminPostPreview.
+  ///
+  /// In ar, this message translates to:
+  /// **'معاينة'**
+  String get adminPostPreview;
+
+  /// No description provided for @adminPostHidePreview.
+  ///
+  /// In ar, this message translates to:
+  /// **'إخفاء المعاينة'**
+  String get adminPostHidePreview;
+
+  /// No description provided for @adminPostPublish.
+  ///
+  /// In ar, this message translates to:
+  /// **'نشر'**
+  String get adminPostPublish;
+
+  /// No description provided for @adminPostSave.
+  ///
+  /// In ar, this message translates to:
+  /// **'حفظ التعديلات'**
+  String get adminPostSave;
+
+  /// No description provided for @adminPostPinned.
+  ///
+  /// In ar, this message translates to:
+  /// **'مثبت'**
+  String get adminPostPinned;
+
+  /// No description provided for @adminPostPin.
+  ///
+  /// In ar, this message translates to:
+  /// **'تثبيت'**
+  String get adminPostPin;
+
+  /// No description provided for @adminPostUnpin.
+  ///
+  /// In ar, this message translates to:
+  /// **'إلغاء التثبيت'**
+  String get adminPostUnpin;
+
+  /// No description provided for @adminPostDelete.
+  ///
+  /// In ar, this message translates to:
+  /// **'حذف'**
+  String get adminPostDelete;
+
+  /// No description provided for @adminPostPollResults.
+  ///
+  /// In ar, this message translates to:
+  /// **'نتائج التصويت'**
+  String get adminPostPollResults;
+
+  /// No description provided for @adminPostCommentsManage.
+  ///
+  /// In ar, this message translates to:
+  /// **'إدارة التعليقات'**
+  String get adminPostCommentsManage;
+
+  /// No description provided for @adminPostOtherAdmin.
+  ///
+  /// In ar, this message translates to:
+  /// **'منشور مشرف آخر'**
+  String get adminPostOtherAdmin;
+
+  /// No description provided for @adminNotifyPill.
+  ///
+  /// In ar, this message translates to:
+  /// **'إشعار'**
+  String get adminNotifyPill;
+
+  /// No description provided for @adminUserCommentsBlocked.
+  ///
+  /// In ar, this message translates to:
+  /// **'التعليق موقوف'**
+  String get adminUserCommentsBlocked;
+
+  /// No description provided for @adminActionBlockComments.
+  ///
+  /// In ar, this message translates to:
+  /// **'منع التعليق'**
+  String get adminActionBlockComments;
+
+  /// No description provided for @adminActionUnblockComments.
+  ///
+  /// In ar, this message translates to:
+  /// **'إلغاء منع التعليق'**
+  String get adminActionUnblockComments;
+
+  /// No description provided for @adminAuditCreatePost.
+  ///
+  /// In ar, this message translates to:
+  /// **'أنشأ منشوراً'**
+  String get adminAuditCreatePost;
+
+  /// No description provided for @adminAuditUpdatePost.
+  ///
+  /// In ar, this message translates to:
+  /// **'عدّل منشوراً'**
+  String get adminAuditUpdatePost;
+
+  /// No description provided for @adminAuditDeletePost.
+  ///
+  /// In ar, this message translates to:
+  /// **'حذف منشوراً'**
+  String get adminAuditDeletePost;
+
+  /// No description provided for @adminAuditPinPost.
+  ///
+  /// In ar, this message translates to:
+  /// **'ثبّت منشوراً'**
+  String get adminAuditPinPost;
+
+  /// No description provided for @adminAuditUnpinPost.
+  ///
+  /// In ar, this message translates to:
+  /// **'ألغى تثبيت منشور'**
+  String get adminAuditUnpinPost;
+
+  /// No description provided for @adminAuditDeleteComment.
+  ///
+  /// In ar, this message translates to:
+  /// **'حذف تعليقاً'**
+  String get adminAuditDeleteComment;
+
+  /// No description provided for @adminAuditBlockComments.
+  ///
+  /// In ar, this message translates to:
+  /// **'منع مستخدماً من التعليق'**
+  String get adminAuditBlockComments;
+
+  /// No description provided for @adminAuditUnblockComments.
+  ///
+  /// In ar, this message translates to:
+  /// **'ألغى منع التعليق'**
+  String get adminAuditUnblockComments;
+
+  /// No description provided for @adminAuditSetMinVersion.
+  ///
+  /// In ar, this message translates to:
+  /// **'غيّر أقل إصدار مسموح'**
+  String get adminAuditSetMinVersion;
+
+  /// No description provided for @adminMinVersionTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'التحديث الإجباري'**
+  String get adminMinVersionTitle;
+
+  /// No description provided for @adminMinVersionCurrent.
+  ///
+  /// In ar, this message translates to:
+  /// **'أقل إصدار مسموح'**
+  String get adminMinVersionCurrent;
+
+  /// No description provided for @adminMinVersionNone.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا يوجد حد أدنى'**
+  String get adminMinVersionNone;
+
+  /// No description provided for @adminMinVersionChoose.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختيار الإصدار'**
+  String get adminMinVersionChoose;
+
+  /// No description provided for @adminMinVersionChooseTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'أقل إصدار مسموح'**
+  String get adminMinVersionChooseTitle;
+
+  /// No description provided for @adminMinVersionLatestHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا يمكن اختيار إصدار أحدث من آخر إصدار منشور.'**
+  String get adminMinVersionLatestHint;
+
+  /// No description provided for @adminMinVersionConfirmTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تأكيد أقل إصدار'**
+  String get adminMinVersionConfirmTitle;
+
+  /// No description provided for @adminMinVersionConfirmBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'سيُطلب من جميع المستخدمين بإصدار أقدم من {version} التحديث فوراً.'**
+  String adminMinVersionConfirmBody(String version);
+
+  /// No description provided for @adminMinVersionConfirmBodyNone.
+  ///
+  /// In ar, this message translates to:
+  /// **'سيُلغى حد التحديث الإجباري.'**
+  String get adminMinVersionConfirmBodyNone;
+
+  /// No description provided for @postNotificationTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'منشور جديد من {author}'**
+  String postNotificationTitle(String author);
+
+  /// No description provided for @postNotificationBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح الإعلانات لقراءة المنشور.'**
+  String get postNotificationBody;
+
+  /// No description provided for @toastActionDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم'**
+  String get toastActionDone;
+
+  /// No description provided for @toastPostCommentBlocked.
+  ///
+  /// In ar, this message translates to:
+  /// **'التعليق موقوف لحسابك'**
+  String get toastPostCommentBlocked;
+
+  /// No description provided for @toastPostCommentTooFast.
+  ///
+  /// In ar, this message translates to:
+  /// **'انتظر 30 ثانية قبل التعليق مرة أخرى'**
+  String get toastPostCommentTooFast;
+
+  /// No description provided for @toastPostTextRequired.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب نص المنشور'**
+  String get toastPostTextRequired;
+
+  /// No description provided for @toastPostImageRequired.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختر صورة للمنشور'**
+  String get toastPostImageRequired;
+
+  /// No description provided for @toastPostPollInvalid.
+  ///
+  /// In ar, this message translates to:
+  /// **'أضف خيارين إلى 4 خيارات غير فارغة'**
+  String get toastPostPollInvalid;
 }
 
 class _AppLocalizationsDelegate

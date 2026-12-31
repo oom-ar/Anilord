@@ -6,6 +6,7 @@ import 'package:anilord/core/router/app_navigator.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/updates/app_update.dart';
+import 'package:anilord/core/updates/update_center.dart';
 import 'package:anilord/core/updates/update_download.dart';
 import 'package:anilord/core/updates/update_logic.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
@@ -145,9 +146,19 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
     final ReleaseNotes notes =
         release?.parsedNotes ?? const ReleaseNotes();
 
-    return ValueListenableBuilder<UpdateDownloadState>(
+    return ValueListenableBuilder<UpdateCenterState>(
+      valueListenable: UpdateCenter.instance.state,
+      builder:
+          (
+            BuildContext context,
+            UpdateCenterState center,
+            Widget? _,
+          ) => ValueListenableBuilder<UpdateDownloadState>(
       valueListenable: _manager.state,
       builder: (BuildContext context, UpdateDownloadState download, _) {
+        final bool required =
+            (widget.update.mandatory && !widget.update.minimumDriven) ||
+            center.mandatoryUpdateAvailable;
         final bool sameVersion =
             download.version.isNotEmpty &&
             compareAppVersions(download.version, widget.update.version) == 0;
@@ -164,7 +175,7 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
                 phase == UpdateDownloadPhase.failed);
 
         return PopScope(
-          canPop: !widget.update.mandatory,
+          canPop: !required,
           child: SafeArea(
             top: false,
             child: SingleChildScrollView(
@@ -190,7 +201,7 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Text(
-                    widget.update.mandatory
+                    required
                         ? l10n.updateRequiredTitle
                         : l10n.updateSheetTitle,
                     textAlign: TextAlign.center,
@@ -200,7 +211,7 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    widget.update.mandatory
+                    required
                         ? l10n.updateRequiredBody(widget.update.version)
                         : l10n.updateSheetSubtitle,
                     textAlign: TextAlign.center,
@@ -435,7 +446,7 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
                       child: Text(
                         phase == UpdateDownloadPhase.failed
                             ? l10n.updateRetryAction
-                            : widget.update.mandatory
+                            : required
                             ? l10n.updateNowAction
                             : l10n.updateDownload,
                       ),
@@ -448,7 +459,7 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
                       ),
                     ],
                   ],
-                  if (!widget.update.mandatory) ...<Widget>[
+                  if (!required) ...<Widget>[
                     const SizedBox(height: AppSpacing.xs),
                     TextButton(
                       // Closing the card leaves any running download alone.
@@ -464,6 +475,7 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
           ),
         );
       },
+    ),
     );
   }
 }

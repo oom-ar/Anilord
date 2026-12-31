@@ -1631,7 +1631,13 @@
   "myReportsEmpty": "No reports yet",
   "myReportsSignInRequired": "Sign in to follow your reports.",
   "reportTarget": "To @{username}",
-  "@reportTarget": {"placeholders": {"username": {"type": "String"}}},
+  "@reportTarget": {
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
   "reportTypeLabel": "Type",
   "reportTypeAccount": "My account",
   "reportTypeSync": "Sync",
@@ -1709,6 +1715,124 @@
   "bannedDuration": "Duration",
   "bannedPermanent": "Permanent",
   "bannedUntil": "Until {date}",
-  "@bannedUntil": {"placeholders": {"date": {"type": "String"}}},
-  "bannedSignOut": "Sign out"
+  "@bannedUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "bannedSignOut": "Sign out",
+  "postsTitle": "Announcements",
+  "postsEmpty": "No posts yet",
+  "postShowMore": "Show more",
+  "postPinned": "Pinned",
+  "postPollEnded": "Poll ended",
+  "postPollHint": "Choose one answer",
+  "postPollVotes": "{count} votes",
+  "@postPollVotes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postLike": "Like",
+  "postComments": "Comments",
+  "postCommentsEmpty": "No comments",
+  "postCommentHint": "Write a comment…",
+  "postCommentSend": "Send",
+  "postCommentBlocked": "Commenting is blocked for your account.",
+  "postDeleteTitle": "Delete post",
+  "postDeleteBody": "Delete this post permanently?",
+  "commentDeleteTitle": "Delete comment",
+  "commentDeleteBody": "Delete this comment?",
+  "deleteAction": "Delete",
+  "loadingLabel": "Loading…",
+  "adminTabPosts": "Posts",
+  "adminPostsCreate": "New post",
+  "adminPostsEdit": "Edit post",
+  "adminPostsEmpty": "No posts",
+  "adminPostTypeLabel": "Post type",
+  "adminPostTypeText": "Text",
+  "adminPostTypeImage": "Image",
+  "adminPostTypePoll": "Poll",
+  "adminPostTextLabel": "Text",
+  "adminPostTextHint": "Write the post content…",
+  "adminPostImageAdd": "Choose image",
+  "adminPostImageChange": "Change image",
+  "adminPostImageRemove": "Remove image",
+  "adminPostImageHint": "Optional text with the image",
+  "adminPostPollOptionsLabel": "Poll options",
+  "adminPostPollOptionHint": "Option {n}",
+  "@adminPostPollOptionHint": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "adminPostAddOption": "Add option",
+  "adminPostPollDuration": "Poll duration",
+  "adminPostPollNoEnd": "No end",
+  "adminPostPoll1Day": "1 day",
+  "adminPostPoll3Days": "3 days",
+  "adminPostPoll7Days": "7 days",
+  "adminPostNotifyUsers": "Notify users",
+  "adminPostNotifyHint": "Sends a notification on publish through the periodic check.",
+  "adminPostPreview": "Preview",
+  "adminPostHidePreview": "Hide preview",
+  "adminPostPublish": "Publish",
+  "adminPostSave": "Save changes",
+  "adminPostPinned": "Pinned",
+  "adminPostPin": "Pin",
+  "adminPostUnpin": "Unpin",
+  "adminPostDelete": "Delete",
+  "adminPostPollResults": "Poll results",
+  "adminPostCommentsManage": "Manage comments",
+  "adminPostOtherAdmin": "Post by another admin",
+  "adminNotifyPill": "Notify",
+  "adminUserCommentsBlocked": "Commenting blocked",
+  "adminActionBlockComments": "Block comments",
+  "adminActionUnblockComments": "Unblock comments",
+  "adminAuditCreatePost": "Created a post",
+  "adminAuditUpdatePost": "Updated a post",
+  "adminAuditDeletePost": "Deleted a post",
+  "adminAuditPinPost": "Pinned a post",
+  "adminAuditUnpinPost": "Unpinned a post",
+  "adminAuditDeleteComment": "Deleted a comment",
+  "adminAuditBlockComments": "Blocked a user from commenting",
+  "adminAuditUnblockComments": "Unblocked commenting",
+  "adminAuditSetMinVersion": "Changed the minimum allowed version",
+  "adminMinVersionTitle": "Forced update",
+  "adminMinVersionCurrent": "Minimum allowed version",
+  "adminMinVersionNone": "No minimum",
+  "adminMinVersionChoose": "Choose version",
+  "adminMinVersionChooseTitle": "Minimum allowed version",
+  "adminMinVersionLatestHint": "You cannot choose a version newer than the latest published release.",
+  "adminMinVersionConfirmTitle": "Confirm minimum version",
+  "adminMinVersionConfirmBody": "All users on a version older than {version} will be asked to update immediately.",
+  "@adminMinVersionConfirmBody": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "adminMinVersionConfirmBodyNone": "The forced update floor will be removed.",
+  "postNotificationTitle": "New post from {author}",
+  "@postNotificationTitle": {
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "postNotificationBody": "Open announcements to read the post.",
+  "toastActionDone": "Done",
+  "toastPostCommentBlocked": "Commenting is blocked for your account",
+  "toastPostCommentTooFast": "Wait 30 seconds before commenting again",
+  "toastPostTextRequired": "Write the post text",
+  "toastPostImageRequired": "Choose an image for the post",
+  "toastPostPollInvalid": "Add 2 to 4 non-empty options"
 }

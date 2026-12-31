@@ -514,20 +514,24 @@ class PublicProfileService {
     );
     bool isAdminProfile = false;
     bool viewerIsAdmin = false;
-    try {
-      final DocumentSnapshot<Map<String, dynamic>> admin = await _firestore
-          .collection('admins')
-          .doc(uid)
-          .get();
-      isAdminProfile = admin.exists;
-      final User? viewer = FirebaseAuth.instance.currentUser;
-      if (viewer != null) {
+    final User? viewer = FirebaseAuth.instance.currentUser;
+    if (viewer == null) {
+      // The rules let a guest read only an admin's public page, so a
+      // successful profile read without a session means it is an admin page.
+      isAdminProfile = true;
+    } else {
+      try {
+        final DocumentSnapshot<Map<String, dynamic>> admin = await _firestore
+            .collection('admins')
+            .doc(uid)
+            .get();
+        isAdminProfile = admin.exists;
         final DocumentSnapshot<Map<String, dynamic>> viewerAdmin =
             await _firestore.collection('admins').doc(viewer.uid).get();
         viewerIsAdmin = viewerAdmin.exists;
+      } on Object {
+        // Keep the public-only visibility check when the admin lookup fails.
       }
-    } on Object {
-      // Keep the public-only visibility check when the admin lookup fails.
     }
     if (profile == null ||
         (!profile.isPublic && !isAdminProfile && !viewerIsAdmin)) {

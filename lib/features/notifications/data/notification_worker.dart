@@ -28,6 +28,8 @@ import 'package:anilord/features/notifications/domain/notification_preferences.d
 import 'package:anilord/features/notifications/domain/notification_report.dart';
 import 'package:anilord/features/sync/data/sync_scheduler.dart';
 import 'package:anilord/features/sync/domain/sync_mode.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
@@ -242,6 +244,7 @@ abstract final class NotificationRunner {
         return;
       }
       await _flushIfDue(preferences, settings);
+      await _checkAdminPosts(preferences, settings, trigger: 'background');
       await _check(preferences, settings, trigger: 'background');
     } on Object catch (error, stack) {
       DiagnosticsLog.instance.error('notify', error, stack);
@@ -269,6 +272,7 @@ abstract final class NotificationRunner {
         await requestPermissionIfEnabled(preferences);
       }
       await _flushIfDue(preferences, settings);
+      await _checkAdminPosts(preferences, settings, trigger: 'app');
       await _check(preferences, settings, trigger: 'app');
     } on Object catch (error, stack) {
       DiagnosticsLog.instance.error('notify', error, stack);
@@ -307,6 +311,118 @@ abstract final class NotificationRunner {
       await _flushIfDue(preferences, settings);
     } on Object catch (error) {
       DiagnosticsLog.instance.error('notify', error);
+    }
+  }
+
+  /// Announces admin posts that were published with «إشعار المستخدمين» on and
+  /// were not announced before. Each post id is remembered after the system
+  /// accepts its card, so a repeated periodic check never posts it twice.
+  static Future<void> _checkAdminPosts(
+    SharedPreferences preferences,
+    NotificationPreferences settings, {
+    required String trigger,
+  }) async {
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp();
+      }
+      final QuerySnapshot<Map<String, dynamic>> snap = await FirebaseFirestore
+          .instance
+          .collection('adminPosts')
+          .where('notifyUsers', isEqualTo: true)
+          .orderBy('createdAt', descending: true)
+          .limit(10)
+          .get();
+      final List<QueryDocumentSnapshot<Map<String, dynamic>>> newestFirst =
+          snap.docs;
+      final List<String> ids = <String>[
+        for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+            in newestFirst)
+          doc.id,
+      ];
+      final bool primed = preferences.containsKey(
+        StorageKeys.adminPostsNotified,
+      );
+      if (!primed) {
+        // First run ever: remember what already exists without spamming the
+        // user about older announcements.
+        await preferences.setStringList(
+          StorageKeys.adminPostsNotified,
+          ids.take(200).toList(),
+        );
+        return;
+      }
+      final List<String> seen =
+          preferences.getStringList(StorageKeys.adminPostsNotified) ??
+          const <String>[];
+      final Set<String> known = seen.toSet();
+      final List<QueryDocumentSnapshot<Map<String, dynamic>>> fresh =
+          <QueryDocumentSnapshot<Map<String, dynamic>>>[
+            for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+                in newestFirst.reversed)
+              if (!known.contains(doc.id)) doc,
+          ];
+      if (fresh.isEmpty) return;
+      final DateTime now = DateTime.now();
+      if (settings.isQuietAt(now)) return;
+      final AppLocalizations l10n = _localizations(preferences);
+      final List<String> delivered = <String>[];
+      for (final QueryDocumentSnapshot<Map<String, dynamic>> doc in fresh) {
+        final Map<String, dynamic> data = doc.data();
+        final String authorUid = data['authorUid'] is String
+            ? data['authorUid']! as String
+            : '';
+        if (authorUid.isEmpty) continue;
+        final String displayName = data['authorDisplayName'] is String
+            ? (data['authorDisplayName']! as String).trim()
+            : '';
+        final String username = data['authorUsername'] is String
+            ? (data['authorUsername']! as String).trim()
+            : '';
+        final String author = displayName.isNotEmpty
+            ? displayName
+            : (username.isNotEmpty ? '@$username' : l10n.appName);
+        final String rawText = data['text'] is String
+            ? (data['text']! as String).trim()
+            : '';
+        final String body = rawText.isNotEmpty
+            ? (rawText.length > 180 ? rawText.substring(0, 180) : rawText)
+            : l10n.postNotificationBody;
+        final String title = l10n.postNotificationTitle(author);
+        final String route = '/u/$authorUid';
+        final bool posted = await NotificationService.instance.showAdminPost(
+          id: notificationIdFor('adminpost:${doc.id}'),
+          title: title,
+          body: body,
+          route: route,
+        );
+        if (!posted) continue;
+        await addToNotificationInbox(
+          preferences,
+          AppNotification(
+            id: 'admin-post:${doc.id}',
+            kind: AppNotificationKind.adminPost,
+            title: title,
+            body: body,
+            route: route,
+            createdAt: now,
+          ),
+        );
+        delivered.add(doc.id);
+      }
+      if (delivered.isNotEmpty) {
+        final List<String> next = <String>[...seen, ...delivered];
+        await preferences.setStringList(
+          StorageKeys.adminPostsNotified,
+          next.length > 200 ? next.sublist(next.length - 200) : next,
+        );
+        DiagnosticsLog.instance.event(
+          'notify',
+          'posts trigger=$trigger delivered=${delivered.length}',
+        );
+      }
+    } on Object catch (error, stack) {
+      DiagnosticsLog.instance.error('notify', error, stack);
     }
   }
 

@@ -89,7 +89,16 @@ enum AdminActionType {
   banUser('ban_user'),
   unbanUser('unban_user'),
   reportStatus('report_status'),
-  reportReply('report_reply');
+  reportReply('report_reply'),
+  createPost('create_post'),
+  updatePost('update_post'),
+  deletePost('delete_post'),
+  pinPost('pin_post'),
+  unpinPost('unpin_post'),
+  deleteComment('delete_comment'),
+  blockComments('block_comments'),
+  unblockComments('unblock_comments'),
+  setMinVersion('set_min_version');
 
   const AdminActionType(this.wireValue);
 

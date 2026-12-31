@@ -817,6 +817,39 @@ class NotificationService {
     }
   }
 
+  /// One admin post card: opens the admin's public page. Returns true only
+  /// when the system accepted the card.
+  Future<bool> showAdminPost({
+    required int id,
+    required String title,
+    required String body,
+    required String route,
+  }) async {
+    if (!await _ensureReady()) return false;
+    try {
+      await _show(
+        id: id,
+        title: title,
+        body: body,
+        payload: jsonEncode(<String, String>{'r': route}),
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            libraryChannelId,
+            _libraryChannelName,
+            importance: Importance.high,
+            priority: Priority.high,
+            groupKey: libraryChannelId,
+            color: const Color(0xFFF50417),
+          ),
+        ),
+      );
+      return true;
+    } on Object catch (error) {
+      DiagnosticsLog.instance.error('notify', error);
+      return false;
+    }
+  }
+
   /// The grouped summary of everything beyond the per-check cap.
   Future<bool> showDigest({
     required String title,

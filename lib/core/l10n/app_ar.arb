@@ -1729,7 +1729,13 @@
   "myReportsEmpty": "لا توجد بلاغات",
   "myReportsSignInRequired": "سجّل الدخول لمتابعة بلاغاتك.",
   "reportTarget": "إلى @{username}",
-  "@reportTarget": {"placeholders": {"username": {"type": "String"}}},
+  "@reportTarget": {
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
   "reportTypeLabel": "النوع",
   "reportTypeAccount": "حسابي",
   "reportTypeSync": "المزامنة",
@@ -1807,6 +1813,124 @@
   "bannedDuration": "المدة",
   "bannedPermanent": "دائم",
   "bannedUntil": "حتى {date}",
-  "@bannedUntil": {"placeholders": {"date": {"type": "String"}}},
-  "bannedSignOut": "تسجيل الخروج"
+  "@bannedUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "bannedSignOut": "تسجيل الخروج",
+  "postsTitle": "الإعلانات",
+  "postsEmpty": "لا توجد منشورات بعد",
+  "postShowMore": "عرض المزيد",
+  "postPinned": "مثبت",
+  "postPollEnded": "انتهى التصويت",
+  "postPollHint": "اختر إجابة واحدة",
+  "postPollVotes": "{count} صوت",
+  "@postPollVotes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postLike": "إعجاب",
+  "postComments": "التعليقات",
+  "postCommentsEmpty": "لا توجد تعليقات",
+  "postCommentHint": "اكتب تعليقاً…",
+  "postCommentSend": "إرسال",
+  "postCommentBlocked": "التعليق موقوف لحسابك.",
+  "postDeleteTitle": "حذف المنشور",
+  "postDeleteBody": "هل تريد حذف هذا المنشور نهائياً؟",
+  "commentDeleteTitle": "حذف التعليق",
+  "commentDeleteBody": "هل تريد حذف هذا التعليق؟",
+  "deleteAction": "حذف",
+  "loadingLabel": "جارٍ التحميل…",
+  "adminTabPosts": "المنشورات",
+  "adminPostsCreate": "منشور جديد",
+  "adminPostsEdit": "تعديل المنشور",
+  "adminPostsEmpty": "لا توجد منشورات",
+  "adminPostTypeLabel": "نوع المنشور",
+  "adminPostTypeText": "نص",
+  "adminPostTypeImage": "صورة",
+  "adminPostTypePoll": "تصويت",
+  "adminPostTextLabel": "النص",
+  "adminPostTextHint": "اكتب محتوى المنشور…",
+  "adminPostImageAdd": "اختيار صورة",
+  "adminPostImageChange": "تغيير الصورة",
+  "adminPostImageRemove": "إزالة الصورة",
+  "adminPostImageHint": "نص اختياري مع الصورة",
+  "adminPostPollOptionsLabel": "خيارات التصويت",
+  "adminPostPollOptionHint": "خيار {n}",
+  "@adminPostPollOptionHint": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "adminPostAddOption": "إضافة خيار",
+  "adminPostPollDuration": "مدة التصويت",
+  "adminPostPollNoEnd": "بدون نهاية",
+  "adminPostPoll1Day": "يوم",
+  "adminPostPoll3Days": "3 أيام",
+  "adminPostPoll7Days": "7 أيام",
+  "adminPostNotifyUsers": "إشعار المستخدمين",
+  "adminPostNotifyHint": "يُرسل إشعاراً عند النشر عبر الفحص الدوري.",
+  "adminPostPreview": "معاينة",
+  "adminPostHidePreview": "إخفاء المعاينة",
+  "adminPostPublish": "نشر",
+  "adminPostSave": "حفظ التعديلات",
+  "adminPostPinned": "مثبت",
+  "adminPostPin": "تثبيت",
+  "adminPostUnpin": "إلغاء التثبيت",
+  "adminPostDelete": "حذف",
+  "adminPostPollResults": "نتائج التصويت",
+  "adminPostCommentsManage": "إدارة التعليقات",
+  "adminPostOtherAdmin": "منشور مشرف آخر",
+  "adminNotifyPill": "إشعار",
+  "adminUserCommentsBlocked": "التعليق موقوف",
+  "adminActionBlockComments": "منع التعليق",
+  "adminActionUnblockComments": "إلغاء منع التعليق",
+  "adminAuditCreatePost": "أنشأ منشوراً",
+  "adminAuditUpdatePost": "عدّل منشوراً",
+  "adminAuditDeletePost": "حذف منشوراً",
+  "adminAuditPinPost": "ثبّت منشوراً",
+  "adminAuditUnpinPost": "ألغى تثبيت منشور",
+  "adminAuditDeleteComment": "حذف تعليقاً",
+  "adminAuditBlockComments": "منع مستخدماً من التعليق",
+  "adminAuditUnblockComments": "ألغى منع التعليق",
+  "adminAuditSetMinVersion": "غيّر أقل إصدار مسموح",
+  "adminMinVersionTitle": "التحديث الإجباري",
+  "adminMinVersionCurrent": "أقل إصدار مسموح",
+  "adminMinVersionNone": "لا يوجد حد أدنى",
+  "adminMinVersionChoose": "اختيار الإصدار",
+  "adminMinVersionChooseTitle": "أقل إصدار مسموح",
+  "adminMinVersionLatestHint": "لا يمكن اختيار إصدار أحدث من آخر إصدار منشور.",
+  "adminMinVersionConfirmTitle": "تأكيد أقل إصدار",
+  "adminMinVersionConfirmBody": "سيُطلب من جميع المستخدمين بإصدار أقدم من {version} التحديث فوراً.",
+  "@adminMinVersionConfirmBody": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "adminMinVersionConfirmBodyNone": "سيُلغى حد التحديث الإجباري.",
+  "postNotificationTitle": "منشور جديد من {author}",
+  "@postNotificationTitle": {
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "postNotificationBody": "افتح الإعلانات لقراءة المنشور.",
+  "toastActionDone": "تم",
+  "toastPostCommentBlocked": "التعليق موقوف لحسابك",
+  "toastPostCommentTooFast": "انتظر 30 ثانية قبل التعليق مرة أخرى",
+  "toastPostTextRequired": "اكتب نص المنشور",
+  "toastPostImageRequired": "اختر صورة للمنشور",
+  "toastPostPollInvalid": "أضف خيارين إلى 4 خيارات غير فارغة"
 }

@@ -74,6 +74,15 @@ final adminOverviewProvider = FutureProvider.autoDispose<AdminOverview>((
   return ref.watch(adminServiceProvider).loadOverview(user.id);
 });
 
+/// The admin's minimum allowed version, read once and refreshed after a write.
+final adminMinimumVersionProvider = FutureProvider.autoDispose<String>((
+  ref,
+) async {
+  final AppUser? user = _account(ref);
+  if (user == null || ref.watch(isAdminProvider).value != true) return '';
+  return ref.watch(adminServiceProvider).loadMinimumVersion();
+});
+
 final adminAuditProvider = StreamProvider<List<AdminActionEntry>>((ref) {
   final AppUser? user = _account(ref);
   if (user == null || ref.watch(isAdminProvider).value != true) {

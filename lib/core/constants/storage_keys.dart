@@ -106,6 +106,17 @@ abstract final class StorageKeys {
   static const String updatePreferences = 'app.updatePreferences';
   static const String updatePendingInstallVersion = 'app.updatePendingInstall';
 
+  /// The newest minimum version announced by an admin. Kept on the device so
+  /// closing the internet cannot bypass a forced update.
+  static const String minimumVersion = 'app.minimumVersion';
+
+  /// Admin posts that were already announced by the notification check.
+  static const String adminPostsNotified = 'notifications.adminPostsSeen';
+
+  /// Cached first page of admin posts and their comments (offline read).
+  static const String postsCache = 'posts.cache';
+  static const String postCommentsCachePrefix = 'posts.comments.';
+
   static const String dataSaverMode = 'settings.dataSaverMode';
   static const String randomHistory = 'explore.randomHistory';
 

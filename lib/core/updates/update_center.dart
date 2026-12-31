@@ -324,6 +324,7 @@ class UpdateCenterState {
     this.autoUpdate = false,
     this.wifiOnly = true,
     this.download = const UpdateDownloadState(),
+    this.minimumVersion = '',
   });
 
   final String currentVersion;
@@ -339,10 +340,19 @@ class UpdateCenterState {
   final bool wifiOnly;
   final UpdateDownloadState download;
 
+  /// The lowest version an admin allows, stored locally too so turning the
+  /// internet off never skips the required update.
+  final String minimumVersion;
+
   bool get updateAvailable => shouldHighlightUpdateRow(
     currentVersion: currentVersion,
     latestVersion: latestVersion,
   );
+
+  bool get mandatoryUpdateAvailable =>
+      minimumVersion.isNotEmpty &&
+      currentVersion.isNotEmpty &&
+      compareAppVersions(currentVersion, minimumVersion) < 0;
 
   UpdateCenterState copyWith({
     String? currentVersion,
@@ -357,6 +367,7 @@ class UpdateCenterState {
     bool? autoUpdate,
     bool? wifiOnly,
     UpdateDownloadState? download,
+    String? minimumVersion,
   }) {
     return UpdateCenterState(
       currentVersion: currentVersion ?? this.currentVersion,
@@ -371,6 +382,7 @@ class UpdateCenterState {
       autoUpdate: autoUpdate ?? this.autoUpdate,
       wifiOnly: wifiOnly ?? this.wifiOnly,
       download: download ?? this.download,
+      minimumVersion: minimumVersion ?? this.minimumVersion,
     );
   }
 }
@@ -435,6 +447,7 @@ class UpdateCenter {
           StorageKeys.updateDotDismissedVersion,
         ),
       ),
+      minimumVersion: preferences.getString(StorageKeys.minimumVersion) ?? '',
     );
 
     UpdateDownloadManager.instance.state.addListener(_onDownloadChanged);
@@ -524,6 +537,7 @@ class UpdateCenter {
       ),
       whatsNewPending:
           prefs.getBool(StorageKeys.updateWhatsNewPending) == true,
+      minimumVersion: prefs.getString(StorageKeys.minimumVersion) ?? '',
     );
   }
 
@@ -646,6 +660,23 @@ class UpdateCenter {
 
   /// The one-time «ما الجديد» screen was shown; it will not auto-open again
   /// for this version, but stays reachable from settings.
+  /// Stores the admin's minimum allowed version locally and updates the live
+  /// state. An empty value removes the forced-update floor.
+  Future<void> setMinimumVersion(String version) async {
+    final SharedPreferences? prefs = _prefs;
+    if (prefs == null) return;
+    final String next = version.trim();
+    if (next.isNotEmpty && !RegExp(r'^\d+\.\d+\.\d+$').hasMatch(next)) {
+      return;
+    }
+    if ((prefs.getString(StorageKeys.minimumVersion) ?? '') == next &&
+        state.value.minimumVersion == next) {
+      return;
+    }
+    await prefs.setString(StorageKeys.minimumVersion, next);
+    _refreshDerived();
+  }
+
   Future<void> markWhatsNewShown() async {
     final SharedPreferences? prefs = _prefs;
     if (prefs == null) return;

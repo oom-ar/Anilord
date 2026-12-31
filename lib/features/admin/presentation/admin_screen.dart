@@ -12,6 +12,8 @@ import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/core/widgets/toast_messages.dart';
 import 'package:anilord/features/admin/data/admin_providers.dart';
 import 'package:anilord/features/admin/domain/admin_models.dart';
+import 'package:anilord/features/admin/presentation/admin_min_version_card.dart';
+import 'package:anilord/features/admin/presentation/admin_posts_tab.dart';
 import 'package:anilord/features/admin/presentation/my_reports_screen.dart';
 import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
@@ -42,7 +44,7 @@ class AdminScreen extends ConsumerWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final AsyncValue<bool> isAdmin = ref.watch(isAdminProvider);
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           leading: AppBackButton(
@@ -59,6 +61,10 @@ class AdminScreen extends ConsumerWidget {
                     Tab(
                       icon: const Icon(AppIcons.chartBar, size: 18),
                       text: l10n.adminTabOverview,
+                    ),
+                    Tab(
+                      icon: const Icon(AppIcons.fileText, size: 18),
+                      text: l10n.adminTabPosts,
                     ),
                     Tab(
                       icon: const Icon(AppIcons.flag, size: 18),
@@ -104,6 +110,7 @@ class AdminScreen extends ConsumerWidget {
             return const TabBarView(
               children: <Widget>[
                 _OverviewTab(),
+                AdminPostsTab(),
                 _ReportsTab(),
                 _UsersTab(),
                 _AuditTab(),
@@ -175,8 +182,12 @@ class _OverviewTab extends ConsumerWidget {
                     constraints: const BoxConstraints(
                       maxWidth: AppSizes.maxContentWidth,
                     ),
-                    child: narrow
-                        ? Column(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        if (narrow)
+                          Column(
                             children: <Widget>[
                               for (final Widget card in cards)
                                 Padding(
@@ -187,7 +198,8 @@ class _OverviewTab extends ConsumerWidget {
                                 ),
                             ],
                           )
-                        : Row(
+                        else
+                          Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               for (int i = 0; i < cards.length; i++) ...<Widget>[
@@ -197,6 +209,10 @@ class _OverviewTab extends ConsumerWidget {
                               ],
                             ],
                           ),
+                        const SizedBox(height: AppSpacing.sm),
+                        const AdminMinVersionCard(),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -1042,6 +1058,36 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
                               );
                         },
                       ),
+                      onBlockComments: () => _run(
+                        row.uid,
+                        () async {
+                          final AppUser? actor = _actor(ref);
+                          if (actor == null) return;
+                          await ref
+                              .read(adminServiceProvider)
+                              .setCommentsBlocked(
+                                actor: actor,
+                                targetUid: row.uid,
+                                targetUsername: row.username,
+                                blocked: true,
+                              );
+                        },
+                      ),
+                      onUnblockComments: () => _run(
+                        row.uid,
+                        () async {
+                          final AppUser? actor = _actor(ref);
+                          if (actor == null) return;
+                          await ref
+                              .read(adminServiceProvider)
+                              .setCommentsBlocked(
+                                actor: actor,
+                                targetUid: row.uid,
+                                targetUsername: row.username,
+                                blocked: false,
+                              );
+                        },
+                      ),
                     );
                   },
                 ),
@@ -1062,6 +1108,8 @@ class _UserCard extends StatelessWidget {
     required this.onClearBio,
     required this.onBan,
     required this.onUnban,
+    required this.onBlockComments,
+    required this.onUnblockComments,
   });
 
   final AdminUserRow row;
@@ -1073,6 +1121,8 @@ class _UserCard extends StatelessWidget {
   final VoidCallback onClearBio;
   final VoidCallback onBan;
   final VoidCallback onUnban;
+  final VoidCallback onBlockComments;
+  final VoidCallback onUnblockComments;
 
   @override
   Widget build(BuildContext context) {
@@ -1082,6 +1132,9 @@ class _UserCard extends StatelessWidget {
     final bool dark = theme.brightness == Brightness.dark;
     final ModerationState moderation = row.moderation;
     final bool banned = moderation.isBannedAt(DateTime.now().toUtc());
+    final bool commentsBlocked = moderation.isCommentsBlockedAt(
+      DateTime.now().toUtc(),
+    );
     final String joined = row.joinedAt == null
         ? ''
         : appNumbersOf(context).date(row.joinedAt!.toLocal());
@@ -1091,6 +1144,7 @@ class _UserCard extends StatelessWidget {
       if (moderation.avatarCleared) l10n.adminUserAvatarCleared,
       if (moderation.bioCleared) l10n.adminUserBioCleared,
       if (moderation.coverCleared) l10n.adminUserCoverCleared,
+      if (commentsBlocked) l10n.adminUserCommentsBlocked,
     ];
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -1213,6 +1267,19 @@ class _UserCard extends StatelessWidget {
                       variant: AppButtonVariant.secondary,
                       onPressed: busy ? null : onClearBio,
                     ),
+                  AppButton(
+                    label: commentsBlocked
+                        ? l10n.adminActionUnblockComments
+                        : l10n.adminActionBlockComments,
+                    icon: AppIcons.envelopeSimple,
+                    compact: true,
+                    variant: AppButtonVariant.secondary,
+                    onPressed: busy
+                        ? null
+                        : (commentsBlocked
+                              ? onUnblockComments
+                              : onBlockComments),
+                  ),
                   if (banned)
                     AppButton(
                       label: l10n.adminActionUnban,
@@ -1254,6 +1321,15 @@ class _AuditTab extends ConsumerWidget {
         AdminActionType.unbanUser => l10n.adminAuditUnban,
         AdminActionType.reportStatus => l10n.adminAuditReportStatus,
         AdminActionType.reportReply => l10n.adminAuditReportReply,
+        AdminActionType.createPost => l10n.adminAuditCreatePost,
+        AdminActionType.updatePost => l10n.adminAuditUpdatePost,
+        AdminActionType.deletePost => l10n.adminAuditDeletePost,
+        AdminActionType.pinPost => l10n.adminAuditPinPost,
+        AdminActionType.unpinPost => l10n.adminAuditUnpinPost,
+        AdminActionType.deleteComment => l10n.adminAuditDeleteComment,
+        AdminActionType.blockComments => l10n.adminAuditBlockComments,
+        AdminActionType.unblockComments => l10n.adminAuditUnblockComments,
+        AdminActionType.setMinVersion => l10n.adminAuditSetMinVersion,
         null => '',
       };
 

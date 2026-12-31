@@ -3654,4 +3654,265 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get bannedSignOut => 'تسجيل الخروج';
+
+  @override
+  String get postsTitle => 'الإعلانات';
+
+  @override
+  String get postsEmpty => 'لا توجد منشورات بعد';
+
+  @override
+  String get postShowMore => 'عرض المزيد';
+
+  @override
+  String get postPinned => 'مثبت';
+
+  @override
+  String get postPollEnded => 'انتهى التصويت';
+
+  @override
+  String get postPollHint => 'اختر إجابة واحدة';
+
+  @override
+  String postPollVotes(int count) {
+    return '$count صوت';
+  }
+
+  @override
+  String get postLike => 'إعجاب';
+
+  @override
+  String get postComments => 'التعليقات';
+
+  @override
+  String get postCommentsEmpty => 'لا توجد تعليقات';
+
+  @override
+  String get postCommentHint => 'اكتب تعليقاً…';
+
+  @override
+  String get postCommentSend => 'إرسال';
+
+  @override
+  String get postCommentBlocked => 'التعليق موقوف لحسابك.';
+
+  @override
+  String get postDeleteTitle => 'حذف المنشور';
+
+  @override
+  String get postDeleteBody => 'هل تريد حذف هذا المنشور نهائياً؟';
+
+  @override
+  String get commentDeleteTitle => 'حذف التعليق';
+
+  @override
+  String get commentDeleteBody => 'هل تريد حذف هذا التعليق؟';
+
+  @override
+  String get deleteAction => 'حذف';
+
+  @override
+  String get loadingLabel => 'جارٍ التحميل…';
+
+  @override
+  String get adminTabPosts => 'المنشورات';
+
+  @override
+  String get adminPostsCreate => 'منشور جديد';
+
+  @override
+  String get adminPostsEdit => 'تعديل المنشور';
+
+  @override
+  String get adminPostsEmpty => 'لا توجد منشورات';
+
+  @override
+  String get adminPostTypeLabel => 'نوع المنشور';
+
+  @override
+  String get adminPostTypeText => 'نص';
+
+  @override
+  String get adminPostTypeImage => 'صورة';
+
+  @override
+  String get adminPostTypePoll => 'تصويت';
+
+  @override
+  String get adminPostTextLabel => 'النص';
+
+  @override
+  String get adminPostTextHint => 'اكتب محتوى المنشور…';
+
+  @override
+  String get adminPostImageAdd => 'اختيار صورة';
+
+  @override
+  String get adminPostImageChange => 'تغيير الصورة';
+
+  @override
+  String get adminPostImageRemove => 'إزالة الصورة';
+
+  @override
+  String get adminPostImageHint => 'نص اختياري مع الصورة';
+
+  @override
+  String get adminPostPollOptionsLabel => 'خيارات التصويت';
+
+  @override
+  String adminPostPollOptionHint(String n) {
+    return 'خيار $n';
+  }
+
+  @override
+  String get adminPostAddOption => 'إضافة خيار';
+
+  @override
+  String get adminPostPollDuration => 'مدة التصويت';
+
+  @override
+  String get adminPostPollNoEnd => 'بدون نهاية';
+
+  @override
+  String get adminPostPoll1Day => 'يوم';
+
+  @override
+  String get adminPostPoll3Days => '3 أيام';
+
+  @override
+  String get adminPostPoll7Days => '7 أيام';
+
+  @override
+  String get adminPostNotifyUsers => 'إشعار المستخدمين';
+
+  @override
+  String get adminPostNotifyHint => 'يُرسل إشعاراً عند النشر عبر الفحص الدوري.';
+
+  @override
+  String get adminPostPreview => 'معاينة';
+
+  @override
+  String get adminPostHidePreview => 'إخفاء المعاينة';
+
+  @override
+  String get adminPostPublish => 'نشر';
+
+  @override
+  String get adminPostSave => 'حفظ التعديلات';
+
+  @override
+  String get adminPostPinned => 'مثبت';
+
+  @override
+  String get adminPostPin => 'تثبيت';
+
+  @override
+  String get adminPostUnpin => 'إلغاء التثبيت';
+
+  @override
+  String get adminPostDelete => 'حذف';
+
+  @override
+  String get adminPostPollResults => 'نتائج التصويت';
+
+  @override
+  String get adminPostCommentsManage => 'إدارة التعليقات';
+
+  @override
+  String get adminPostOtherAdmin => 'منشور مشرف آخر';
+
+  @override
+  String get adminNotifyPill => 'إشعار';
+
+  @override
+  String get adminUserCommentsBlocked => 'التعليق موقوف';
+
+  @override
+  String get adminActionBlockComments => 'منع التعليق';
+
+  @override
+  String get adminActionUnblockComments => 'إلغاء منع التعليق';
+
+  @override
+  String get adminAuditCreatePost => 'أنشأ منشوراً';
+
+  @override
+  String get adminAuditUpdatePost => 'عدّل منشوراً';
+
+  @override
+  String get adminAuditDeletePost => 'حذف منشوراً';
+
+  @override
+  String get adminAuditPinPost => 'ثبّت منشوراً';
+
+  @override
+  String get adminAuditUnpinPost => 'ألغى تثبيت منشور';
+
+  @override
+  String get adminAuditDeleteComment => 'حذف تعليقاً';
+
+  @override
+  String get adminAuditBlockComments => 'منع مستخدماً من التعليق';
+
+  @override
+  String get adminAuditUnblockComments => 'ألغى منع التعليق';
+
+  @override
+  String get adminAuditSetMinVersion => 'غيّر أقل إصدار مسموح';
+
+  @override
+  String get adminMinVersionTitle => 'التحديث الإجباري';
+
+  @override
+  String get adminMinVersionCurrent => 'أقل إصدار مسموح';
+
+  @override
+  String get adminMinVersionNone => 'لا يوجد حد أدنى';
+
+  @override
+  String get adminMinVersionChoose => 'اختيار الإصدار';
+
+  @override
+  String get adminMinVersionChooseTitle => 'أقل إصدار مسموح';
+
+  @override
+  String get adminMinVersionLatestHint =>
+      'لا يمكن اختيار إصدار أحدث من آخر إصدار منشور.';
+
+  @override
+  String get adminMinVersionConfirmTitle => 'تأكيد أقل إصدار';
+
+  @override
+  String adminMinVersionConfirmBody(String version) {
+    return 'سيُطلب من جميع المستخدمين بإصدار أقدم من $version التحديث فوراً.';
+  }
+
+  @override
+  String get adminMinVersionConfirmBodyNone => 'سيُلغى حد التحديث الإجباري.';
+
+  @override
+  String postNotificationTitle(String author) {
+    return 'منشور جديد من $author';
+  }
+
+  @override
+  String get postNotificationBody => 'افتح الإعلانات لقراءة المنشور.';
+
+  @override
+  String get toastActionDone => 'تم';
+
+  @override
+  String get toastPostCommentBlocked => 'التعليق موقوف لحسابك';
+
+  @override
+  String get toastPostCommentTooFast => 'انتظر 30 ثانية قبل التعليق مرة أخرى';
+
+  @override
+  String get toastPostTextRequired => 'اكتب نص المنشور';
+
+  @override
+  String get toastPostImageRequired => 'اختر صورة للمنشور';
+
+  @override
+  String get toastPostPollInvalid => 'أضف خيارين إلى 4 خيارات غير فارغة';
 }

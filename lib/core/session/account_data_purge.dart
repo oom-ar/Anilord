@@ -29,6 +29,8 @@ abstract final class AccountDataPurge {
     StorageKeys.cardLayout,
     StorageKeys.setupDone,
     StorageKeys.updateDismissedVersion,
+    // A forced-update floor must survive sign-out and offline restarts.
+    StorageKeys.minimumVersion,
     // The sync mode and the device id belong to the device, not the account.
     'sync.mode',
     'sync.deviceId',

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anilord/core/updates/update_logic.dart';
 import 'package:anilord/features/admin/domain/admin_models.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/public_profile/domain/public_profile_models.dart';
@@ -517,6 +518,83 @@ class AdminService {
       targetUsername: targetUsername,
       action: AdminActionType.unbanUser,
       details: '',
+    );
+    await batch.commit();
+  }
+
+  /// Blocks or unblocks commenting for one user. The whole moderation
+  /// document is written so the existing fields stay intact.
+  Future<void> setCommentsBlocked({
+    required AppUser actor,
+    required String targetUid,
+    required String targetUsername,
+    required bool blocked,
+  }) async {
+    final ModerationState current = await _moderationOrEmpty(targetUid);
+    final ModerationState next = current.copyWith(
+      commentsBlocked: blocked,
+      clearCommentsUntil: true,
+      updatedBy: actor.id,
+    );
+    final WriteBatch batch = _firestore.batch();
+    batch.set(_moderation.doc(targetUid), _moderationFields(next, actor.id));
+    _addAudit(
+      batch,
+      actor: actor,
+      targetUid: targetUid,
+      targetUsername: targetUsername,
+      action: blocked
+          ? AdminActionType.blockComments
+          : AdminActionType.unblockComments,
+      details: '',
+    );
+    await batch.commit();
+  }
+
+  /// Reads the forced-update floor from config/app. An empty string means no
+  /// minimum is set.
+  Future<String> loadMinimumVersion() async {
+    final DocumentSnapshot<Map<String, dynamic>> snap = await _firestore
+        .collection('config')
+        .doc('app')
+        .get();
+    final Object? value = snap.data()?['minimumVersion'];
+    return value is String ? value : '';
+  }
+
+  /// Sets the minimum allowed app version. It can never be newer than the
+  /// latest published release; an empty value clears the floor.
+  Future<void> setMinimumVersion({
+    required AppUser actor,
+    required String version,
+    required String latestPublishedVersion,
+  }) async {
+    final String next = version.trim();
+    if (next.isNotEmpty) {
+      if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(next)) {
+        throw ArgumentError.value(version, 'version');
+      }
+      if (latestPublishedVersion.trim().isEmpty ||
+          compareAppVersions(next, latestPublishedVersion.trim()) > 0) {
+        throw ArgumentError.value(version, 'version');
+      }
+    }
+    final WriteBatch batch = _firestore.batch();
+    batch.set(
+      _firestore.collection('config').doc('app'),
+      <String, Object?>{
+        'minimumVersion': next,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'updatedBy': actor.id,
+      },
+    );
+    _addAudit(
+      batch,
+      actor: actor,
+      targetUid: '',
+      targetUsername: '',
+      action: AdminActionType.setMinVersion,
+      details: next.isEmpty ? 'none' : next,
     );
     await batch.commit();
   }

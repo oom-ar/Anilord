@@ -3643,4 +3643,269 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bannedSignOut => 'Sign out';
+
+  @override
+  String get postsTitle => 'Announcements';
+
+  @override
+  String get postsEmpty => 'No posts yet';
+
+  @override
+  String get postShowMore => 'Show more';
+
+  @override
+  String get postPinned => 'Pinned';
+
+  @override
+  String get postPollEnded => 'Poll ended';
+
+  @override
+  String get postPollHint => 'Choose one answer';
+
+  @override
+  String postPollVotes(int count) {
+    return '$count votes';
+  }
+
+  @override
+  String get postLike => 'Like';
+
+  @override
+  String get postComments => 'Comments';
+
+  @override
+  String get postCommentsEmpty => 'No comments';
+
+  @override
+  String get postCommentHint => 'Write a comment…';
+
+  @override
+  String get postCommentSend => 'Send';
+
+  @override
+  String get postCommentBlocked => 'Commenting is blocked for your account.';
+
+  @override
+  String get postDeleteTitle => 'Delete post';
+
+  @override
+  String get postDeleteBody => 'Delete this post permanently?';
+
+  @override
+  String get commentDeleteTitle => 'Delete comment';
+
+  @override
+  String get commentDeleteBody => 'Delete this comment?';
+
+  @override
+  String get deleteAction => 'Delete';
+
+  @override
+  String get loadingLabel => 'Loading…';
+
+  @override
+  String get adminTabPosts => 'Posts';
+
+  @override
+  String get adminPostsCreate => 'New post';
+
+  @override
+  String get adminPostsEdit => 'Edit post';
+
+  @override
+  String get adminPostsEmpty => 'No posts';
+
+  @override
+  String get adminPostTypeLabel => 'Post type';
+
+  @override
+  String get adminPostTypeText => 'Text';
+
+  @override
+  String get adminPostTypeImage => 'Image';
+
+  @override
+  String get adminPostTypePoll => 'Poll';
+
+  @override
+  String get adminPostTextLabel => 'Text';
+
+  @override
+  String get adminPostTextHint => 'Write the post content…';
+
+  @override
+  String get adminPostImageAdd => 'Choose image';
+
+  @override
+  String get adminPostImageChange => 'Change image';
+
+  @override
+  String get adminPostImageRemove => 'Remove image';
+
+  @override
+  String get adminPostImageHint => 'Optional text with the image';
+
+  @override
+  String get adminPostPollOptionsLabel => 'Poll options';
+
+  @override
+  String adminPostPollOptionHint(String n) {
+    return 'Option $n';
+  }
+
+  @override
+  String get adminPostAddOption => 'Add option';
+
+  @override
+  String get adminPostPollDuration => 'Poll duration';
+
+  @override
+  String get adminPostPollNoEnd => 'No end';
+
+  @override
+  String get adminPostPoll1Day => '1 day';
+
+  @override
+  String get adminPostPoll3Days => '3 days';
+
+  @override
+  String get adminPostPoll7Days => '7 days';
+
+  @override
+  String get adminPostNotifyUsers => 'Notify users';
+
+  @override
+  String get adminPostNotifyHint =>
+      'Sends a notification on publish through the periodic check.';
+
+  @override
+  String get adminPostPreview => 'Preview';
+
+  @override
+  String get adminPostHidePreview => 'Hide preview';
+
+  @override
+  String get adminPostPublish => 'Publish';
+
+  @override
+  String get adminPostSave => 'Save changes';
+
+  @override
+  String get adminPostPinned => 'Pinned';
+
+  @override
+  String get adminPostPin => 'Pin';
+
+  @override
+  String get adminPostUnpin => 'Unpin';
+
+  @override
+  String get adminPostDelete => 'Delete';
+
+  @override
+  String get adminPostPollResults => 'Poll results';
+
+  @override
+  String get adminPostCommentsManage => 'Manage comments';
+
+  @override
+  String get adminPostOtherAdmin => 'Post by another admin';
+
+  @override
+  String get adminNotifyPill => 'Notify';
+
+  @override
+  String get adminUserCommentsBlocked => 'Commenting blocked';
+
+  @override
+  String get adminActionBlockComments => 'Block comments';
+
+  @override
+  String get adminActionUnblockComments => 'Unblock comments';
+
+  @override
+  String get adminAuditCreatePost => 'Created a post';
+
+  @override
+  String get adminAuditUpdatePost => 'Updated a post';
+
+  @override
+  String get adminAuditDeletePost => 'Deleted a post';
+
+  @override
+  String get adminAuditPinPost => 'Pinned a post';
+
+  @override
+  String get adminAuditUnpinPost => 'Unpinned a post';
+
+  @override
+  String get adminAuditDeleteComment => 'Deleted a comment';
+
+  @override
+  String get adminAuditBlockComments => 'Blocked a user from commenting';
+
+  @override
+  String get adminAuditUnblockComments => 'Unblocked commenting';
+
+  @override
+  String get adminAuditSetMinVersion => 'Changed the minimum allowed version';
+
+  @override
+  String get adminMinVersionTitle => 'Forced update';
+
+  @override
+  String get adminMinVersionCurrent => 'Minimum allowed version';
+
+  @override
+  String get adminMinVersionNone => 'No minimum';
+
+  @override
+  String get adminMinVersionChoose => 'Choose version';
+
+  @override
+  String get adminMinVersionChooseTitle => 'Minimum allowed version';
+
+  @override
+  String get adminMinVersionLatestHint =>
+      'You cannot choose a version newer than the latest published release.';
+
+  @override
+  String get adminMinVersionConfirmTitle => 'Confirm minimum version';
+
+  @override
+  String adminMinVersionConfirmBody(String version) {
+    return 'All users on a version older than $version will be asked to update immediately.';
+  }
+
+  @override
+  String get adminMinVersionConfirmBodyNone =>
+      'The forced update floor will be removed.';
+
+  @override
+  String postNotificationTitle(String author) {
+    return 'New post from $author';
+  }
+
+  @override
+  String get postNotificationBody => 'Open announcements to read the post.';
+
+  @override
+  String get toastActionDone => 'Done';
+
+  @override
+  String get toastPostCommentBlocked =>
+      'Commenting is blocked for your account';
+
+  @override
+  String get toastPostCommentTooFast =>
+      'Wait 30 seconds before commenting again';
+
+  @override
+  String get toastPostTextRequired => 'Write the post text';
+
+  @override
+  String get toastPostImageRequired => 'Choose an image for the post';
+
+  @override
+  String get toastPostPollInvalid => 'Add 2 to 4 non-empty options';
 }

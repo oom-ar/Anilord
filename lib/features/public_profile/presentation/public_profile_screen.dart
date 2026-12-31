@@ -16,6 +16,7 @@ import 'package:anilord/features/admin/presentation/report_problem_sheet.dart';
 import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
+import 'package:anilord/features/posts/presentation/post_widgets.dart';
 import 'package:anilord/features/public_profile/data/public_profile_images.dart';
 import 'package:anilord/features/public_profile/data/public_profile_providers.dart';
 import 'package:anilord/features/public_profile/data/public_profile_service.dart';
@@ -61,12 +62,6 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
   }
 
   Future<void> _load() async {
-    final AppUser user =
-        ref.read(authControllerProvider).asData?.value ?? const AppUser.guest();
-    if (user.isGuest) {
-      if (mounted) setState(() => _loading = false);
-      return;
-    }
     final String uid = widget.uid;
     _loadedUid = uid;
     if (mounted) {
@@ -130,16 +125,6 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         bottom: false,
         child: Builder(
           builder: (BuildContext context) {
-            if (user.isGuest) {
-              return Center(
-                child: AppEmptyState(
-                  icon: AppIcons.lockSimple,
-                  message: l10n.publicSignInRequired,
-                  actionLabel: l10n.signInAction,
-                  onAction: () => context.push(AppRoutes.signIn),
-                ),
-              );
-            }
             if (_loading) {
               return const Center(
                 child: SizedBox(
@@ -162,6 +147,16 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
             final PublicPageData? data = _data;
             final PublicProfile? profile = data?.profile;
             if (data == null || data.closed || profile == null) {
+              if (user.isGuest) {
+                return Center(
+                  child: AppEmptyState(
+                    icon: AppIcons.lockSimple,
+                    message: l10n.publicSignInRequired,
+                    actionLabel: l10n.signInAction,
+                    onAction: () => context.push(AppRoutes.signIn),
+                  ),
+                );
+              }
               return Center(
                 child: AppEmptyState(
                   icon: AppIcons.eyeSlash,
@@ -169,9 +164,11 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                 ),
               );
             }
-            final bool profileIsAdmin = adminUids == null
+            final bool profileIsAdmin = user.isGuest
                 ? data.isAdmin
-                : adminUids.contains(widget.uid);
+                : (adminUids == null
+                      ? data.isAdmin
+                      : adminUids.contains(widget.uid));
             return RefreshIndicator(
               onRefresh: _load,
               child: LayoutBuilder(
@@ -394,6 +391,12 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                               )
                             else
                               _favoritesGrid(context, data.favorites),
+                          ],
+                          if (profileIsAdmin) ...<Widget>[
+                            const SizedBox(height: AppSpacing.lg),
+                            _sectionTitle(context, l10n.postsTitle),
+                            const SizedBox(height: AppSpacing.sm),
+                            AdminPostsSection(authorUid: widget.uid),
                           ],
                         ],
                       ),

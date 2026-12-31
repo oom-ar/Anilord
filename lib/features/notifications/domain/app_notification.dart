@@ -7,6 +7,7 @@ enum AppNotificationKind {
   downloadDone,
   downloadFailed,
   reportReply,
+  adminPost,
 }
 
 /// One row of the in-app notifications centre.

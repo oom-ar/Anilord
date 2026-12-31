@@ -89,6 +89,12 @@ enum ToastKey {
   deviceSignedOut,
   deviceSignOutRequested,
   wipeDone,
+  actionDone,
+  postCommentBlocked,
+  postCommentTooFast,
+  postTextRequired,
+  postImageRequired,
+  postPollInvalid,
 }
 
 /// A catalog key with its optional single placeholder value.
@@ -200,6 +206,12 @@ String toastMessageText(AppLocalizations l10n, ToastMessage message) {
     ToastKey.deviceSignedOut => l10n.toastDeviceSignedOut,
     ToastKey.deviceSignOutRequested => l10n.toastDeviceSignOutRequested,
     ToastKey.wipeDone => l10n.toastWipeDone,
+    ToastKey.actionDone => l10n.toastActionDone,
+    ToastKey.postCommentBlocked => l10n.toastPostCommentBlocked,
+    ToastKey.postCommentTooFast => l10n.toastPostCommentTooFast,
+    ToastKey.postTextRequired => l10n.toastPostTextRequired,
+    ToastKey.postImageRequired => l10n.toastPostImageRequired,
+    ToastKey.postPollInvalid => l10n.toastPostPollInvalid,
   };
 }
 

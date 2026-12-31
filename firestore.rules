@@ -375,11 +375,88 @@ service cloud.firestore {
           && data.action in [
                'hide_user', 'unhide_user', 'clear_avatar', 'clear_bio',
                'clear_cover', 'ban_user', 'unban_user', 'report_status',
-               'report_reply'
+               'report_reply', 'create_post', 'update_post', 'delete_post',
+               'pin_post', 'unpin_post', 'delete_comment', 'block_comments',
+               'unblock_comments', 'set_min_version'
              ]
           && validString(data.reportId, 0, 128)
           && validString(data.details, 0, 500)
           && atServerTime(data.createdAt);
+    }
+
+    // ------------------------------------------------- admin posts and config
+
+    function validSemver(value) {
+      return value is string
+          && value.size() >= 5
+          && value.size() <= 20
+          && value.matches('^[0-9]+[.][0-9]+[.][0-9]+$');
+    }
+
+    function postKeys() {
+      return [
+        'authorUid', 'authorUsername', 'authorDisplayName', 'authorAvatar',
+        'type', 'text', 'pollOptions', 'pollEndsAt', 'pinned', 'notifyUsers',
+        'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+    }
+
+    function validPollOptions(value, count) {
+      return value is list
+          && value.size() == count
+          && value[0] is string && value[0].size() >= 1 && value[0].size() <= 80
+          && value[1] is string && value[1].size() >= 1 && value[1].size() <= 80
+          && (count < 3
+              || (value[2] is string && value[2].size() >= 1 && value[2].size() <= 80))
+          && (count < 4
+              || (value[3] is string && value[3].size() >= 1 && value[3].size() <= 80));
+    }
+
+    function validAdminPostFields(data) {
+      return data.keys().hasOnly(postKeys())
+          && data.keys().hasAll(postKeys())
+          && data.size() == 13
+          && data.authorUid == request.auth.uid
+          && exists(/databases/$(database)/documents/admins/$(data.authorUid))
+          && validString(data.authorUsername, 1, 20)
+          && validString(data.authorDisplayName, 0, 60)
+          && validPublicAvatar(data.authorAvatar)
+          && data.type in ['text', 'image', 'poll']
+          && validString(data.text, 0, 2000)
+          && (data.type != 'text' || validString(data.text, 1, 2000))
+          && (data.type == 'poll'
+              ? (data.pollOptions is list
+                  && data.pollOptions.size() >= 2
+                  && data.pollOptions.size() <= 4
+                  && validPollOptions(data.pollOptions, data.pollOptions.size())
+                  && (data.pollEndsAt == null || data.pollEndsAt is timestamp))
+              : data.pollOptions == [] && data.pollEndsAt == null)
+          && data.pinned is bool
+          && data.notifyUsers is bool
+          && data.schemaVersion is int
+          && data.schemaVersion == 1;
+    }
+
+    function validCommentFields(data) {
+      return data.keys().hasOnly([
+               'uid', 'username', 'displayName', 'avatar', 'text', 'createdAt'
+             ])
+          && data.keys().hasAll([
+               'uid', 'username', 'displayName', 'avatar', 'text', 'createdAt'
+             ])
+          && data.size() == 6
+          && data.uid == request.auth.uid
+          && validString(data.username, 1, 20)
+          && validString(data.displayName, 0, 60)
+          && validPublicAvatar(data.avatar)
+          && validString(data.text, 1, 300)
+          && atServerTime(data.createdAt);
+    }
+
+    function cooldownReady(uid) {
+      return getAfter(/databases/$(database)/documents/commentCooldown/$(uid)).data.uid == uid
+          && getAfter(/databases/$(database)/documents/commentCooldown/$(uid)).data.lastCommentAt == request.time
+          && getAfter(/databases/$(database)/documents/commentCooldown/$(uid)).data.updatedAt == request.time;
     }
 
     // ---------------------------------------------------------- library
@@ -1077,12 +1154,14 @@ service cloud.firestore {
     // an admin may only hide it or clear an offensive photo or bio. hidden is
     // never user-writable; admin profiles stay readable even when invisible.
     match /publicProfiles/{uid} {
-      allow get: if signedIn()
-          && (resource == null
-              || isOwner(uid)
-              || isAdmin()
-              || exists(/databases/$(database)/documents/admins/$(uid))
-              || (resource.data.visible == true && resource.data.hidden == false));
+      // Guests may read an admin's public page; other public profiles stay
+      // for signed-in viewers.
+      allow get: if exists(/databases/$(database)/documents/admins/$(uid))
+          || (signedIn()
+              && (resource == null
+                  || isOwner(uid)
+                  || isAdmin()
+                  || (resource.data.visible == true && resource.data.hidden == false)));
       allow list: if signedIn()
           && (isAdmin()
               || (resource.data.visible == true && resource.data.hidden == false));
@@ -1121,10 +1200,11 @@ service cloud.firestore {
 
       // The cover lives in its own document so the profile stays light.
       match /cover/{docId} {
-        allow get, list: if signedIn()
-            && (isOwner(uid)
-                || exists(/databases/$(database)/documents/admins/$(uid))
-                || publicProfileIsListed(uid));
+        allow get, list: if exists(/databases/$(database)/documents/admins/$(uid))
+            || (signedIn()
+                && (isOwner(uid)
+                    || isAdmin()
+                    || publicProfileIsListed(uid)));
         allow create, update: if isOwner(uid)
             && !userBanned(uid)
             && !moderationCleared(uid, 'coverCleared')
@@ -1145,10 +1225,11 @@ service cloud.firestore {
       // Public favourites: selected library titles, no adult works, no source
       // names and no private fields.
       match /favorites/{favId} {
-        allow get, list: if signedIn()
-            && (isOwner(uid)
-                || exists(/databases/$(database)/documents/admins/$(uid))
-                || publicProfileIsListed(uid));
+        allow get, list: if exists(/databases/$(database)/documents/admins/$(uid))
+            || (signedIn()
+                && (isOwner(uid)
+                    || isAdmin()
+                    || publicProfileIsListed(uid)));
         allow create, update: if isOwner(uid)
             && !userBanned(uid)
             && request.resource.data.keys().hasOnly([
@@ -1259,6 +1340,140 @@ service cloud.firestore {
       allow get, list: if isAdmin();
       allow create: if isAdmin() && validAdminAction(request.resource.data);
       allow update, delete: if false;
+    }
+
+    // Admin posts: public to everyone including guests, written only by the
+    // admin who owns the post. Likes, comments and poll votes live in
+    // subcollections so every counter can use an aggregate count.
+    match /adminPosts/{postId} {
+      allow get, list: if true;
+      allow create: if isAdmin()
+          && validAdminPostFields(request.resource.data)
+          && atServerTime(request.resource.data.createdAt)
+          && atServerTime(request.resource.data.updatedAt);
+      allow update: if isAdmin()
+          && resource.data.authorUid == request.auth.uid
+          && validAdminPostFields(request.resource.data)
+          && request.resource.data.authorUid == resource.data.authorUid
+          && request.resource.data.authorUsername == resource.data.authorUsername
+          && request.resource.data.authorDisplayName == resource.data.authorDisplayName
+          && request.resource.data.authorAvatar == resource.data.authorAvatar
+          && request.resource.data.notifyUsers == resource.data.notifyUsers
+          && request.resource.data.createdAt == resource.data.createdAt
+          && atServerTime(request.resource.data.updatedAt);
+      allow delete: if isAdmin() && resource.data.authorUid == request.auth.uid;
+
+      // The post image lives in one separate document to keep posts light.
+      match /media/{mediaId} {
+        allow get, list: if true;
+        allow create, update: if isAdmin()
+            && mediaId == 'main'
+            && getAfter(/databases/$(database)/documents/adminPosts/$(postId)).data.authorUid == request.auth.uid
+            && request.resource.data.keys().hasOnly(['data', 'updatedAt'])
+            && request.resource.data.keys().hasAll(['data', 'updatedAt'])
+            && request.resource.data.size() == 2
+            && request.resource.data.data is string
+            && request.resource.data.data.size() >= 1
+            && request.resource.data.data.size() <= 700000
+            && request.resource.data.data.matches('^data:image/(jpeg|png|webp);base64,.*')
+            && atServerTime(request.resource.data.updatedAt);
+        allow delete: if isAdmin()
+            && exists(/databases/$(database)/documents/adminPosts/$(postId))
+            && get(/databases/$(database)/documents/adminPosts/$(postId)).data.authorUid == request.auth.uid;
+      }
+
+      // One like per account: create and delete by the owner, no update.
+      match /likes/{uid} {
+        allow get, list: if true;
+        allow create: if signedIn()
+            && !userBanned(uid)
+            && uid == request.auth.uid
+            && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+            && request.resource.data.keys().hasAll(['uid', 'createdAt'])
+            && request.resource.data.size() == 2
+            && request.resource.data.uid == uid
+            && atServerTime(request.resource.data.createdAt);
+        allow delete: if signedIn() && uid == request.auth.uid;
+        allow update: if false;
+      }
+
+      // One vote per account and option, only while the poll is open.
+      match /votes/{uid} {
+        allow get, list: if true;
+        allow create: if signedIn()
+            && !userBanned(uid)
+            && uid == request.auth.uid
+            && request.resource.data.keys().hasOnly(['uid', 'optionIndex', 'createdAt'])
+            && request.resource.data.keys().hasAll(['uid', 'optionIndex', 'createdAt'])
+            && request.resource.data.size() == 3
+            && request.resource.data.uid == uid
+            && request.resource.data.optionIndex is int
+            && request.resource.data.optionIndex >= 0
+            && request.resource.data.optionIndex < 4
+            && request.resource.data.optionIndex < get(/databases/$(database)/documents/adminPosts/$(postId)).data.pollOptions.size()
+            && get(/databases/$(database)/documents/adminPosts/$(postId)).data.type == 'poll'
+            && (get(/databases/$(database)/documents/adminPosts/$(postId)).data.pollEndsAt == null
+                || get(/databases/$(database)/documents/adminPosts/$(postId)).data.pollEndsAt > request.time)
+            && atServerTime(request.resource.data.createdAt);
+        allow update, delete: if false;
+      }
+
+      // Comments: signed-in, not banned, not blocked from commenting and at
+      // most one every 30 seconds through the cooldown document.
+      match /comments/{commentId} {
+        allow get, list: if true;
+        allow create: if signedIn()
+            && !userBanned(request.auth.uid)
+            && commentsAllowed(request.auth.uid)
+            && validCommentFields(request.resource.data)
+            && cooldownReady(request.auth.uid);
+        allow update: if false;
+        allow delete: if signedIn()
+            && (resource.data.uid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // One comment per 30 seconds per account. The comment create rule requires
+    // this document updated in the same commit, so the limit cannot be skipped.
+    match /commentCooldown/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create: if isOwner(uid)
+          && !userBanned(uid)
+          && request.resource.data.keys().hasOnly(['uid', 'lastCommentAt', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['uid', 'lastCommentAt', 'updatedAt'])
+          && request.resource.data.size() == 3
+          && request.resource.data.uid == uid
+          && atServerTime(request.resource.data.lastCommentAt)
+          && atServerTime(request.resource.data.updatedAt);
+      allow update: if isOwner(uid)
+          && !userBanned(uid)
+          && request.resource.data.keys().hasOnly(['uid', 'lastCommentAt', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['uid', 'lastCommentAt', 'updatedAt'])
+          && request.resource.data.size() == 3
+          && request.resource.data.uid == uid
+          && request.resource.data.lastCommentAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.time.toMillis() - resource.data.lastCommentAt.toMillis() >= 30000;
+      allow delete: if false;
+    }
+
+    // The forced-update floor. Everyone including guests reads it; only an
+    // admin writes it, and only as a valid semantic version or empty.
+    match /config/{docId} {
+      allow get: if docId == 'app';
+      allow list: if false;
+      allow create, update: if docId == 'app'
+          && isAdmin()
+          && request.resource.data.keys().hasOnly(['minimumVersion', 'updatedAt', 'updatedBy'])
+          && request.resource.data.keys().hasAll(['minimumVersion', 'updatedAt', 'updatedBy'])
+          && request.resource.data.size() == 3
+          && request.resource.data.minimumVersion is string
+          && (request.resource.data.minimumVersion == ''
+              || validSemver(request.resource.data.minimumVersion))
+          && atServerTime(request.resource.data.updatedAt)
+          && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
     }
 
     // One winner per ended week. Only an admin account creates it, once, and
