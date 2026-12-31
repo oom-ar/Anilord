@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:anilord/core/session/session_providers.dart';
+import 'package:anilord/core/startup/backend.dart';
+import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/features/admin/data/admin_service.dart';
 import 'package:anilord/features/admin/domain/admin_models.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
@@ -9,10 +11,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final adminServiceProvider = Provider<AdminService>((ref) {
   ref.watch(sessionScopeProvider);
-  return AdminService();
+  backendReadyOf(ref);
+  return AdminService(firestore: Backend.firestoreOrNull);
 });
 
 AppUser? _account(Ref ref) {
+  // Without Firebase no admin stream is opened; the readiness watch rebuilds
+  // every provider as soon as the backend starts.
+  if (!backendReadyOf(ref)) return null;
   final AppUser? user = ref.watch(authControllerProvider).asData?.value;
   if (user == null || user.isGuest) return null;
   return user;

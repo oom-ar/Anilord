@@ -9,6 +9,7 @@ import 'package:anilord/core/settings/removed_source_migration.dart';
 import 'package:anilord/core/sources/providers.dart';
 import 'package:anilord/core/sources/support/cover_placeholder.dart';
 import 'package:anilord/core/startup/app_bootstrap.dart';
+import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/core/startup/startup_guard.dart';
 import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/core/system/night_mode.dart';
@@ -29,7 +30,6 @@ import 'package:anilord/features/notifications/domain/notification_preferences.d
 import 'package:anilord/features/watch_stats/data/hive_watch_stats_repository.dart';
 import 'package:anilord/features/watch_stats/data/watch_stats_providers.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -38,34 +38,26 @@ import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-bool _crashlyticsReady = false;
-
 Future<void> main() async {
-  // A failing frame shows the calm placeholder instead of the red screen.
-  ErrorWidget.builder = (FlutterErrorDetails details) =>
-      const AppErrorFallback();
-
-  if (kReleaseMode) {
-    FlutterError.onError = (FlutterErrorDetails details) {
-      if (_crashlyticsReady) {
-        FirebaseCrashlytics.instance.recordFlutterFatalError(details);
-      }
-      FlutterError.presentError(details);
-    };
-    PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-      if (_crashlyticsReady) {
-        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-      }
+  // A failing frame shows the error panel instead of the red screen. Every
+  // error is reported through the one gateway, which queues it for Crashlytics
+  // even when Firebase has not started yet.
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    Backend.recordFlutterError(details);
+    return const AppErrorFallback();
+  };
+  FlutterError.onError = (FlutterErrorDetails details) {
+    Backend.recordFlutterError(details);
+    FlutterError.presentError(details);
+  };
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    Backend.recordError(error, stack, fatal: true);
+    if (!kReleaseMode) {
+      // Debug builds still print through the zone handler.
       return true;
-    };
-  } else {
-    FlutterError.onError = (FlutterErrorDetails details) {
-      FlutterError.presentError(details);
-    };
-    PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-      return true;
-    };
-  }
+    }
+    return true;
+  };
 
   final WidgetsBinding binding = WidgetsFlutterBinding.ensureInitialized();
   // Keep the native launch window on screen until the first Flutter frame can
@@ -100,6 +92,7 @@ Future<void> main() async {
   // is created.
   final BackendBootstrap backend = BackendBootstrap(
     () => _initializeBackend(startup, contentGate),
+    retry: _retryBackend,
   );
   final Future<void> storageReady = bootstrap.startStorage();
   final ProviderContainer container = ProviderContainer(
@@ -211,10 +204,36 @@ Future<void> _initializeBackend(
   // native initialisation never delays the splash or the first frame.
   await contentGate.whenShown;
   final Object? firebase = await startup.step<Object?>('firebase', () async {
-    await Firebase.initializeApp();
+    if (!await _initFirebase()) {
+      throw StateError('firebase not ready');
+    }
     return true;
   }, timeout: const Duration(seconds: 6));
-  _crashlyticsReady = firebase != null;
+  if (firebase != null) {
+    unawaited(Backend.onCrashlyticsReady());
+  }
+}
+
+/// Starts Firebase with a hard time limit. Never throws; true when ready.
+Future<bool> _initFirebase() async {
+  try {
+    await Firebase.initializeApp().timeout(const Duration(seconds: 6));
+  } on Object catch (error, stack) {
+    if (!Backend.isReady) {
+      Backend.recordError(error, stack);
+      return false;
+    }
+  }
+  return Backend.isReady;
+}
+
+/// One more attempt, requested by the readiness watcher after a failed or
+/// slow start. The app stays usable without Firebase meanwhile.
+Future<bool> _retryBackend() async {
+  if (Backend.isReady) return true;
+  if (!await _initFirebase()) return false;
+  unawaited(Backend.onCrashlyticsReady());
+  return true;
 }
 
 /// Warms the downloader when the foreground service started this process

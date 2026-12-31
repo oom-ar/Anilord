@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:anilord/core/settings/adult_content.dart';
+import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/library/domain/library_entry.dart';
 import 'package:anilord/features/library/domain/library_repository.dart';
@@ -91,17 +92,19 @@ class LeaderboardLoadResult {
 
 class PublicProfileService {
   PublicProfileService(
-    this._firestore,
+    FirebaseFirestore? firestore,
     this._library,
     this._stats, {
     required SharedPreferences preferences,
     Future<String> Function(String)? avatarCompressor,
     DateTime Function()? clock,
-  }) : _prefs = preferences,
+  }) : _providedFirestore = firestore,
+       _prefs = preferences,
        _avatarCompressor = avatarCompressor ?? compressAvatarThumbnail,
        _clock = clock ?? DateTime.now;
 
-  final FirebaseFirestore _firestore;
+  final FirebaseFirestore? _providedFirestore;
+  FirebaseFirestore get _firestore => _providedFirestore ?? Backend.firestore;
   final LibraryRepository _library;
   final WatchStatsRepository _stats;
   final SharedPreferences _prefs;
@@ -523,7 +526,7 @@ class PublicProfileService {
     );
     bool isAdminProfile = false;
     bool viewerIsAdmin = false;
-    final User? viewer = FirebaseAuth.instance.currentUser;
+    final User? viewer = Backend.authOrNull?.currentUser;
     if (viewer == null) {
       // The rules let a guest read only an admin's public page, so a
       // successful profile read without a session means it is an admin page.

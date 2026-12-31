@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:anilord/core/session/session_providers.dart';
+import 'package:anilord/core/startup/backend.dart';
+import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/game/domain/game_catalog.dart';
@@ -262,10 +264,13 @@ class GameService {
   GameService({
     FirebaseFirestore? firestore,
     DateTime Function()? clock,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+  }) : _provided = firestore,
        _clock = clock ?? DateTime.now;
 
-  final FirebaseFirestore _firestore;
+  /// Null means "use the ready backend when a method runs", so building the
+  /// service never touches Firebase.
+  final FirebaseFirestore? _provided;
+  FirebaseFirestore get _firestore => _provided ?? Backend.firestore;
   final DateTime Function() _clock;
 
   DocumentReference<Map<String, dynamic>> walletRef(String uid) =>
@@ -991,21 +996,27 @@ class _Delta {
 /// Riverpod wiring for the game feature.
 final gameServiceProvider = Provider<GameService>((Ref ref) {
   ref.watch(sessionScopeProvider);
-  return GameService();
+  backendReadyOf(ref);
+  return GameService(firestore: Backend.firestoreOrNull);
 });
 
 Duration? _noRetry(int retryCount, Object error) => null;
 
 AppUser? _realAccount(Ref ref) {
+  // Without Firebase no game stream is opened; the readiness watch rebuilds
+  // every provider as soon as the backend starts.
+  if (!backendReadyOf(ref)) return null;
   final AppUser? user = ref.watch(authControllerProvider).asData?.value;
   if (user == null || user.isGuest) return null;
   return user;
 }
 
-final gameCatalogProvider = FutureProvider<GameCatalogData>(
-  (Ref ref) => ref.watch(gameServiceProvider).fetchCatalog(),
-  retry: _noRetry,
-);
+final gameCatalogProvider = FutureProvider<GameCatalogData>((Ref ref) async {
+  if (!backendReadyOf(ref)) {
+    throw const GameCatalogMissing();
+  }
+  return ref.watch(gameServiceProvider).fetchCatalog();
+}, retry: _noRetry);
 
 final gameWalletProvider = StreamProvider<GameWallet>((Ref ref) {
   final AppUser? user = _realAccount(ref);

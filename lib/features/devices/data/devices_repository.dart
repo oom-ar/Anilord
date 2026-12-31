@@ -1,17 +1,21 @@
+import 'package:anilord/core/startup/backend.dart';
+import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/features/devices/domain/account_device.dart';
 import 'package:anilord/features/sync/data/sync_firestore.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-final devicesRepositoryProvider = Provider<DevicesRepository>(
-  (ref) => DevicesRepository(FirebaseFirestore.instance),
-);
+final devicesRepositoryProvider = Provider<DevicesRepository>((ref) {
+  backendReadyOf(ref);
+  return DevicesRepository(Backend.firestoreOrNull);
+});
 
 /// Reads and writes the account's device documents.
 class DevicesRepository {
-  DevicesRepository(this._firestore);
+  DevicesRepository(this._provided);
 
-  final FirebaseFirestore _firestore;
+  final FirebaseFirestore? _provided;
+  FirebaseFirestore get _firestore => _provided ?? Backend.firestore;
 
   CollectionReference<Map<String, dynamic>> _devices(String uid) =>
       _firestore.collection('users/$uid/devices');
@@ -63,6 +67,9 @@ class DevicesRepository {
   }
 
   Stream<List<AccountDevice>> watchAll(String uid) {
+    if (_provided == null && !Backend.isReady) {
+      return Stream<List<AccountDevice>>.value(const <AccountDevice>[]);
+    }
     return _devices(uid).snapshots().map((
       QuerySnapshot<Map<String, dynamic>> snap,
     ) {
@@ -84,6 +91,9 @@ class DevicesRepository {
   }
 
   Stream<AccountDevice?> watchOne(String uid, String deviceId) {
+    if (_provided == null && !Backend.isReady) {
+      return Stream<AccountDevice?>.value(null);
+    }
     return _device(uid, deviceId).snapshots().map(_parse);
   }
 

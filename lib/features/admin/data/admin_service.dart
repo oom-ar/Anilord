@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/core/updates/update_logic.dart';
 import 'package:anilord/features/admin/domain/admin_models.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
@@ -18,10 +19,13 @@ class AdminService {
   AdminService({
     FirebaseFirestore? firestore,
     DateTime Function()? clock,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+  }) : _provided = firestore,
        _clock = clock ?? DateTime.now;
 
-  final FirebaseFirestore _firestore;
+  /// Null means "use the ready backend when a method runs", so building the
+  /// service never touches Firebase.
+  final FirebaseFirestore? _provided;
+  FirebaseFirestore get _firestore => _provided ?? Backend.firestore;
   final DateTime Function() _clock;
 
   CollectionReference<Map<String, dynamic>> get _admins =>

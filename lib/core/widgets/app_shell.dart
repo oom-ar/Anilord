@@ -50,6 +50,9 @@ class _AppShellState extends ConsumerState<AppShell>
   };
   GoRouter? _router;
 
+  static int _shellGeneration = 0;
+  int _shellToken = 0;
+
   late final AnimationController _dockController;
   final DockVisibilityMachine _dockMachine = DockVisibilityMachine();
   bool _selecting = false;
@@ -58,6 +61,7 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   void initState() {
     super.initState();
+    _shellToken = ++_shellGeneration;
     _dockController = AnimationController(
       vsync: this,
       duration: AppDurations.normal,
@@ -65,6 +69,9 @@ class _AppShellState extends ConsumerState<AppShell>
     );
     WidgetsBinding.instance.addObserver(this);
     _dockController.addListener(_publishDock);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _publishDock();
+    });
     ref.listenManual<int>(selectionModeProvider, (int? previous, int next) {
       final bool selecting = next > 0;
       if (selecting == _selecting) return;
@@ -146,8 +153,12 @@ class _AppShellState extends ConsumerState<AppShell>
     WidgetsBinding.instance.removeObserver(this);
     _router?.routerDelegate.removeListener(_publishLocation);
     _dockController.removeListener(_publishDock);
-    AppToastDock.visibility.value = 0;
-    AppToastDock.tabActive.value = false;
+    final int token = _shellToken;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_shellToken != token) return;
+      AppToastDock.visibility.value = 0;
+      AppToastDock.tabActive.value = false;
+    });
     _dockController.dispose();
     super.dispose();
   }

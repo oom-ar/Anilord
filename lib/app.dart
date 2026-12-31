@@ -15,6 +15,8 @@ import 'package:anilord/core/sources/anime_repository.dart';
 import 'package:anilord/core/sources/config/source_config_provider.dart';
 import 'package:anilord/core/sources/providers.dart';
 import 'package:anilord/core/sources/support/cover_placeholder.dart';
+import 'package:anilord/core/startup/backend.dart';
+import 'package:anilord/core/startup/backend_readiness_keeper.dart';
 import 'package:anilord/core/system/connectivity_status.dart';
 import 'package:anilord/core/system/launcher_icon_scheduler.dart';
 import 'package:anilord/core/system/night_mode.dart';
@@ -25,6 +27,7 @@ import 'package:anilord/core/theme/theme_controller.dart';
 import 'package:anilord/core/updates/app_update.dart';
 import 'package:anilord/core/updates/app_update_download.dart';
 import 'package:anilord/core/updates/update_center.dart';
+import 'package:anilord/core/updates/update_config_sync.dart';
 import 'package:anilord/core/updates/update_download.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_offline_strip.dart';
@@ -112,8 +115,8 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       _syncOnResume();
       final AppUser? publicUser = _publicProfileUser();
       if (publicUser != null) {
-        unawaited(
-          ref.read(publicProfileServiceProvider).onAppOpen(publicUser),
+        _sideEffect(
+          () => ref.read(publicProfileServiceProvider).onAppOpen(publicUser),
         );
       }
       // A launch that lasted for hours still gets the newest episodes, instead
@@ -134,12 +137,12 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
         // Nothing to flush before the content stack exists.
       }
       if (_hasAccount()) {
-        unawaited(ref.read(syncServiceProvider).onBackground());
+        _sideEffect(() => ref.read(syncServiceProvider).onBackground());
       }
       final AppUser? publicUser = _publicProfileUser();
       if (publicUser != null) {
-        unawaited(
-          ref.read(publicProfileServiceProvider).onBackground(publicUser),
+        _sideEffect(
+          () => ref.read(publicProfileServiceProvider).onBackground(publicUser),
         );
       }
     },
@@ -157,6 +160,20 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
     return user != null && !user.isGuest && user.emailVerified;
   }
 
+  /// Runs a background side effect that depends on Firebase or on the update
+  /// state. A failure is reported, never allowed to escape into the UI.
+  void _sideEffect(Future<void> Function() action) {
+    try {
+      unawaited(
+        action().catchError((Object error, StackTrace stack) {
+          Backend.recordError(error, stack);
+        }),
+      );
+    } on Object catch (error, stack) {
+      Backend.recordError(error, stack);
+    }
+  }
+
   /// Resume only flushes dirty items and reattaches listeners with the
   /// stored cursor. It never reads a collection.
   void _syncOnResume() {
@@ -166,7 +183,7 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       ref.read(sharedPreferencesProvider).getString(SyncModeX.preferenceKey),
     );
     if (mode.isOff) return;
-    unawaited(ref.read(syncServiceProvider).onResume());
+    _sideEffect(() => ref.read(syncServiceProvider).onResume());
   }
 
   @override
@@ -213,8 +230,8 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
           _syncedUserId = null;
           _syncedMode = null;
           _verifiedSynced = false;
-          unawaited(ref.read(syncServiceProvider).detach());
-          unawaited(SyncScheduler.apply(SyncMode.off));
+          _sideEffect(() => ref.read(syncServiceProvider).detach());
+          _sideEffect(() => SyncScheduler.apply(SyncMode.off));
         }
         return;
       }
@@ -222,7 +239,9 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
         ref.read(sharedPreferencesProvider).getString(SyncModeX.preferenceKey),
       );
       if (user.username != null && user.username!.isNotEmpty) {
-        unawaited(ref.read(publicProfileServiceProvider).onAppOpen(user));
+        _sideEffect(
+          () => ref.read(publicProfileServiceProvider).onAppOpen(user),
+        );
       }
       if (_syncedUserId == user.id && _syncedMode == mode) {
         // The account data only becomes readable after the address is
@@ -230,8 +249,8 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
         // that moment instead of waiting for the next start.
         if (user.emailVerified && !_verifiedSynced) {
           _verifiedSynced = true;
-          unawaited(
-            ref
+          _sideEffect(
+            () => ref
                 .read(syncServiceProvider)
                 .attach(user.id, enabled: true, mode: mode, verified: true),
           );
@@ -241,8 +260,8 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
       _syncedUserId = user.id;
       _syncedMode = mode;
       _verifiedSynced = user.emailVerified;
-      unawaited(
-        ref
+      _sideEffect(
+        () => ref
             .read(syncServiceProvider)
             .attach(
               user.id,
@@ -251,12 +270,14 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
               verified: user.emailVerified,
             ),
       );
-      unawaited(SyncScheduler.apply(mode));
+      _sideEffect(() => SyncScheduler.apply(mode));
     });
     _publicProfileTimer = Timer.periodic(kPublicSyncInterval, (_) {
       final AppUser? user = _publicProfileUser();
       if (user == null) return;
-      unawaited(ref.read(publicProfileServiceProvider).syncIfDue(user));
+      _sideEffect(
+        () => ref.read(publicProfileServiceProvider).syncIfDue(user),
+      );
     });
     notificationIntent.addListener(_openNotification);
     downloadNotificationIntent.addListener(_applyDownloadIntent);
@@ -437,16 +458,16 @@ class _AnilordAppState extends ConsumerState<AnilordApp> {
                           controller: ref.read(languageTransitionProvider),
                           child: OrientationGuard(
                             router: router,
-                            child: AppUpdateGate(
-                              child: SessionAdminGate(
-                                child: child ?? const SizedBox.shrink(),
-                              ),
-                            ),
+                            child: child ?? const SizedBox.shrink(),
                           ),
                         ),
+                        const AppUpdateGate(),
+                        const UpdateConfigSync(),
                         const ConsentGate(),
                         const DeviceSessionHost(),
                         const GameBootstrap(child: SizedBox.shrink()),
+                        const BackendReadinessKeeper(),
+                        const SessionAdminGate(),
                         AppToastHost(ignoreTopInset: offline),
                       ],
                     ),

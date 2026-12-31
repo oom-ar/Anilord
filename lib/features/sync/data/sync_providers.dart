@@ -2,6 +2,8 @@ import 'package:anilord/core/l10n/locale_controller.dart';
 import 'package:anilord/core/session/session_providers.dart';
 import 'package:anilord/core/settings/adult_content.dart';
 import 'package:anilord/core/settings/app_settings.dart';
+import 'package:anilord/core/startup/backend.dart';
+import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/core/theme/theme_controller.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/features/explore/data/recent_searches.dart';
@@ -10,7 +12,6 @@ import 'package:anilord/features/library/data/library_providers.dart';
 import 'package:anilord/features/player/domain/player_preferences.dart';
 import 'package:anilord/features/sync/data/sync_service.dart';
 import 'package:anilord/features/watch_stats/data/watch_stats_providers.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Bumped whenever remote settings are applied to the local preferences, so
@@ -33,8 +34,9 @@ final syncServiceProvider = Provider<SyncService>((ref) {
   // repositories, so the service must be rebuilt with them; keeping the old
   // ones left it listening to a closed stream and auto-sync stopped.
   ref.watch(sessionScopeProvider);
+  backendReadyOf(ref);
   final SyncService service = SyncService(
-    firestore: FirebaseFirestore.instance,
+    firestore: Backend.firestoreOrNull,
     library: ref.read(libraryRepositoryProvider),
     progress: ref.read(watchProgressRepositoryProvider),
     preferences: ref.read(sharedPreferencesProvider),

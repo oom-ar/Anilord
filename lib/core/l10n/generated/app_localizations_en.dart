@@ -269,6 +269,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get errorLoad => 'Couldn\'t load this content.';
 
   @override
+  String get unexpectedError => 'Something went wrong';
+
+  @override
   String get retry => 'Try again';
 
   @override

@@ -104,6 +104,7 @@
   "statusPaused": "متوقف",
   "emptyLatest": "لا توجد حلقات جديدة الآن.",
   "errorLoad": "تعذر تحميل المحتوى.",
+  "unexpectedError": "حدث خطأ غير متوقع",
   "retry": "إعادة المحاولة",
   "searchHint": "ابحث عن أنمي",
   "clearSearch": "مسح البحث",

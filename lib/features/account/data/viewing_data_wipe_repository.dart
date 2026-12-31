@@ -1,9 +1,14 @@
+import 'package:anilord/core/startup/backend.dart';
+import 'package:anilord/core/startup/startup_providers.dart';
 import 'package:anilord/features/account/domain/viewing_data.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final viewingDataWipeRepositoryProvider = Provider<ViewingDataWipeRepository>(
-  (ref) => ViewingDataWipeRepository(FirebaseFirestore.instance),
+  (ref) {
+    backendReadyOf(ref);
+    return ViewingDataWipeRepository(Backend.firestoreOrNull);
+  },
 );
 
 /// Clears viewing data from the cloud and records when each kind was wiped.
@@ -12,9 +17,10 @@ final viewingDataWipeRepositoryProvider = Provider<ViewingDataWipeRepository>(
 /// local copy and refuse to upload anything older than the wipe, even if they
 /// were offline at that time.
 class ViewingDataWipeRepository {
-  ViewingDataWipeRepository(this._firestore);
+  ViewingDataWipeRepository(this._provided);
 
-  final FirebaseFirestore _firestore;
+  final FirebaseFirestore? _provided;
+  FirebaseFirestore get _firestore => _provided ?? Backend.firestore;
 
   static const int _page = 400;
 

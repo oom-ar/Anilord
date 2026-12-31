@@ -148,6 +148,9 @@ jobs:
       - name: Android splash guard
         run: python3 tools/check_android_splash.py
 
+      - name: Firebase gate guard
+        run: python3 tools/check_firebase_gate.py
+
       - name: Test
         shell: bash
         run: |

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:anilord/core/sources/models/anime_ref.dart';
+import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/features/library/domain/library_entry.dart';
 import 'package:anilord/features/library/domain/library_repository.dart';
 import 'package:anilord/features/library/domain/watch_progress.dart';
@@ -126,7 +127,7 @@ class _ProgressMark {
 ///   writes per collection and feeds the daily safety valve.
 class SyncService {
   SyncService({
-    required this._firestore,
+    required FirebaseFirestore? firestore,
     required this._library,
     required this._progress,
     required this._preferences,
@@ -137,7 +138,8 @@ class SyncService {
     this._readLimit = kDailyReadBudget,
     this._writeLimit = kDailyWriteBudget,
     this._deviceNamespace = '',
-  }) : _clock = clock ?? DateTime.now {
+  }) : _providedFirestore = firestore,
+       _clock = clock ?? DateTime.now {
     _usage = SyncUsage(
       preferences: _preferences,
       clock: _clock,
@@ -145,10 +147,13 @@ class SyncService {
       writeLimit: _writeLimit,
       onThrottle: _onThrottleTriggered,
     );
-    _access = SyncFirestore(firestore: _firestore, usage: _usage);
+    // A null store means "use the ready backend when sync runs"; building the
+    // service never touches Firebase.
+    _access = SyncFirestore(firestore: firestore, usage: _usage);
   }
 
-  final FirebaseFirestore _firestore;
+  final FirebaseFirestore? _providedFirestore;
+  FirebaseFirestore get _firestore => _providedFirestore ?? Backend.firestore;
   final LibraryRepository _library;
   final WatchProgressRepository _progress;
   final SharedPreferences _preferences;
@@ -273,6 +278,9 @@ class SyncService {
     bool verified = true,
     bool background = false,
   }) async {
+    // No Firebase yet: stay detached and retry when the backend is ready
+    // (the auth state rebuilds and reattaches the session).
+    if (_providedFirestore == null && !Backend.isReady) return;
     final SyncMode resolved =
         mode ?? (enabled ? SyncMode.instant : SyncMode.off);
     await detach();

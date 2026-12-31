@@ -2,14 +2,16 @@ import 'dart:async';
 
 import 'package:anilord/core/constants/storage_keys.dart';
 import 'package:anilord/core/diagnostics/diagnostics_log.dart';
+import 'package:anilord/core/startup/backend.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Terminates the Firestore instance and clears its local persistence.
 Future<void> wipeFirestoreCacheNow() async {
-  await FirebaseFirestore.instance.terminate();
-  await FirebaseFirestore.instance.clearPersistence();
+  final FirebaseFirestore firestore = Backend.firestore;
+  await firestore.terminate();
+  await firestore.clearPersistence();
 }
 
 /// Runs a cache wipe that could not finish during the sign-out.

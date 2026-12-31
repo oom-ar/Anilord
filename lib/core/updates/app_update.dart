@@ -5,12 +5,12 @@ import 'package:anilord/core/router/app_navigator.dart';
 import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/sources/config/source_config.dart';
 import 'package:anilord/core/sources/config/source_config_provider.dart';
+import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/core/updates/app_update_sheet.dart';
 import 'package:anilord/core/updates/update_center.dart';
 import 'package:anilord/core/updates/update_logic.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/features/settings/data/app_update_service.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,10 +88,11 @@ final appUpdateProvider = FutureProvider<AppUpdate?>((ref) async {
 
 /// Watches the update state and presents one clean card. It also opens
 /// «ما الجديد» once after an update, with the short confetti celebration.
+///
+/// It is a side-effect host beside the content, never a wrapper: a failure
+/// here can only produce a framework error report, not replace the app.
 class AppUpdateGate extends ConsumerStatefulWidget {
-  const AppUpdateGate({required this.child, super.key});
-
-  final Widget child;
+  const AppUpdateGate({super.key});
 
   @override
   ConsumerState<AppUpdateGate> createState() => _AppUpdateGateState();
@@ -101,17 +102,11 @@ class _AppUpdateGateState extends ConsumerState<AppUpdateGate> {
   bool _showing = false;
   bool _whatsNewShowing = false;
   String? _lastPresented;
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _configSub;
 
   @override
   void initState() {
     super.initState();
     UpdateCenter.instance.state.addListener(_onCenterChanged);
-    _configSub = FirebaseFirestore.instance
-        .collection('config')
-        .doc('app')
-        .snapshots()
-        .listen(_onConfig, onError: (_) {});
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _onCenterChanged();
     });
@@ -119,30 +114,24 @@ class _AppUpdateGateState extends ConsumerState<AppUpdateGate> {
 
   @override
   void dispose() {
-    _configSub?.cancel();
-    _configSub = null;
     UpdateCenter.instance.state.removeListener(_onCenterChanged);
     super.dispose();
   }
 
-  void _onConfig(DocumentSnapshot<Map<String, dynamic>> snap) {
-    if (!mounted) return;
-    final Map<String, dynamic>? data = snap.data();
-    if (data == null) return;
-    final Object? raw = data['minimumVersion'];
-    if (raw is String) {
-      unawaited(UpdateCenter.instance.setMinimumVersion(raw));
-    }
-  }
-
   void _onCenterChanged() {
     if (!mounted) return;
-    final UpdateCenterState center = UpdateCenter.instance.state.value;
-    if (center.whatsNewPending) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _openWhatsNew());
-    }
-    if (center.updateAvailable || center.mandatoryUpdateAvailable) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _presentIfNeeded());
+    try {
+      final UpdateCenterState center = UpdateCenter.instance.state.value;
+      if (center.whatsNewPending) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _openWhatsNew());
+      }
+      if (center.updateAvailable || center.mandatoryUpdateAvailable) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _presentIfNeeded(),
+        );
+      }
+    } on Object catch (error, stack) {
+      Backend.recordError(error, stack);
     }
   }
 
@@ -270,7 +259,7 @@ class _AppUpdateGateState extends ConsumerState<AppUpdateGate> {
 
   @override
   Widget build(BuildContext context) {
-    return widget.child;
+    return const SizedBox.shrink();
   }
 }
 

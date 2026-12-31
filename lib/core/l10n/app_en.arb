@@ -104,6 +104,7 @@
   "statusPaused": "Paused",
   "emptyLatest": "No new episodes right now.",
   "errorLoad": "Couldn't load this content.",
+  "unexpectedError": "Something went wrong",
   "retry": "Try again",
   "searchHint": "Search anime",
   "clearSearch": "Clear search",
