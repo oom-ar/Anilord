@@ -11,9 +11,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 final publicProfileServiceProvider = Provider<PublicProfileService>((ref) {
   ref.watch(sessionScopeProvider);
   return PublicProfileService(
-    firestore: FirebaseFirestore.instance,
-    library: ref.read(libraryRepositoryProvider),
-    stats: ref.read(watchStatsRepositoryProvider),
+    FirebaseFirestore.instance,
+    ref.read(libraryRepositoryProvider),
+    ref.read(watchStatsRepositoryProvider),
     preferences: ref.read(sharedPreferencesProvider),
   );
 });

@@ -40,9 +40,6 @@ class _PublicAccountSectionState extends ConsumerState<PublicAccountSection> {
   bool _hasCover = false;
   String? _loadedUid;
 
-  AppUser _currentUser() =>
-      ref.read(authControllerProvider).asData?.value ?? const AppUser.guest();
-
   void _scheduleLoad(AppUser user) {
     if (user.isGuest || _loadedUid == user.id) return;
     _loadedUid = user.id;

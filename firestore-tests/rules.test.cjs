@@ -1535,7 +1535,7 @@ describe('public profiles, covers, favourites and weekly winners', () => {
   it('never lets the owner write another profile or change hidden', async () => {
     await seedPublic();
     await assertFails(
-      setDoc(doc(bobDb(), 'publicProfiles/bob'), publicProfileDoc({ uid: 'bob', username: 'bob1' })),
+      setDoc(doc(aliceDb(), 'publicProfiles/bob'), publicProfileDoc({ uid: 'bob', username: 'bob1' })),
     );
     await assertFails(
       setDoc(doc(bobDb(), 'publicProfiles/alice'), publicProfileDoc({ uid: 'bob' })),
@@ -1686,11 +1686,13 @@ describe('public profiles, covers, favourites and weekly winners', () => {
   it('keeps admins console-only and lets only admins write a winner once', async () => {
     await seedComplete(aliceDb());
     await seedComplete(bobDb());
-    // No client can create or read/list an admin document.
+    // No client can create, list or read another account's admin document;
+    // the owner may only ask whether their own document exists.
     await assertFails(
       setDoc(doc(aliceDb(), 'admins/alice'), { addedAt: serverTimestamp() }),
     );
-    await assertFails(getDoc(doc(aliceDb(), 'admins/alice')));
+    const ownMissing = await assertSucceeds(getDoc(doc(aliceDb(), 'admins/alice')));
+    assert.strictEqual(ownMissing.exists(), false);
     await assertFails(getDocs(collection(aliceDb(), 'admins')));
 
     const winnerRef = doc(aliceDb(), 'weeklyWinners/2026-12-19');

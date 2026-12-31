@@ -33,7 +33,7 @@ Future<String> compressAvatarThumbnail(String avatarUrl) async {
   const List<int> qualities = <int>[80, 68, 56, 44, 34, 26];
   Uint8List? smallest;
   for (final int quality in qualities) {
-    final Uint8List? attempt = await FlutterImageCompress.compressWithList(
+    final Uint8List attempt = await FlutterImageCompress.compressWithList(
       source,
       minWidth: 160,
       minHeight: 160,
@@ -41,7 +41,7 @@ Future<String> compressAvatarThumbnail(String avatarUrl) async {
       format: CompressFormat.jpeg,
       keepExif: false,
     );
-    if (attempt == null || attempt.isEmpty) continue;
+    if (attempt.isEmpty) continue;
     if (smallest == null || attempt.length < smallest.length) smallest = attempt;
     if (attempt.length <= kPublicAvatarMaxBytes) {
       return 'data:image/jpeg;base64,${base64Encode(attempt)}';

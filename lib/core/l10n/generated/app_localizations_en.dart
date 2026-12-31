@@ -3260,4 +3260,118 @@ class AppLocalizationsEn extends AppLocalizations {
   String wipeConfirmBody(String what) {
     return 'This will be deleted from your account and all your devices: $what. This cannot be undone.';
   }
+
+  @override
+  String get publicAccountSection => 'Public account';
+
+  @override
+  String get publicVisibleLabel => 'Visible to everyone';
+
+  @override
+  String get publicCoverLabel => 'Cover image';
+
+  @override
+  String get publicCoverAdd => 'Add cover';
+
+  @override
+  String get publicCoverChange => 'Change cover';
+
+  @override
+  String get publicCoverRemove => 'Remove cover';
+
+  @override
+  String get publicCoverTooLarge => 'Could not compress the cover';
+
+  @override
+  String get publicBioLabel => 'Bio';
+
+  @override
+  String get publicBioTitle => 'Edit bio';
+
+  @override
+  String get publicLibraryLabel => 'Show my library';
+
+  @override
+  String get publicLibrarySectionsLabel => 'Shown sections';
+
+  @override
+  String get publicLibraryAll => 'All';
+
+  @override
+  String get publicPreviewAction => 'Preview my public page';
+
+  @override
+  String get publicPageTitle => 'Public profile';
+
+  @override
+  String get publicPageClosed => 'This public page is not available.';
+
+  @override
+  String get publicSignInRequired => 'Sign in to view public profiles.';
+
+  @override
+  String publicJoinedSince(String date) {
+    return 'Member since $date';
+  }
+
+  @override
+  String get publicStatRank => 'Rank';
+
+  @override
+  String get publicStatEpisodes => 'Episodes';
+
+  @override
+  String get publicStatHours => 'Hours';
+
+  @override
+  String get publicTopGenres => 'Top genres';
+
+  @override
+  String get publicBadgesTitle => 'Badges';
+
+  @override
+  String get publicWeeklyChampion => 'Weekly champion';
+
+  @override
+  String get publicFavoritesTitle => 'Favorites';
+
+  @override
+  String get publicFavoritesEmpty => 'No titles to show yet.';
+
+  @override
+  String get publicLeaderboardTitle => 'Leaderboard';
+
+  @override
+  String get leaderboardHoursTab => 'Watch hours';
+
+  @override
+  String get leaderboardEpisodesTab => 'Episodes';
+
+  @override
+  String get leaderboardWeekly => 'Weekly';
+
+  @override
+  String get leaderboardAllTime => 'All time';
+
+  @override
+  String leaderboardResetsIn(String time) {
+    return 'Resets in $time';
+  }
+
+  @override
+  String get leaderboardFewerThanTen => 'Fewer than 10 users are ranked.';
+
+  @override
+  String get leaderboardEmpty => 'No rankings yet.';
+
+  @override
+  String get leaderboardOffline => 'No internet connection.';
+
+  @override
+  String get leaderboardSignInRequired => 'Sign in to see the leaderboard.';
+
+  @override
+  String leaderboardRank(int rank) {
+    return 'Rank $rank';
+  }
 }

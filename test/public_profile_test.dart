@@ -83,10 +83,10 @@ void main() {
         _day(2026, 12, 30, 12, 900), // current week
       ];
       final DateTime now = DateTime.utc(2026, 12, 31, 12);
-      final WatchStatsTotals totals = WatchStatsTotals(
+      const WatchStatsTotals totals = WatchStatsTotals(
         totalWatchedSeconds: 1300,
         uniqueEpisodes: 2,
-        genreSeconds: const <String, int>{
+        genreSeconds: <String, int>{
           'Action': 900,
           'Comedy': 300,
           'Drama': 100,

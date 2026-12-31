@@ -3272,4 +3272,118 @@ class AppLocalizationsAr extends AppLocalizations {
   String wipeConfirmBody(String what) {
     return 'سيُحذف من حسابك وجميع أجهزتك: $what. لا يمكن التراجع.';
   }
+
+  @override
+  String get publicAccountSection => 'الحساب العام';
+
+  @override
+  String get publicVisibleLabel => 'الظهور للعام';
+
+  @override
+  String get publicCoverLabel => 'صورة الغلاف';
+
+  @override
+  String get publicCoverAdd => 'إضافة غلاف';
+
+  @override
+  String get publicCoverChange => 'تغيير الغلاف';
+
+  @override
+  String get publicCoverRemove => 'حذف الغلاف';
+
+  @override
+  String get publicCoverTooLarge => 'تعذر ضغط صورة الغلاف';
+
+  @override
+  String get publicBioLabel => 'النبذة';
+
+  @override
+  String get publicBioTitle => 'تعديل النبذة';
+
+  @override
+  String get publicLibraryLabel => 'عرض مكتبتي';
+
+  @override
+  String get publicLibrarySectionsLabel => 'الأقسام المعروضة';
+
+  @override
+  String get publicLibraryAll => 'الكل';
+
+  @override
+  String get publicPreviewAction => 'معاينة صفحتي العامة';
+
+  @override
+  String get publicPageTitle => 'الحساب العام';
+
+  @override
+  String get publicPageClosed => 'هذه الصفحة العامة غير متاحة.';
+
+  @override
+  String get publicSignInRequired => 'سجّل الدخول لعرض الحسابات العامة.';
+
+  @override
+  String publicJoinedSince(String date) {
+    return 'عضو منذ $date';
+  }
+
+  @override
+  String get publicStatRank => 'الترتيب';
+
+  @override
+  String get publicStatEpisodes => 'الحلقات';
+
+  @override
+  String get publicStatHours => 'الساعات';
+
+  @override
+  String get publicTopGenres => 'أكثر التصنيفات';
+
+  @override
+  String get publicBadgesTitle => 'الأوسمة';
+
+  @override
+  String get publicWeeklyChampion => 'بطل الأسبوع';
+
+  @override
+  String get publicFavoritesTitle => 'المفضلة';
+
+  @override
+  String get publicFavoritesEmpty => 'لا توجد أعمال معروضة.';
+
+  @override
+  String get publicLeaderboardTitle => 'المتصدرين';
+
+  @override
+  String get leaderboardHoursTab => 'ساعات المشاهدة';
+
+  @override
+  String get leaderboardEpisodesTab => 'الحلقات';
+
+  @override
+  String get leaderboardWeekly => 'أسبوعي';
+
+  @override
+  String get leaderboardAllTime => 'كل الوقت';
+
+  @override
+  String leaderboardResetsIn(String time) {
+    return 'يتجدد خلال $time';
+  }
+
+  @override
+  String get leaderboardFewerThanTen => 'أقل من 10 مستخدمين في الترتيب.';
+
+  @override
+  String get leaderboardEmpty => 'لا يوجد متصدرون بعد.';
+
+  @override
+  String get leaderboardOffline => 'لا يوجد اتصال بالإنترنت.';
+
+  @override
+  String get leaderboardSignInRequired => 'سجّل الدخول لعرض المتصدرين.';
+
+  @override
+  String leaderboardRank(int rank) {
+    return 'المركز $rank';
+  }
 }

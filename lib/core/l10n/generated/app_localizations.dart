@@ -5959,6 +5959,222 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'سيُحذف من حسابك وجميع أجهزتك: {what}. لا يمكن التراجع.'**
   String wipeConfirmBody(String what);
+
+  /// No description provided for @publicAccountSection.
+  ///
+  /// In ar, this message translates to:
+  /// **'الحساب العام'**
+  String get publicAccountSection;
+
+  /// No description provided for @publicVisibleLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الظهور للعام'**
+  String get publicVisibleLabel;
+
+  /// No description provided for @publicCoverLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'صورة الغلاف'**
+  String get publicCoverLabel;
+
+  /// No description provided for @publicCoverAdd.
+  ///
+  /// In ar, this message translates to:
+  /// **'إضافة غلاف'**
+  String get publicCoverAdd;
+
+  /// No description provided for @publicCoverChange.
+  ///
+  /// In ar, this message translates to:
+  /// **'تغيير الغلاف'**
+  String get publicCoverChange;
+
+  /// No description provided for @publicCoverRemove.
+  ///
+  /// In ar, this message translates to:
+  /// **'حذف الغلاف'**
+  String get publicCoverRemove;
+
+  /// No description provided for @publicCoverTooLarge.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذر ضغط صورة الغلاف'**
+  String get publicCoverTooLarge;
+
+  /// No description provided for @publicBioLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'النبذة'**
+  String get publicBioLabel;
+
+  /// No description provided for @publicBioTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعديل النبذة'**
+  String get publicBioTitle;
+
+  /// No description provided for @publicLibraryLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'عرض مكتبتي'**
+  String get publicLibraryLabel;
+
+  /// No description provided for @publicLibrarySectionsLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأقسام المعروضة'**
+  String get publicLibrarySectionsLabel;
+
+  /// No description provided for @publicLibraryAll.
+  ///
+  /// In ar, this message translates to:
+  /// **'الكل'**
+  String get publicLibraryAll;
+
+  /// No description provided for @publicPreviewAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'معاينة صفحتي العامة'**
+  String get publicPreviewAction;
+
+  /// No description provided for @publicPageTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الحساب العام'**
+  String get publicPageTitle;
+
+  /// No description provided for @publicPageClosed.
+  ///
+  /// In ar, this message translates to:
+  /// **'هذه الصفحة العامة غير متاحة.'**
+  String get publicPageClosed;
+
+  /// No description provided for @publicSignInRequired.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل الدخول لعرض الحسابات العامة.'**
+  String get publicSignInRequired;
+
+  /// No description provided for @publicJoinedSince.
+  ///
+  /// In ar, this message translates to:
+  /// **'عضو منذ {date}'**
+  String publicJoinedSince(String date);
+
+  /// No description provided for @publicStatRank.
+  ///
+  /// In ar, this message translates to:
+  /// **'الترتيب'**
+  String get publicStatRank;
+
+  /// No description provided for @publicStatEpisodes.
+  ///
+  /// In ar, this message translates to:
+  /// **'الحلقات'**
+  String get publicStatEpisodes;
+
+  /// No description provided for @publicStatHours.
+  ///
+  /// In ar, this message translates to:
+  /// **'الساعات'**
+  String get publicStatHours;
+
+  /// No description provided for @publicTopGenres.
+  ///
+  /// In ar, this message translates to:
+  /// **'أكثر التصنيفات'**
+  String get publicTopGenres;
+
+  /// No description provided for @publicBadgesTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأوسمة'**
+  String get publicBadgesTitle;
+
+  /// No description provided for @publicWeeklyChampion.
+  ///
+  /// In ar, this message translates to:
+  /// **'بطل الأسبوع'**
+  String get publicWeeklyChampion;
+
+  /// No description provided for @publicFavoritesTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'المفضلة'**
+  String get publicFavoritesTitle;
+
+  /// No description provided for @publicFavoritesEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد أعمال معروضة.'**
+  String get publicFavoritesEmpty;
+
+  /// No description provided for @publicLeaderboardTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'المتصدرين'**
+  String get publicLeaderboardTitle;
+
+  /// No description provided for @leaderboardHoursTab.
+  ///
+  /// In ar, this message translates to:
+  /// **'ساعات المشاهدة'**
+  String get leaderboardHoursTab;
+
+  /// No description provided for @leaderboardEpisodesTab.
+  ///
+  /// In ar, this message translates to:
+  /// **'الحلقات'**
+  String get leaderboardEpisodesTab;
+
+  /// No description provided for @leaderboardWeekly.
+  ///
+  /// In ar, this message translates to:
+  /// **'أسبوعي'**
+  String get leaderboardWeekly;
+
+  /// No description provided for @leaderboardAllTime.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل الوقت'**
+  String get leaderboardAllTime;
+
+  /// No description provided for @leaderboardResetsIn.
+  ///
+  /// In ar, this message translates to:
+  /// **'يتجدد خلال {time}'**
+  String leaderboardResetsIn(String time);
+
+  /// No description provided for @leaderboardFewerThanTen.
+  ///
+  /// In ar, this message translates to:
+  /// **'أقل من 10 مستخدمين في الترتيب.'**
+  String get leaderboardFewerThanTen;
+
+  /// No description provided for @leaderboardEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا يوجد متصدرون بعد.'**
+  String get leaderboardEmpty;
+
+  /// No description provided for @leaderboardOffline.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا يوجد اتصال بالإنترنت.'**
+  String get leaderboardOffline;
+
+  /// No description provided for @leaderboardSignInRequired.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل الدخول لعرض المتصدرين.'**
+  String get leaderboardSignInRequired;
+
+  /// No description provided for @leaderboardRank.
+  ///
+  /// In ar, this message translates to:
+  /// **'المركز {rank}'**
+  String leaderboardRank(int rank);
 }
 
 class _AppLocalizationsDelegate

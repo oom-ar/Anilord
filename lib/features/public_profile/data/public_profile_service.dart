@@ -71,17 +71,14 @@ class LeaderboardLoadResult {
 }
 
 class PublicProfileService {
-  PublicProfileService({
-    required FirebaseFirestore firestore,
-    required LibraryRepository library,
-    required WatchStatsRepository stats,
+  PublicProfileService(
+    this._firestore,
+    this._library,
+    this._stats, {
     required SharedPreferences preferences,
     Future<String> Function(String)? avatarCompressor,
     DateTime Function()? clock,
-  }) : _firestore = firestore,
-       _library = library,
-       _stats = stats,
-       _prefs = preferences,
+  }) : _prefs = preferences,
        _avatarCompressor = avatarCompressor ?? compressAvatarThumbnail,
        _clock = clock ?? DateTime.now;
 
@@ -377,7 +374,7 @@ class PublicProfileService {
         if (decoded is Map) {
           for (final MapEntry<Object?, Object?> entry in decoded.entries) {
             if (entry.value is String) {
-              oldCache[entry.key.toString()] = entry.valueas String;
+              oldCache[entry.key.toString()] = entry.value as String;
             }
           }
         }
