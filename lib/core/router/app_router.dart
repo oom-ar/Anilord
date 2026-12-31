@@ -24,6 +24,8 @@ import 'package:anilord/features/auth/presentation/widgets/auth_stage.dart';
 import 'package:anilord/features/details/presentation/anime_details_screen.dart';
 import 'package:anilord/features/downloads/presentation/downloads_screen.dart';
 import 'package:anilord/features/explore/presentation/explore_screen.dart';
+import 'package:anilord/features/game/presentation/badge_closet_screen.dart';
+import 'package:anilord/features/game/presentation/game_screen.dart';
 import 'package:anilord/features/latest/presentation/latest_screen.dart';
 import 'package:anilord/features/library/presentation/library_screen.dart';
 import 'package:anilord/features/notifications/presentation/notifications_screen.dart';
@@ -72,6 +74,8 @@ abstract final class AppRoutes {
   static const String adminReportDetail = '/admin/reports/:id';
   static const String adminUserDetail = '/admin/users/:uid';
   static const String whatsNew = '/whats-new';
+  static const String game = '/game';
+  static const String gameBadges = '/game/badges';
 }
 
 /// Whether the registration screen is being filled in right now. It is the
@@ -258,6 +262,19 @@ final routerProvider = Provider<GoRouter>((ref) {
               child: AdminUserDetailScreen(
                 uid: state.pathParameters['uid'] ?? '',
               ),
+            ),
+      ),
+      GoRoute(
+        path: AppRoutes.game,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            AppPageTransitions.page(state: state, child: const GameScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.gameBadges,
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            AppPageTransitions.page(
+              state: state,
+              child: const BadgeClosetScreen(),
             ),
       ),
       GoRoute(

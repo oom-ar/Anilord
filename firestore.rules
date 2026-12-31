@@ -1605,5 +1605,359 @@ service cloud.firestore {
 
       allow get, list, update, delete: if false;
     }
+    // ------------------------------------------------------------ game
+
+    // The wallet and the inventory are written only through a batch: an earn
+    // batch carries a unique claim document whose id is taskId_periodKey, and
+    // a purchase batch carries an order document. The rules read those
+    // documents with getAfter() and check that the balance moved by exactly
+    // the catalog amount. The catalog itself is read-only for every client.
+
+    function gameDeletionPending(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+          && get(/databases/$(database)/documents/users/$(uid)).data.get('deletionPending', false) == true;
+    }
+
+    function gameTasksCatalog() {
+      return get(/databases/$(database)/documents/gameCatalog/tasks).data;
+    }
+
+    function gameShopCatalog() {
+      return get(/databases/$(database)/documents/gameCatalog/shop).data;
+    }
+
+    function gameConfig() {
+      return get(/databases/$(database)/documents/gameCatalog/config).data;
+    }
+
+    function validDayStart(value) {
+      return value is timestamp
+          && value.toMillis() % 86400000 == 0
+          && value.toMillis() <= request.time.toMillis()
+          && request.time.toMillis() - value.toMillis() < 86400000;
+    }
+
+    function validPeriodKey(period, key) {
+      return key is string
+          && ((period == 'once' && key == 'once')
+              || (period == 'daily' && key.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+              || (period == 'weekly' && key.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+              || (period == 'monthly' && key.matches('^[0-9]{4}-[0-9]{2}$'))
+              || (period == 'yearly' && key.matches('^[0-9]{4}$')));
+    }
+
+    function validClaim(claimId, data) {
+      let period = gameTasksCatalog().periods.get(data.taskId, '');
+      return data.keys().hasOnly(['taskId', 'periodKey', 'amount', 'dayKey', 'dayStart', 'createdAt'])
+          && validString(data.taskId, 1, 64)
+          && validPeriodKey(period, data.periodKey)
+          && claimId == data.taskId + '_' + data.periodKey
+          && data.amount is int
+          && data.amount > 0
+          && data.amount <= 5000
+          && (data.taskId == 'dailyBonus'
+              ? data.amount == gameTasksCatalog().dailyBonusReward
+              : data.amount == gameTasksCatalog().rewards.get(data.taskId, -1))
+          && validString(data.dayKey, 10, 10)
+          && validDayStart(data.dayStart)
+          && atServerTime(data.createdAt);
+    }
+
+    function validGameStats(data) {
+      return data.keys().hasOnly([
+            'totalSeconds', 'totalEpisodes', 'totalMovies', 'nightEpisodes',
+            'totalSeasons', 'totalCompleted', 'libraryCount', 'totalComments',
+            'totalVotes', 'purchases', 'badges', 'weeklyClaims', 'bestRank',
+            'genres', 'days', 'weeks', 'months', 'years', 'updatedAt'
+          ])
+          && data.keys().hasAll([
+            'totalSeconds', 'totalEpisodes', 'totalMovies', 'nightEpisodes',
+            'totalSeasons', 'totalCompleted', 'libraryCount', 'totalComments',
+            'totalVotes', 'purchases', 'badges', 'weeklyClaims', 'bestRank',
+            'genres', 'days', 'weeks', 'months', 'years', 'updatedAt'
+          ])
+          && data.totalSeconds is int && data.totalSeconds >= 0 && data.totalSeconds <= 1000000000
+          && data.totalEpisodes is int && data.totalEpisodes >= 0 && data.totalEpisodes <= 1000000
+          && data.totalMovies is int && data.totalMovies >= 0 && data.totalMovies <= 200000
+          && data.nightEpisodes is int && data.nightEpisodes >= 0 && data.nightEpisodes <= 500000
+          && data.totalSeasons is int && data.totalSeasons >= 0 && data.totalSeasons <= 100000
+          && data.totalCompleted is int && data.totalCompleted >= 0 && data.totalCompleted <= 200000
+          && data.libraryCount is int && data.libraryCount >= 0 && data.libraryCount <= 100000
+          && data.totalComments is int && data.totalComments >= 0 && data.totalComments <= 1000000
+          && data.totalVotes is int && data.totalVotes >= 0 && data.totalVotes <= 1000000
+          && data.purchases is int && data.purchases >= 0 && data.purchases <= 100000
+          && data.badges is int && data.badges >= 0 && data.badges <= 100
+          && data.weeklyClaims is int && data.weeklyClaims >= 0 && data.weeklyClaims <= 100000
+          && data.bestRank is int && data.bestRank >= 0 && data.bestRank <= 1000
+          && data.genres is map && data.genres.size() <= 300
+          && data.days is map && data.days.size() <= 4000
+          && data.weeks is map && data.weeks.size() <= 800
+          && data.months is map && data.months.size() <= 400
+          && data.years is map && data.years.size() <= 100
+          && atServerTime(data.updatedAt);
+    }
+
+    function gameStatsNotDecreasing(data) {
+      return data.totalSeconds >= resource.data.totalSeconds
+          && data.totalEpisodes >= resource.data.totalEpisodes
+          && data.totalMovies >= resource.data.totalMovies
+          && data.nightEpisodes >= resource.data.nightEpisodes
+          && data.totalSeasons >= resource.data.totalSeasons
+          && data.totalCompleted >= resource.data.totalCompleted
+          && data.totalComments >= resource.data.totalComments
+          && data.totalVotes >= resource.data.totalVotes
+          && data.purchases >= resource.data.purchases
+          && data.badges >= resource.data.badges
+          && data.weeklyClaims >= resource.data.weeklyClaims;
+    }
+
+    function validShowcase(data, uid) {
+      return data.keys().hasOnly([
+            'avatarFrame', 'title', 'nameColor', 'cover', 'profileBackground',
+            'entryEffect', 'leaderboardFrame', 'commentSticker', 'pinnedBadge',
+            'badges', 'updatedAt'
+          ])
+          && validString(data.avatarFrame, 0, 64)
+          && validString(data.title, 0, 64)
+          && validString(data.nameColor, 0, 64)
+          && validString(data.cover, 0, 64)
+          && validString(data.profileBackground, 0, 64)
+          && validString(data.entryEffect, 0, 64)
+          && validString(data.leaderboardFrame, 0, 64)
+          && validString(data.commentSticker, 0, 64)
+          && validString(data.pinnedBadge, 0, 32)
+          && (data.avatarFrame == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(data.avatarFrame)))
+          && (data.title == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(data.title)))
+          && (data.nameColor == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(data.nameColor)))
+          && (data.cover == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(data.cover)))
+          && (data.profileBackground == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(data.profileBackground)))
+          && (data.entryEffect == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(data.entryEffect)))
+          && (data.leaderboardFrame == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(data.leaderboardFrame)))
+          && (data.commentSticker == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(data.commentSticker)))
+          && (data.pinnedBadge == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/gameBadges/$(data.pinnedBadge))
+              || (exists(/databases/$(database)/documents/userBadges/$(uid))
+                  && data.pinnedBadge in ['featured', 'supporter']))
+          && data.badges is list && data.badges.size() <= 10
+          && atServerTime(data.updatedAt);
+    }
+
+    match /gameCatalog/{docId} {
+      allow get, list: if signedIn();
+      allow create, update, delete: if false;
+    }
+
+    match /gameShowcase/{uid} {
+      allow get, list: if signedIn() || isOwner(uid);
+      allow create, update: if isOwner(uid) && validShowcase(request.resource.data, uid);
+      allow delete: if isOwner(uid);
+    }
+
+    match /users/{uid}/gameStats/{docId} {
+      allow get, list: if isOwner(uid);
+      allow create: if isOwner(uid) && docId == 'main' && validGameStats(request.resource.data);
+      allow update: if isOwner(uid)
+          && docId == 'main'
+          && validGameStats(request.resource.data)
+          && gameStatsNotDecreasing(request.resource.data);
+      allow delete: if isOwner(uid) && gameDeletionPending(uid);
+    }
+
+    // One document per counted episode, film or library addition, created in
+    // the same batch as the stats update. Creating it twice is impossible
+    // because the id is deterministic; the client skips when it exists.
+    match /users/{uid}/gameLogs/{logId} {
+      allow get, list: if isOwner(uid);
+      allow create: if isOwner(uid)
+          && validString(logId, 1, 160)
+          && request.resource.data.keys().hasOnly(['kind', 'dayKey', 'at'])
+          && validString(request.resource.data.kind, 1, 24)
+          && validString(request.resource.data.dayKey, 10, 10)
+          && atServerTime(request.resource.data.at);
+      allow update: if false;
+      allow delete: if isOwner(uid) && gameDeletionPending(uid);
+    }
+
+    // Wallet: one document, users/{uid}/wallet/coins.
+    function validWalletUpdate(uid, old, updated) {
+      let delta = updated.balance - old.balance;
+      let cap = gameConfig().maxDailyEarn;
+      return updated.keys().hasOnly([
+            'balance', 'lifetimeEarned', 'lifetimeSpent', 'earnedToday',
+            'dayStart', 'lastClaimId', 'lastOrderId', 'updatedAt'
+          ])
+          && updated.balance is int
+          && updated.balance >= 0
+          && updated.balance <= 100000000
+          && updated.lifetimeEarned is int
+          && updated.lifetimeSpent is int
+          && updated.earnedToday is int
+          && updated.dayStart is timestamp
+          && validString(updated.lastClaimId, 0, 160)
+          && validString(updated.lastOrderId, 0, 160)
+          && atServerTime(updated.updatedAt)
+          && (
+            (delta > 0
+              && updated.lastClaimId != ''
+              && updated.lastClaimId
+                  == getAfter(/databases/$(database)/documents/users/$(uid)/gameClaims/$(updated.lastClaimId)).data.taskId
+                      + '_' + getAfter(/databases/$(database)/documents/users/$(uid)/gameClaims/$(updated.lastClaimId)).data.periodKey
+              && getAfter(/databases/$(database)/documents/users/$(uid)/gameClaims/$(updated.lastClaimId)).data.createdAt == request.time
+              && getAfter(/databases/$(database)/documents/users/$(uid)/gameClaims/$(updated.lastClaimId)).data.amount == delta
+              && getAfter(/databases/$(database)/documents/users/$(uid)/gameClaims/$(updated.lastClaimId)).data.dayStart == updated.dayStart
+              && validDayStart(updated.dayStart)
+              && updated.dayStart >= old.dayStart
+              && updated.earnedToday == (updated.dayStart == old.dayStart ? old.earnedToday + delta : delta)
+              && updated.earnedToday <= cap
+              && updated.lifetimeEarned == old.lifetimeEarned + delta
+              && updated.lifetimeSpent == old.lifetimeSpent
+              && updated.lastOrderId == old.lastOrderId)
+            ||
+            (delta < 0
+              && updated.lastOrderId != ''
+              && getAfter(/databases/$(database)/documents/users/$(uid)/gameOrders/$(updated.lastOrderId)).data.price == -delta
+              && getAfter(/databases/$(database)/documents/users/$(uid)/gameOrders/$(updated.lastOrderId)).data.createdAt == request.time
+              && updated.lifetimeEarned == old.lifetimeEarned
+              && updated.lifetimeSpent == old.lifetimeSpent - delta
+              && updated.earnedToday == old.earnedToday
+              && updated.dayStart == old.dayStart
+              && updated.lastClaimId == old.lastClaimId)
+          );
+    }
+
+    match /users/{uid}/wallet/{docId} {
+      allow get, list: if isOwner(uid);
+      allow create: if isOwner(uid)
+          && docId == 'coins'
+          && request.resource.data.keys().hasOnly([
+               'balance', 'lifetimeEarned', 'lifetimeSpent', 'earnedToday',
+               'dayStart', 'lastClaimId', 'lastOrderId', 'updatedAt'
+             ])
+          && request.resource.data.balance == 0
+          && request.resource.data.lifetimeEarned == 0
+          && request.resource.data.lifetimeSpent == 0
+          && request.resource.data.earnedToday == 0
+          && request.resource.data.dayStart is timestamp
+          && request.resource.data.lastClaimId == ''
+          && request.resource.data.lastOrderId == ''
+          && atServerTime(request.resource.data.updatedAt);
+      allow update: if isOwner(uid)
+          && docId == 'coins'
+          && validWalletUpdate(uid, resource.data, request.resource.data);
+      allow delete: if isOwner(uid) && gameDeletionPending(uid);
+    }
+
+    // Claim receipts: unique per task and period; never edited or removed
+    // except while the account is being deleted.
+    match /users/{uid}/gameClaims/{claimId} {
+      allow get, list: if isOwner(uid);
+      allow create: if isOwner(uid) && validClaim(claimId, request.resource.data);
+      allow update: if false;
+      allow delete: if isOwner(uid) && gameDeletionPending(uid);
+    }
+
+    // Purchase orders: one per bought item; already-owned items are refused.
+    match /users/{uid}/gameOrders/{orderId} {
+      allow get, list: if isOwner(uid);
+      allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['itemId', 'price', 'kind', 'createdAt'])
+          && validString(request.resource.data.itemId, 1, 64)
+          && request.resource.data.price is int
+          && request.resource.data.price > 0
+          && gameShopCatalog().prices.get(request.resource.data.itemId, -1) > 0
+          && request.resource.data.kind == gameShopCatalog().kinds.get(request.resource.data.itemId, '')
+          && (
+            request.resource.data.price == gameShopCatalog().prices.get(request.resource.data.itemId, -1)
+            || (
+              gameShopCatalog().offers.get(request.resource.data.itemId, -1) == request.resource.data.price
+              && request.time < gameShopCatalog().get('offersUntil', request.time)
+            )
+          )
+          && !exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(request.resource.data.itemId))
+          && atServerTime(request.resource.data.createdAt);
+      allow update: if false;
+      allow delete: if isOwner(uid) && gameDeletionPending(uid);
+    }
+
+    // Owned items: created in the same batch as the order and the wallet
+    // change. Never updated; removed only with the account.
+    match /users/{uid}/ownedItems/{itemId} {
+      allow get, list: if isOwner(uid);
+      allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['itemId', 'price', 'orderId', 'acquiredAt'])
+          && request.resource.data.itemId == itemId
+          && request.resource.data.price is int
+          && request.resource.data.price > 0
+          && validString(request.resource.data.orderId, 1, 160)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/gameOrders/$(request.resource.data.orderId)).data.itemId == itemId
+          && getAfter(/databases/$(database)/documents/users/$(uid)/gameOrders/$(request.resource.data.orderId)).data.price == request.resource.data.price
+          && getAfter(/databases/$(database)/documents/users/$(uid)/gameOrders/$(request.resource.data.orderId)).data.createdAt == request.time
+          && atServerTime(request.resource.data.acquiredAt);
+      allow update: if false;
+      allow delete: if isOwner(uid) && gameDeletionPending(uid);
+    }
+
+    // Claimed game badges: manual claim, one document per badge id.
+    match /users/{uid}/gameBadges/{badgeId} {
+      allow get, list: if isOwner(uid);
+      allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['badgeId', 'createdAt'])
+          && request.resource.data.badgeId == badgeId
+          && gameConfig().badges.get(badgeId, false) == true
+          && atServerTime(request.resource.data.createdAt);
+      allow update: if false;
+      allow delete: if isOwner(uid) && gameDeletionPending(uid);
+    }
+
+    // Equipped cosmetics of the signed-in account.
+    match /users/{uid}/gameProfile/{docId} {
+      allow get, list: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+          && docId == 'main'
+          && request.resource.data.keys().hasOnly([
+               'avatarFrame', 'title', 'nameColor', 'cover', 'profileBackground',
+               'entryEffect', 'leaderboardFrame', 'commentSticker', 'pinnedBadge',
+               'updatedAt'
+             ])
+          && validString(request.resource.data.avatarFrame, 0, 64)
+          && validString(request.resource.data.title, 0, 64)
+          && validString(request.resource.data.nameColor, 0, 64)
+          && validString(request.resource.data.cover, 0, 64)
+          && validString(request.resource.data.profileBackground, 0, 64)
+          && validString(request.resource.data.entryEffect, 0, 64)
+          && validString(request.resource.data.leaderboardFrame, 0, 64)
+          && validString(request.resource.data.commentSticker, 0, 64)
+          && validString(request.resource.data.pinnedBadge, 0, 32)
+          && (request.resource.data.avatarFrame == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(request.resource.data.avatarFrame)))
+          && (request.resource.data.title == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(request.resource.data.title)))
+          && (request.resource.data.nameColor == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(request.resource.data.nameColor)))
+          && (request.resource.data.cover == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(request.resource.data.cover)))
+          && (request.resource.data.profileBackground == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(request.resource.data.profileBackground)))
+          && (request.resource.data.entryEffect == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(request.resource.data.entryEffect)))
+          && (request.resource.data.leaderboardFrame == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(request.resource.data.leaderboardFrame)))
+          && (request.resource.data.commentSticker == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/ownedItems/$(request.resource.data.commentSticker)))
+          && (request.resource.data.pinnedBadge == ''
+              || exists(/databases/$(database)/documents/users/$(uid)/gameBadges/$(request.resource.data.pinnedBadge))
+              || (exists(/databases/$(database)/documents/userBadges/$(uid))
+                  && request.resource.data.pinnedBadge in ['featured', 'supporter']))
+          && atServerTime(request.resource.data.updatedAt);
+      allow delete: if isOwner(uid) && gameDeletionPending(uid);
+    }
   }
 }

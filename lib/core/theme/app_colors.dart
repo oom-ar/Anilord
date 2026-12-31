@@ -125,6 +125,32 @@ abstract final class AppColors {
   static const Color badgeSupporterOnLight = Color(0xFF0F8A6C);
   static const Color badgeSupporterOnDark = Color(0xFF5FE0B8);
 
+  /// Game wallet coin: a professional blue, apart from the brand red.
+  static const Color coinOnLight = Color(0xFF1D6FE0);
+  static const Color coinOnDark = Color(0xFF6AB3FF);
+
+  /// Game badges: ten distinct hues, never the admin blue or weekly gold.
+  static const Color gameEmeraldLight = Color(0xFF0E8F6A);
+  static const Color gameEmeraldDark = Color(0xFF58E0B4);
+  static const Color gameVioletLight = Color(0xFF7A3FD1);
+  static const Color gameVioletDark = Color(0xFFC7A6FF);
+  static const Color gameCrimsonLight = Color(0xFFB3243B);
+  static const Color gameCrimsonDark = Color(0xFFFF7E92);
+  static const Color gameOrangeLight = Color(0xFFB85A12);
+  static const Color gameOrangeDark = Color(0xFFFFAE6E);
+  static const Color gameSteelLight = Color(0xFF5D6B7A);
+  static const Color gameSteelDark = Color(0xFFAFC0D1);
+  static const Color gamePinkLight = Color(0xFFC0377E);
+  static const Color gamePinkDark = Color(0xFFFF9CCB);
+  static const Color gameBrownLight = Color(0xFF7A4E2A);
+  static const Color gameBrownDark = Color(0xFFD8A87A);
+  static const Color gameLimeLight = Color(0xFF5F8A0E);
+  static const Color gameLimeDark = Color(0xFFC9E86A);
+  static const Color gamePearlLight = Color(0xFF8A8F9B);
+  static const Color gamePearlDark = Color(0xFFF2F3F7);
+  static const Color gameOnyxLight = Color(0xFF1F2229);
+  static const Color gameOnyxDark = Color(0xFF9AA0AC);
+
   /// Deterministic avatar fallback tints, one per initial letter.
   static const List<Color> avatarTints = <Color>[
     Color(0xFF7F8C99),

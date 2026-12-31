@@ -57,7 +57,7 @@ jobs:
         run: |
           set -o pipefail
           firebase emulators:exec --only firestore --project demo-anilord \
-            "node --test firestore-tests/rules.test.cjs"
+            "node --test --test-concurrency=1 firestore-tests/rules.test.cjs firestore-tests/game_rules.test.cjs"
 
   deploy:
     name: Deploy rules and indexes
