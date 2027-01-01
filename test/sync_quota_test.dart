@@ -9,6 +9,7 @@ import 'package:anilord/features/library/domain/library_section.dart';
 import 'package:anilord/features/library/domain/watch_progress.dart';
 import 'package:anilord/features/sync/data/sync_service.dart';
 import 'package:anilord/features/sync/domain/sync_rules.dart';
+import 'package:anilord/features/sync/domain/sync_toggles.dart';
 import 'package:anilord/features/watch_stats/domain/watch_stats_models.dart';
 import 'package:anilord/features/watch_stats/domain/watch_stats_repository.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -1385,6 +1386,128 @@ void main() {
       final QuerySnapshot<Map<String, dynamic>> progress =
           await firestore.collection('users/u1/progress').get();
       expect(progress.docs, isEmpty);
+      await device.service.detach();
+      device.dispose();
+    });
+  });
+
+  group('category switches and upgrades', () {
+    test('turning a category off keeps cloud data and re-enabling merges it', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final FakeFirebaseFirestore firestore = FakeFirebaseFirestore();
+      final DateTime base = DateTime.now().toUtc();
+
+      final _Device first = _Device(firestore, prefs, 'first_');
+      await first.library.putEntry(_entry('l1', at: base));
+      await first.service.attach('u1', enabled: true);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      final String firstId = _anime('l1').ref.opaque;
+      final String secondId = _anime('b1').ref.opaque;
+      expect(
+        (await firestore.collection('users/u1/library').get()).docs.length,
+        1,
+      );
+
+      // A second device with the library category switched off: it neither
+      // downloads the cloud row nor uploads its local row, and nothing in the
+      // cloud is deleted.
+      await SyncToggles.set(prefs, SyncCategory.library, false);
+      final _Device second = _Device(firestore, prefs, 'second_');
+      await second.library.putEntry(_entry('b1', at: base.add(const Duration(seconds: 1))));
+      await second.service.attach('u1', enabled: true);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(second.library.current.map((LibraryEntry e) => e.animeRef.opaque), <String>[secondId]);
+      final List<String> cloudWhileOff = (await firestore.collection('users/u1/library').get())
+          .docs
+          .map((QueryDocumentSnapshot<Map<String, dynamic>> d) => d.id)
+          .toList();
+      expect(cloudWhileOff, <String>[firstId]);
+
+      // Re-enabling pulls the cloud row and merges the pending local row.
+      await SyncToggles.set(prefs, SyncCategory.library, true);
+      await second.service.applyToggleChange();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      final Set<String> localIds = second.library.current
+          .map((LibraryEntry e) => e.animeRef.opaque)
+          .toSet();
+      expect(localIds, <String>{firstId, secondId});
+      final Set<String> cloudIds = (await firestore.collection('users/u1/library').get())
+          .docs
+          .map((QueryDocumentSnapshot<Map<String, dynamic>> d) => d.id)
+          .toSet();
+      expect(cloudIds, <String>{firstId, secondId});
+
+      await second.service.detach();
+      await first.service.detach();
+      second.dispose();
+      first.dispose();
+    });
+
+    test('an update with previous-version local and cloud data loses nothing', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'appearance.themeMode': 'dark',
+      });
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final FakeFirebaseFirestore firestore = FakeFirebaseFirestore();
+      final DateTime base = DateTime.now().toUtc();
+      final DateTime old = base.subtract(const Duration(days: 1));
+
+      // Local data written by the previous version before the update.
+      final _Device device = _Device(
+        firestore,
+        prefs,
+        '',
+        initialLibrary: <LibraryEntry>[_entry('local1', at: base)],
+      );
+      await device.progress.save(
+        _watch(key: 'localp', positionMs: 4321, at: base, watched: true),
+      );
+      await device.stats.putLocal(_day(DateTime.utc(2027, 1, 1), seconds: 100, episodes: 1));
+
+      // Cloud documents written by the previous version: no schemaVersion and
+      // an extra legacy field that must be ignored safely.
+      final Map<String, Object?> legacyLibrary = _libraryMap(_entry('cloud1', at: old))
+        ..remove('schemaVersion')
+        ..['legacyField'] = 'old';
+      await _seed(
+        firestore,
+        'users/u1/library/${_anime('cloud1').ref.opaque}',
+        legacyLibrary,
+      );
+      final Map<String, Object?> legacyProgress = _progressMap(
+        _watch(key: 'cloudp', positionMs: 2222, at: old, watched: true),
+      )..remove('schemaVersion');
+      await _seed(
+        firestore,
+        'users/u1/progress/${const EpisodeRef(sourceId: 'test', animeKey: 'acloudp', key: 'ecloudp').opaque}',
+        legacyProgress,
+      );
+      final Map<String, Object?> legacyStats = _statsMap(
+        _day(DateTime.utc(2026, 12, 31), seconds: 60, episodes: 1),
+        old,
+      )..remove('schemaVersion');
+      await _seed(firestore, 'users/u1/stats/2026-12-31', legacyStats);
+
+      await device.service.attach('u1', enabled: true);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+
+      final Set<String> libraryIds = device.library.current
+          .map((LibraryEntry e) => e.animeRef.opaque)
+          .toSet();
+      expect(libraryIds, containsAll(<String>[
+        _anime('local1').ref.opaque,
+        _anime('cloud1').ref.opaque,
+      ]));
+      expect(device.progress.current.length, 2);
+      expect(device.progress.current.length, 2);
+      expect(device.stats.current.length, 2);
+      expect(prefs.getString('appearance.themeMode'), 'dark');
+      // Local rows were uploaded; nothing was deleted.
+      final QuerySnapshot<Map<String, dynamic>> cloudLibrary =
+          await firestore.collection('users/u1/library').get();
+      expect(cloudLibrary.docs.length, 2);
+
       await device.service.detach();
       device.dispose();
     });
