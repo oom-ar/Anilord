@@ -259,6 +259,10 @@ class AdminService {
       .orderBy('createdAt', descending: true)
       .limit(50)
       .snapshots()
+      .where(
+        (QuerySnapshot<Map<String, dynamic>> snap) =>
+            !snap.metadata.hasPendingWrites,
+      )
       .map(_reportsFromSnapshot);
 
   Stream<List<UserReport>> watchAdminReports(
@@ -270,6 +274,10 @@ class AdminService {
       .orderBy('createdAt', descending: true)
       .limit(100)
       .snapshots()
+      .where(
+        (QuerySnapshot<Map<String, dynamic>> snap) =>
+            !snap.metadata.hasPendingWrites,
+      )
       .map(_reportsFromSnapshot);
 
   /// Every report sent to this admin, all statuses, newest first. No status
@@ -279,6 +287,10 @@ class AdminService {
       .where('targetAdminUid', isEqualTo: adminUid)
       .limit(300)
       .snapshots()
+      .where(
+        (QuerySnapshot<Map<String, dynamic>> snap) =>
+            !snap.metadata.hasPendingWrites,
+      )
       .map((QuerySnapshot<Map<String, dynamic>> snap) {
         final List<UserReport> list = _reportsFromSnapshot(snap);
         list.sort((UserReport a, UserReport b) {
@@ -1060,6 +1072,10 @@ class AdminService {
       .collection('cannedReplies')
       .limit(100)
       .snapshots()
+      .where(
+        (QuerySnapshot<Map<String, dynamic>> snap) =>
+            !snap.metadata.hasPendingWrites,
+      )
       .map((QuerySnapshot<Map<String, dynamic>> snap) {
         final List<CannedReply> list = <CannedReply>[
           for (final QueryDocumentSnapshot<Map<String, dynamic>> doc

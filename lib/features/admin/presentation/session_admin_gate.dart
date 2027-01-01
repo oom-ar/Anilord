@@ -9,6 +9,7 @@ import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/notifications/data/notification_store.dart';
 import 'package:anilord/features/notifications/domain/app_notification.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -68,9 +69,14 @@ class _SessionAdminGateState extends ConsumerState<SessionAdminGate> {
   }
 }
 
-/// Turns a new admin reply into an in-app notification once per reply.
+/// Turns a new admin reply into one in-app notification per distinct reply.
+/// Snapshots with pending writes are dropped by the service so the local
+/// placeholder (empty server timestamp) and the confirmed write never create
+/// two notifications. Snapshots are handled one at a time.
 class _ReportReplyHost extends ConsumerWidget {
   const _ReportReplyHost();
+
+  static Future<void> _queue = Future<void>.value();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -81,10 +87,13 @@ class _ReportReplyHost extends ConsumerWidget {
     ) {
       final List<UserReport>? reports = next.asData?.value;
       if (reports == null) return;
-      unawaited(_process(reports, l10n));
+      _queue = _queue.then((_) => _process(reports, l10n));
     });
     return const SizedBox.shrink();
   }
+
+  static String replyFingerprint(String reply) =>
+      sha1.convert(utf8.encode(reply)).toString().substring(0, 12);
 
   static Future<void> _process(
     List<UserReport> reports,
@@ -115,16 +124,16 @@ class _ReportReplyHost extends ConsumerWidget {
       }
       bool changed = false;
       for (final UserReport report in reports) {
-        final String signature =
-            '${report.adminReply}|${report.repliedAt?.millisecondsSinceEpoch ?? 0}';
-        if (seen[report.id] == signature) continue;
-        seen[report.id] = signature;
+        final String fingerprint = report.hasReply
+            ? replyFingerprint(report.adminReply)
+            : '';
+        if (seen[report.id] == fingerprint) continue;
+        seen[report.id] = fingerprint;
         changed = true;
         if (!report.hasReply) continue;
-        final int stamp = report.repliedAt?.millisecondsSinceEpoch ?? 0;
         await store.add(
           AppNotification(
-            id: 'report-reply-${report.id}-$stamp',
+            id: 'report-reply-${report.id}-$fingerprint',
             kind: AppNotificationKind.reportReply,
             title: l10n.reportReplyNotificationTitle,
             body: l10n.reportReplyNotificationBody,

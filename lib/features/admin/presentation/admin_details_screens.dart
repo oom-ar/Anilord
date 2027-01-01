@@ -82,7 +82,7 @@ class AdminReportDetailScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _replyWith(
+  Future<bool> _replyWith(
     BuildContext context,
     WidgetRef ref,
     UserReport report,
@@ -90,9 +90,9 @@ class AdminReportDetailScreen extends ConsumerWidget {
     UserReportStatus? status,
   }) async {
     final String trimmed = text.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.isEmpty) return false;
     final AppUser? actor = _actor(ref);
-    if (actor == null) return;
+    if (actor == null) return false;
     try {
       await ref
           .read(adminServiceProvider)
@@ -103,8 +103,10 @@ class AdminReportDetailScreen extends ConsumerWidget {
             reply: trimmed,
           );
       if (context.mounted) _doneToast(context);
+      return true;
     } on Object {
       if (context.mounted) _errorToast(context);
+      return false;
     }
   }
 
@@ -121,6 +123,7 @@ class AdminReportDetailScreen extends ConsumerWidget {
     final List<CannedReply> canned =
         ref.read(cannedRepliesProvider).asData?.value ??
         const <CannedReply>[];
+    bool sending = false;
     await AppSheets.show<void>(
       context,
       title: l10n.adminReplyTitle,
@@ -175,14 +178,26 @@ class AdminReportDetailScreen extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.sm),
                 AppButton(
                   label: l10n.adminReplySend,
-                  onPressed: controller.text.trim().isEmpty
+                  loading: sending,
+                  onPressed:
+                      sending || controller.text.trim().isEmpty
                       ? null
                       : () async {
+                          if (sending) return;
+                          setSheetState(() => sending = true);
                           final String text = controller.text;
-                          if (sheetContext.mounted) {
+                          final bool ok = await _replyWith(
+                            context,
+                            ref,
+                            report,
+                            text,
+                          );
+                          if (!sheetContext.mounted) return;
+                          if (ok) {
                             Navigator.of(sheetContext).pop();
+                          } else {
+                            setSheetState(() => sending = false);
                           }
-                          await _replyWith(context, ref, report, text);
                         },
                 ),
               ],
