@@ -401,10 +401,13 @@ jobs:
           path: apks
           merge-multiple: true
 
-      # The release body comes from docs/releases/<tag>.md (the «جديد» and
-      # «إصلاحات» sections) with a SHA-256 table appended for every APK.
-      # Only the APKs and these notes are published; never source or secrets.
-      - name: Build release notes with SHA-256 values
+      # The release body comes from docs/releases/<tag>.md (the «جديد»,
+      # «التحسينات» and «إصلاحات» sections). It must stay free of hashes and
+      # technical details; the checksums live in SHA256SUMS.txt, a separate
+      # asset that the app reads from the GitHub asset digest / checksum file.
+      # Only the APKs, the checksum file and these notes are published;
+      # never source or secrets.
+      - name: Build release notes and checksum file
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -415,18 +418,16 @@ jobs:
             exit 1
           fi
           cp "${NOTES}" release-notes.md
-          {
-            echo ""
-            echo "## SHA-256"
-            echo ""
-            echo "| APK | SHA-256 |"
-            echo "|---|---|"
-            for apk in apks/*.apk; do
-              name="$(basename "$apk")"
-              hash="$(sha256sum "$apk" | awk '{print $1}')"
-              echo "| \`${name}\` | \`${hash}\` |"
-            done
-          } >> release-notes.md
+          if grep -nEi 'sha-?256|[0-9a-f]{64}|checksum|md5|digest' release-notes.md; then
+            echo "::error::Release notes must not contain hashes, checksums or technical details. Move them to SHA256SUMS.txt."
+            exit 1
+          fi
+          : > SHA256SUMS.txt
+          for apk in apks/*.apk; do
+            name="$(basename "$apk")"
+            hash="$(sha256sum "$apk" | awk '{print $1}')"
+            echo "${hash}  ${name}" >> SHA256SUMS.txt
+          done
           cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create release
@@ -438,6 +439,7 @@ jobs:
           gh release create "${TAG}" apks/Anilord-v*-arm64-v8a.apk \
             apks/Anilord-v*-armeabi-v7a.apk \
             apks/Anilord-v*-universal.apk \
+            SHA256SUMS.txt \
             --repo "${GITHUB_REPOSITORY}" \
             --title "Anilord ${TAG}" \
             --notes-file release-notes.md

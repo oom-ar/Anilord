@@ -94,11 +94,29 @@ void main() {
       );
       final Map<String, Object?> shop =
           exportShopCatalog(DateTime.utc(2026, 12, 31));
+      final Iterable<ShopItemDef> sellable = kShopItems.where(
+        isShopItemSellable,
+      );
       expect(
         (shop['prices']! as Map<String, int>).length,
-        kShopItems.length,
+        sellable.length,
+      );
+      expect(sellable.length, kShopItems.length - 2);
+      expect(
+        (shop['prices']! as Map<String, int>).keys,
+        isNot(contains('util_streakShield')),
+      );
+      expect(
+        (shop['prices']! as Map<String, int>).keys,
+        isNot(contains('util_dailySwap')),
       );
       expect((shop['offers']! as Map<String, int>).length, 3);
+      for (final String id in (shop['offers']! as Map<String, int>).keys) {
+        expect(kShopItemsById[id]!.kind, isNot(ShopKind.utility));
+      }
+      // Bought utility items stay in the catalog and in the inventory.
+      expect(kShopItemsById['util_streakShield']!.kind, ShopKind.utility);
+      expect(kShopItemsById['util_dailySwap']!.kind, ShopKind.utility);
     });
   });
 

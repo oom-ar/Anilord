@@ -8,6 +8,8 @@ import 'package:anilord/core/utils/motion.dart';
 import 'package:anilord/core/widgets/app_avatar.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/features/admin/domain/user_badges.dart';
+import 'package:anilord/features/game/domain/game_catalog.dart';
+import 'package:anilord/features/game/presentation/game_art.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One shared shimmer driver for the admin gold handle. It sweeps for about a
@@ -309,6 +311,7 @@ class AdminUsername extends StatelessWidget {
     this.textAlign,
     this.maxLines,
     this.overflow,
+    this.nameColor = '',
     super.key,
   });
 
@@ -318,6 +321,9 @@ class AdminUsername extends StatelessWidget {
   final TextAlign? textAlign;
   final int? maxLines;
   final TextOverflow? overflow;
+
+  /// The equipped shop name colour item id, or empty for the default colour.
+  final String nameColor;
 
   @override
   Widget build(BuildContext context) {
@@ -331,15 +337,25 @@ class AdminUsername extends StatelessWidget {
     final Color gold = dark
         ? AppColors.adminGoldOnDark
         : AppColors.adminGoldOnLight;
-    final Widget text = Text(
-      '@$username',
-      textDirection: TextDirection.ltr,
-      textAlign: textAlign,
-      maxLines: maxLines,
-      overflow: overflow,
-      style: isAdmin
-          ? base.copyWith(color: gold, fontWeight: FontWeight.w700)
-          : base,
+    final ShopItemDef? colorItem = kShopItemsById[nameColor];
+    final TextStyle resolved = isAdmin
+        ? base.copyWith(color: gold, fontWeight: FontWeight.w700)
+        : (colorItem != null
+              ? base.copyWith(
+                  color: Color(colorItem.colors.first),
+                  fontWeight: FontWeight.w700,
+                )
+              : base);
+    final Widget text = KeyedSubtree(
+      key: nameColor.isEmpty ? null : ValueKey<String>('name-color-$nameColor'),
+      child: Text(
+        '@$username',
+        textDirection: TextDirection.ltr,
+        textAlign: textAlign,
+        maxLines: maxLines,
+        overflow: overflow,
+        style: resolved,
+      ),
     );
     if (!isAdmin) return text;
     return _AdminShimmer(
@@ -358,6 +374,7 @@ class AdminAvatar extends StatelessWidget {
     required this.isAdmin,
     this.size = 88,
     this.cache,
+    this.avatarFrame = '',
     super.key,
   });
 
@@ -366,6 +383,9 @@ class AdminAvatar extends StatelessWidget {
   final bool isAdmin;
   final double size;
   final AvatarImageCache? cache;
+
+  /// The equipped shop photo frame item id, or empty for no frame.
+  final String avatarFrame;
 
   @override
   Widget build(BuildContext context) {
@@ -395,6 +415,22 @@ class AdminAvatar extends StatelessWidget {
                 isAdmin: true,
                 size: badge,
                 ringColor: scheme.surface,
+              ),
+            ),
+          if (avatarFrame.isNotEmpty && kShopItemsById[avatarFrame] != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: FittedBox(
+                  fit: BoxFit.fill,
+                  child: KeyedSubtree(
+                    key: ValueKey<String>('avatar-frame-$avatarFrame'),
+                    child: GameItemArt(
+                      item: kShopItemsById[avatarFrame]!,
+                      size: 100,
+                      onAvatar: true,
+                    ),
+                  ),
+                ),
               ),
             ),
         ],

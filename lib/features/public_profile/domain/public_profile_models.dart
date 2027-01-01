@@ -144,6 +144,15 @@ class PublicProfile {
     this.updatedAt,
     this.isAdmin = false,
     this.badges = const <String>[],
+    this.avatarFrame = '',
+    this.title = '',
+    this.nameColor = '',
+    this.cover = '',
+    this.profileBackground = '',
+    this.entryEffect = '',
+    this.leaderboardFrame = '',
+    this.commentSticker = '',
+    this.pinnedBadge = '',
   });
 
   final String uid;
@@ -175,9 +184,45 @@ class PublicProfile {
   /// Badge ids granted by admins, stored in userBadges/{uid}.
   final List<String> badges;
 
+  /// The equipped shop items mirrored from the owner's game profile, so the
+  /// public page, leaderboard and comment authors can draw them without extra
+  /// reads from every viewer.
+  final String avatarFrame;
+  final String title;
+  final String nameColor;
+  final String cover;
+  final String profileBackground;
+  final String entryEffect;
+  final String leaderboardFrame;
+  final String commentSticker;
+  final String pinnedBadge;
+
   bool get isPublic => visible && !hidden;
 
-  PublicProfile copyWith({bool? isAdmin, List<String>? badges}) => PublicProfile(
+  bool get hasCosmetics =>
+      avatarFrame.isNotEmpty ||
+      title.isNotEmpty ||
+      nameColor.isNotEmpty ||
+      cover.isNotEmpty ||
+      profileBackground.isNotEmpty ||
+      entryEffect.isNotEmpty ||
+      leaderboardFrame.isNotEmpty ||
+      commentSticker.isNotEmpty ||
+      pinnedBadge.isNotEmpty;
+
+  PublicProfile copyWith({
+    bool? isAdmin,
+    List<String>? badges,
+    String? avatarFrame,
+    String? title,
+    String? nameColor,
+    String? cover,
+    String? profileBackground,
+    String? entryEffect,
+    String? leaderboardFrame,
+    String? commentSticker,
+    String? pinnedBadge,
+  }) => PublicProfile(
     uid: uid,
     username: username,
     displayName: displayName,
@@ -200,6 +245,15 @@ class PublicProfile {
     updatedAt: updatedAt,
     isAdmin: isAdmin ?? this.isAdmin,
     badges: badges ?? this.badges,
+    avatarFrame: avatarFrame ?? this.avatarFrame,
+    title: title ?? this.title,
+    nameColor: nameColor ?? this.nameColor,
+    cover: cover ?? this.cover,
+    profileBackground: profileBackground ?? this.profileBackground,
+    entryEffect: entryEffect ?? this.entryEffect,
+    leaderboardFrame: leaderboardFrame ?? this.leaderboardFrame,
+    commentSticker: commentSticker ?? this.commentSticker,
+    pinnedBadge: pinnedBadge ?? this.pinnedBadge,
   );
 
   PublicProfileSettings get settings => PublicProfileSettings(
@@ -248,6 +302,25 @@ class PublicProfile {
       updatedAt: _parseDate(data['updatedAt']),
       isAdmin: data['isAdmin'] == true,
       badges: _stringList(data['badges']),
+      avatarFrame: data['avatarFrame'] is String ? data['avatarFrame'] as String : '',
+      title: data['title'] is String ? data['title'] as String : '',
+      nameColor: data['nameColor'] is String ? data['nameColor'] as String : '',
+      cover: data['cover'] is String ? data['cover'] as String : '',
+      profileBackground: data['profileBackground'] is String
+          ? data['profileBackground'] as String
+          : '',
+      entryEffect: data['entryEffect'] is String
+          ? data['entryEffect'] as String
+          : '',
+      leaderboardFrame: data['leaderboardFrame'] is String
+          ? data['leaderboardFrame'] as String
+          : '',
+      commentSticker: data['commentSticker'] is String
+          ? data['commentSticker'] as String
+          : '',
+      pinnedBadge: data['pinnedBadge'] is String
+          ? data['pinnedBadge'] as String
+          : '',
     );
   }
 
@@ -274,6 +347,15 @@ class PublicProfile {
     'updatedAt': updatedAt?.toUtc().toIso8601String(),
     'isAdmin': isAdmin,
     'badges': badges,
+    'avatarFrame': avatarFrame,
+    'title': title,
+    'nameColor': nameColor,
+    'cover': cover,
+    'profileBackground': profileBackground,
+    'entryEffect': entryEffect,
+    'leaderboardFrame': leaderboardFrame,
+    'commentSticker': commentSticker,
+    'pinnedBadge': pinnedBadge,
   };
 }
 

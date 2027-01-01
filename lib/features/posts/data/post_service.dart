@@ -237,7 +237,32 @@ class PostService {
       'username': username,
       'displayName': displayName,
       'avatar': avatar,
+      'avatarFrame': '',
+      'title': '',
+      'nameColor': '',
+      'commentSticker': '',
     };
+  }
+
+  /// The author's equipped shop look, captured with the comment so every
+  /// viewer sees the same frame, title, name colour and comment sticker.
+  Future<Map<String, String>> _commentCosmetics(String uid) async {
+    try {
+      final DocumentSnapshot<Map<String, dynamic>> snap = await _firestore
+          .doc('users/$uid/gameProfile/main')
+          .get();
+      final Map<String, dynamic>? data = snap.data();
+      if (data == null) return const <String, String>{};
+      String read(String key) => data[key] is String ? data[key] as String : '';
+      return <String, String>{
+        'avatarFrame': read('avatarFrame'),
+        'title': read('title'),
+        'nameColor': read('nameColor'),
+        'commentSticker': read('commentSticker'),
+      };
+    } on Object {
+      return const <String, String>{};
+    }
   }
 
   void _addAudit(
@@ -633,6 +658,7 @@ class PostService {
     required String text,
   }) async {
     final Map<String, String> identity = await _authorIdentity(actor);
+    final Map<String, String> cosmetics = await _commentCosmetics(actor.id);
     final DocumentReference<Map<String, dynamic>> commentRef = _posts
         .doc(postId)
         .collection('comments')
@@ -644,6 +670,10 @@ class PostService {
       'displayName': identity['displayName'],
       'avatar': identity['avatar'],
       'text': text.trim(),
+      'avatarFrame': cosmetics['avatarFrame'] ?? '',
+      'title': cosmetics['title'] ?? '',
+      'nameColor': cosmetics['nameColor'] ?? '',
+      'commentSticker': cosmetics['commentSticker'] ?? '',
       'createdAt': FieldValue.serverTimestamp(),
     });
     // The rules require this cooldown document in the same commit, so two

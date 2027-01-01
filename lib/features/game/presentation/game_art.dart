@@ -373,6 +373,35 @@ class GameItemArt extends StatelessWidget {
   }
 }
 
+/// A full-bleed shop scene (cover or page background) that fills its box.
+class GameSceneArt extends StatelessWidget {
+  const GameSceneArt({required this.item, this.borderRadius, super.key});
+
+  final ShopItemDef item;
+  final BorderRadiusGeometry? borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final bool dark = theme.brightness == Brightness.dark;
+    final List<Color> colors = <Color>[
+      for (final int value in item.colors) Color(value),
+    ];
+    final Color primary = colors.first;
+    final Color secondary = colors.length > 1 ? colors[1] : colors.first;
+    final Color ink = dark ? AppColors.mediaWhite : theme.colorScheme.onSurface;
+    final Widget scene = SizedBox.expand(
+      child: CustomPaint(
+        painter: _ScenePainter(primary, secondary, item.art, ink),
+      ),
+    );
+    final BorderRadiusGeometry? radius = borderRadius;
+    return radius == null
+        ? scene
+        : ClipRRect(borderRadius: radius, child: scene);
+  }
+}
+
 class _FramePainter extends CustomPainter {
   const _FramePainter(this.primary, this.secondary, this.style, this.ink);
 

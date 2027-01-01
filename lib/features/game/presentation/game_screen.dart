@@ -50,6 +50,14 @@ class _GameScreenState extends ConsumerState<GameScreen>
   _ShopSort _sort = _ShopSort.newest;
   bool _affordableOnly = false;
   bool _completionBusy = false;
+  bool _claimAllBusy = false;
+
+  /// Claim ids with a request in flight, so repeated taps send one request.
+  final Set<String> _claiming = <String>{};
+
+  /// Claims shown at once in the UI before the server snapshots arrive.
+  final Map<String, _OptimisticClaim> _optimistic =
+      <String, _OptimisticClaim>{};
 
   @override
   void initState() {
@@ -100,7 +108,18 @@ class _GameScreenState extends ConsumerState<GameScreen>
     return ToastKey.actionFailed;
   }
 
-  Future<void> _claim(AppUser user, TaskProgress p) async {
+  Future<bool> _claim(AppUser user, TaskProgress p) async {
+    final String claimId = p.claimId;
+    if (_claiming.contains(claimId)) return false;
+    final int balance =
+        ref.read(gameWalletProvider).asData?.value.balance ?? 0;
+    setState(() {
+      _claiming.add(claimId);
+      _optimistic[claimId] = _OptimisticClaim(
+        amount: p.task.reward,
+        balanceAtTap: balance,
+      );
+    });
     try {
       await ref.read(gameServiceProvider).claimTask(
         uid: user.id,
@@ -110,43 +129,33 @@ class _GameScreenState extends ConsumerState<GameScreen>
         section: p.task.section.key,
       );
       if (mounted) {
+        setState(() => _optimistic[claimId]?.accepted = true);
         AppToast.success(context, const ToastMessage(ToastKey.actionDone));
       }
+      return true;
+    } on GameAlreadyClaimed {
+      if (mounted) setState(() => _optimistic.remove(claimId));
+      return true;
     } on Object catch (error) {
-      if (!mounted) return;
-      AppToast.error(
-        context,
-        ToastMessage(_claimErrorKey(error, user)),
-      );
+      if (mounted) {
+        setState(() => _optimistic.remove(claimId));
+        AppToast.error(context, ToastMessage(_claimErrorKey(error, user)));
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _claiming.remove(claimId));
     }
   }
 
   /// Claims a task from the completion window and reports whether the reward
   /// was taken (an already-claimed receipt counts as success).
-  Future<bool> _claimTaskFromPopup(AppUser user, TaskProgress p) async {
-    try {
-      await ref.read(gameServiceProvider).claimTask(
-        uid: user.id,
-        taskId: p.task.id,
-        periodKey: periodKeyFor(p.task.section, _now),
-        amount: p.task.reward,
-        section: p.task.section.key,
-      );
-      if (mounted) {
-        AppToast.success(context, const ToastMessage(ToastKey.actionDone));
-      }
-      return true;
-    } on GameAlreadyClaimed {
-      return true;
-    } on Object catch (error) {
-      if (mounted) {
-        AppToast.error(context, ToastMessage(_claimErrorKey(error, user)));
-      }
-      return false;
-    }
-  }
+  Future<bool> _claimTaskFromPopup(AppUser user, TaskProgress p) =>
+      _claim(user, p);
 
   Future<bool> _claimBadgeFromPopup(AppUser user, GameBadgeDef badge) async {
+    final String key = 'badge_${badge.id}';
+    if (_claiming.contains(key)) return false;
+    setState(() => _claiming.add(key));
     try {
       await ref.read(gameServiceProvider).claimBadge(user.id, badge.id);
       if (mounted) {
@@ -160,6 +169,8 @@ class _GameScreenState extends ConsumerState<GameScreen>
         AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
       }
       return false;
+    } finally {
+      if (mounted) setState(() => _claiming.remove(key));
     }
   }
 
@@ -225,6 +236,17 @@ class _GameScreenState extends ConsumerState<GameScreen>
   }
 
   Future<void> _claimBonus(AppUser user, int readyDaily) async {
+    final String claimId = dailyBonusClaimId(_now);
+    if (_claiming.contains(claimId)) return;
+    final int balance =
+        ref.read(gameWalletProvider).asData?.value.balance ?? 0;
+    setState(() {
+      _claiming.add(claimId);
+      _optimistic[claimId] = _OptimisticClaim(
+        amount: kDailyBonusReward,
+        balanceAtTap: balance,
+      );
+    });
     try {
       await ref.read(gameServiceProvider).claimTask(
         uid: user.id,
@@ -234,12 +256,32 @@ class _GameScreenState extends ConsumerState<GameScreen>
         section: 'daily',
       );
       if (mounted) {
+        setState(() => _optimistic[claimId]?.accepted = true);
         AppToast.success(context, const ToastMessage(ToastKey.actionDone));
       }
+    } on GameAlreadyClaimed {
+      if (mounted) setState(() => _optimistic.remove(claimId));
     } on Object catch (error) {
       if (mounted) {
+        setState(() => _optimistic.remove(claimId));
         AppToast.error(context, ToastMessage(_claimErrorKey(error, user)));
       }
+    } finally {
+      if (mounted) setState(() => _claiming.remove(claimId));
+    }
+  }
+
+  Future<void> _claimAll(AppUser user, List<TaskProgress> tasks) async {
+    if (_claimAllBusy) return;
+    setState(() => _claimAllBusy = true);
+    try {
+      for (final TaskProgress p in tasks) {
+        if (!mounted) break;
+        if (!p.claimable) continue;
+        await _claim(user, p);
+      }
+    } finally {
+      if (mounted) setState(() => _claimAllBusy = false);
     }
   }
 
@@ -271,12 +313,38 @@ class _GameScreenState extends ConsumerState<GameScreen>
     if (user == null) return _GuestGate(ar: ar);
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
-    final GameWallet wallet =
+    final GameWallet serverWallet =
         ref.watch(gameWalletProvider).asData?.value ?? const GameWallet();
     final GameStats stats =
         ref.watch(gameStatsProvider).asData?.value ?? const GameStats();
-    final Set<String> claims =
+    final Set<String> serverClaims =
         ref.watch(gameClaimsProvider).asData?.value ?? const <String>{};
+    // Show an accepted claim and its coins at once, before the listeners
+    // deliver the server snapshot; a rejected claim is removed and the
+    // balance returns to the server value.
+    int displayBalance = serverWallet.balance;
+    final Set<String> claims = <String>{...serverClaims};
+    final List<String> pruned = <String>[];
+    _optimistic.forEach((String id, _OptimisticClaim entry) {
+      final bool walletApplied = serverWallet.balance != entry.balanceAtTap;
+      if (!walletApplied) displayBalance += entry.amount;
+      if (!serverClaims.contains(id) && entry.accepted) claims.add(id);
+      if (entry.accepted && walletApplied && serverClaims.contains(id)) {
+        pruned.add(id);
+      }
+    });
+    for (final String id in pruned) {
+      _optimistic.remove(id);
+    }
+    final GameWallet wallet = GameWallet(
+      balance: displayBalance,
+      lifetimeEarned: serverWallet.lifetimeEarned,
+      lifetimeSpent: serverWallet.lifetimeSpent,
+      earnedToday: serverWallet.earnedToday,
+      dayStart: serverWallet.dayStart,
+      lastClaimId: serverWallet.lastClaimId,
+      lastOrderId: serverWallet.lastOrderId,
+    );
     final GameFlags baseFlags =
         ref.watch(gameFlagsProvider).asData?.value ?? const GameFlags();
     final GameEquipped equipped =
@@ -431,12 +499,10 @@ class _GameScreenState extends ConsumerState<GameScreen>
                     dailyTotal: _dailyCount,
                     bonusClaimed: bonusClaimed,
                     bonusReady: bonusReady,
+                    claiming: _claiming,
+                    claimAllBusy: _claimAllBusy,
                     onClaim: (TaskProgress p) => _claim(user, p),
-                    onClaimAll: () {
-                      for (final TaskProgress p in progress) {
-                        if (p.claimable) _claim(user, p);
-                      }
-                    },
+                    onClaimAll: () => unawaited(_claimAll(user, progress)),
                     onClaimBonus: () => _claimBonus(user, dailyDone),
                     onOpen: (TaskProgress p) => _openTask(context, ar, user, p),
                   )
@@ -598,17 +664,11 @@ class _GameScreenState extends ConsumerState<GameScreen>
           ),
           const SizedBox(width: AppSpacing.xs),
           Expanded(
-            child: AppButton(
-              label: p.claimed
-                  ? (ar ? 'تم' : 'Done')
-                  : (ar ? 'استلام' : 'Claim'),
-              icon: p.claimed ? AppIcons.checkCircle : AppIcons.sparkle,
-              onPressed: p.claimable
-                  ? () {
-                      Navigator.of(context, rootNavigator: true).pop();
-                      _claim(user, p);
-                    }
-                  : null,
+            child: _TaskClaimButton(
+              ar: ar,
+              progress: p,
+              onClaim: () => _claim(user, p),
+              onDone: () => Navigator.of(context, rootNavigator: true).pop(),
             ),
           ),
         ],
@@ -878,6 +938,8 @@ class _TasksTab extends StatelessWidget {
     required this.dailyTotal,
     required this.bonusClaimed,
     required this.bonusReady,
+    required this.claiming,
+    required this.claimAllBusy,
     required this.onClaim,
     required this.onClaimAll,
     required this.onClaimBonus,
@@ -894,6 +956,8 @@ class _TasksTab extends StatelessWidget {
   final int dailyTotal;
   final bool bonusClaimed;
   final bool bonusReady;
+  final Set<String> claiming;
+  final bool claimAllBusy;
   final ValueChanged<TaskProgress> onClaim;
   final VoidCallback onClaimAll;
   final VoidCallback onClaimBonus;
@@ -982,7 +1046,11 @@ class _TasksTab extends StatelessWidget {
                           : (ar ? 'مكافأة الكل' : 'All bonus'),
                       compact: true,
                       icon: bonusClaimed ? AppIcons.checkCircle : AppIcons.starFilled,
-                      onPressed: bonusReady ? onClaimBonus : null,
+                      loading: claiming.contains(dailyBonusClaimId(now)),
+                      onPressed:
+                          bonusReady && !claiming.contains(dailyBonusClaimId(now))
+                              ? onClaimBonus
+                              : null,
                     ),
                   ],
                 ),
@@ -1039,7 +1107,8 @@ class _TasksTab extends StatelessWidget {
               label: ar ? 'استلام الكل ($ready)' : 'Claim all ($ready)',
               icon: AppIcons.checks,
               expand: true,
-              onPressed: onClaimAll,
+              loading: claimAllBusy,
+              onPressed: claimAllBusy ? null : onClaimAll,
             ),
           ],
           const SizedBox(height: AppSpacing.xs),
@@ -1047,6 +1116,7 @@ class _TasksTab extends StatelessWidget {
             _TaskCard(
               ar: ar,
               progress: p,
+              claiming: claiming.contains(p.claimId),
               onTap: () => onOpen(p),
               onClaim: () => onClaim(p),
             ),
@@ -1164,12 +1234,14 @@ class _TaskCard extends StatelessWidget {
   const _TaskCard({
     required this.ar,
     required this.progress,
+    required this.claiming,
     required this.onTap,
     required this.onClaim,
   });
 
   final bool ar;
   final TaskProgress progress;
+  final bool claiming;
   final VoidCallback onTap;
   final VoidCallback onClaim;
 
@@ -1254,13 +1326,66 @@ class _TaskCard extends StatelessWidget {
               icon: claimed
                   ? AppIcons.checkCircle
                   : (claimable ? AppIcons.sparkle : null),
-              onPressed: claimable ? onClaim : null,
+              loading: claiming,
+              onPressed: claimable && !claiming ? onClaim : null,
             ),
           ),
         ],
       ),
     );
   }
+}
+
+class _TaskClaimButton extends StatefulWidget {
+  const _TaskClaimButton({
+    required this.ar,
+    required this.progress,
+    required this.onClaim,
+    required this.onDone,
+  });
+
+  final bool ar;
+  final TaskProgress progress;
+  final Future<bool> Function() onClaim;
+  final VoidCallback onDone;
+
+  @override
+  State<_TaskClaimButton> createState() => _TaskClaimButtonState();
+}
+
+class _TaskClaimButtonState extends State<_TaskClaimButton> {
+  bool _busy = false;
+
+  Future<void> _run() async {
+    if (_busy || !widget.progress.claimable) return;
+    setState(() => _busy = true);
+    final bool ok = await widget.onClaim();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) widget.onDone();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final TaskProgress p = widget.progress;
+    final bool ar = widget.ar;
+    return AppButton(
+      label: p.claimed
+          ? (ar ? 'تم' : 'Done')
+          : (ar ? 'استلام' : 'Claim'),
+      icon: p.claimed ? AppIcons.checkCircle : AppIcons.sparkle,
+      loading: _busy,
+      onPressed: p.claimable && !_busy ? _run : null,
+    );
+  }
+}
+
+class _OptimisticClaim {
+  _OptimisticClaim({required this.amount, required this.balanceAtTap});
+
+  final int amount;
+  final int balanceAtTap;
+  bool accepted = false;
 }
 
 class _ShopTab extends ConsumerWidget {
@@ -1329,7 +1454,10 @@ class _ShopTab extends ConsumerWidget {
         final List<ShopItemDef> offers = weeklyOffers(now);
         final Duration left = endOfWeekUtc(now).difference(now.toUtc());
         final List<ShopItemDef> items = kShopItems
-            .where((ShopItemDef i) => i.kind == kind)
+            .where(
+              (ShopItemDef i) =>
+                  i.kind == kind && isShopItemSellable(i),
+            )
             .where(
               (ShopItemDef i) =>
                   !affordableOnly || wallet.balance >= data.priceFor(i),
@@ -1462,15 +1590,16 @@ class _ShopTab extends ConsumerWidget {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: <Widget>[
-                    for (final ShopKind k in ShopKind.values) ...<Widget>[
-                      _SectionChip(
-                        label: kindLabel(k, ar),
-                        ready: 0,
-                        selected: k == kind,
-                        onTap: () => onKind(k),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                    ],
+                    for (final ShopKind k in ShopKind.values)
+                      if (k != ShopKind.utility) ...<Widget>[
+                        _SectionChip(
+                          label: kindLabel(k, ar),
+                          ready: 0,
+                          selected: k == kind,
+                          onTap: () => onKind(k),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                      ],
                   ],
                 ),
               ),

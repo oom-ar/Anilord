@@ -95,7 +95,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
     final AppRelease? release = await AppUpdateService.instance
         .releaseForVersion(_version);
     if (!mounted) return;
-    if (release == null || release.notes.trim().isEmpty) {
+    if (release == null || release.displayNotes.isEmpty) {
       AppToast.info(context, const ToastMessage(ToastKey.changelogEmpty));
       return;
     }
@@ -343,9 +343,9 @@ class _ReleaseSheet extends StatelessWidget {
             Flexible(
               child: SingleChildScrollView(
                 child: Text(
-                  release.notes.trim().isEmpty
+                  release.displayNotes.isEmpty
                       ? l10n.changelogEmpty
-                      : release.notes.trim(),
+                      : release.displayNotes,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                     height: 1.7,
