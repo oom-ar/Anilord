@@ -918,8 +918,17 @@
     }
   },
   "emailVerificationSent": "Verification email sent.",
+  "emailVerificationSentTo": "Verification email sent to {email}.",
+  "@emailVerificationSentTo": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "emailVerificationSending": "Sending verification email…",
   "emailVerificationNotSent": "Verification email not sent yet. Tap to resend.",
+  "emailVerificationSpamHint": "Can't find it? Check your spam folder.",
   "emailVerificationResend": "Resend verification email",
   "reportProblemTitle": "Report a problem",
   "reportProblemHint": "Describe what went wrong…",
@@ -1432,6 +1441,8 @@
   "@consentAnd": {},
   "consentPrivacyLink": "Privacy Policy",
   "@consentPrivacyLink": {},
+  "consentRequiredMessage": "You must accept the Terms and Privacy Policy to continue.",
+  "@consentRequiredMessage": {},
   "consentDialogTitle": "Terms and Privacy",
   "@consentDialogTitle": {},
   "consentDialogBody": "Review the Terms of Service and Privacy Policy to continue.",

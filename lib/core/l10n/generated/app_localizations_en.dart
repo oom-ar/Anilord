@@ -1874,6 +1874,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emailVerificationSent => 'Verification email sent.';
 
   @override
+  String emailVerificationSentTo(String email) {
+    return 'Verification email sent to $email.';
+  }
+
+  @override
+  String get emailVerificationSpamHint =>
+      "Can't find it? Check your spam folder.";
+
+  @override
   String get emailVerificationSending => 'Sending verification email…';
 
   @override
@@ -3119,6 +3128,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get consentPrivacyLink => 'Privacy Policy';
+
+  @override
+  String get consentRequiredMessage =>
+      'You must accept the Terms and Privacy Policy to continue.';
 
   @override
   String get consentDialogTitle => 'Terms and Privacy';

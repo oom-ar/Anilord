@@ -77,6 +77,7 @@ class _ProgressiveRegisterScreenState
   bool _googleMode = false;
   bool _accountCreated = false;
   bool _consent = false;
+  bool _consentMissing = false;
 
   String _email = '';
   String? _emailError;
@@ -271,7 +272,10 @@ class _ProgressiveRegisterScreenState
         }
         _password = password;
         if (!_googleMode) {
-          if (!_consent) return;
+          if (!_consent) {
+            setState(() => _consentMissing = true);
+            return;
+          }
           await _createAccount(l10n);
           return;
         }
@@ -730,12 +734,7 @@ class _ProgressiveRegisterScreenState
     return AuthPrimaryButton(
       label: _step == _countryStep ? l10n.registerAction : l10n.authNext,
       loading: _busy,
-      onPressed:
-          _busy ||
-              (offline && !_accountCreated) ||
-              (_step == _confirmStep && !_googleMode && !_consent)
-          ? null
-          : _advance,
+      onPressed: _busy || (offline && !_accountCreated) ? null : _advance,
     );
   }
 
@@ -941,8 +940,22 @@ class _ProgressiveRegisterScreenState
             ConsentAgreement(
               value: consent,
               enabled: !_busy,
-              onChanged: (bool next) => setState(() => _consent = next),
+              onChanged: (bool next) => setState(() {
+                _consent = next;
+                if (next) _consentMissing = false;
+              }),
             ),
+            if (_consentMissing)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs),
+                child: Text(
+                  l10n.consentRequiredMessage,
+                  key: const ValueKey<String>('register-consent-error'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
+              ),
           ],
         );
       case _nameStep:

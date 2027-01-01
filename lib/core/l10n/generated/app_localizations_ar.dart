@@ -1897,6 +1897,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get emailVerificationSent => 'تم إرسال بريد التحقق.';
 
   @override
+  String emailVerificationSentTo(String email) {
+    return 'تم إرسال بريد التحقق إلى $email.';
+  }
+
+  @override
+  String get emailVerificationSpamHint =>
+      'لم تجد الرسالة؟ تحقق من مجلد الرسائل غير المرغوبة.';
+
+  @override
   String get emailVerificationSending => 'جارٍ إرسال بريد التحقق…';
 
   @override
@@ -3132,6 +3141,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get consentPrivacyLink => 'سياسة الخصوصية';
+
+  @override
+  String get consentRequiredMessage =>
+      'يجب الموافقة على الشروط وسياسة الخصوصية للمتابعة.';
 
   @override
   String get consentDialogTitle => 'الشروط والخصوصية';

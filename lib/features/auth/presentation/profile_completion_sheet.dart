@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:anilord/core/constants/countries.dart';
 import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
+import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/preferences.dart';
@@ -60,6 +61,7 @@ class _ProfileCompletionSheetState
   bool _forward = true;
   bool _submitting = false;
   bool _consent = false;
+  bool _consentMissing = false;
   bool _suggesting = false;
   String _initialUsername = '';
   String _usernameAvailable = '';
@@ -210,12 +212,6 @@ class _ProfileCompletionSheetState
     return !isOldEnough(ageFromBirthDate(date));
   }
 
-  /// True when the consent checkbox is visible on this step. The box is only
-  /// rendered for Google accounts on the country step, so only they must tick
-  /// it; other accounts and earlier steps are never blocked.
-  bool _consentRequired(AppUser? user) =>
-      _step == _countryStep && requiresProfileConsent(user);
-
   bool _valid(AppLocalizations l10n) {
     switch (_step) {
       case _usernameStep:
@@ -259,6 +255,16 @@ class _ProfileCompletionSheetState
     if (_step < _countryStep) {
       _goTo(_step + 1);
     } else {
+      final AppUser? user = ref.read(authControllerProvider).asData?.value;
+      if (requiresProfileConsent(user) && !_consent) {
+        // Never stop silently: point at the visible consent box.
+        setState(() {
+          _consentMissing = true;
+          _error = null;
+          _errorRetryable = false;
+        });
+        return;
+      }
       unawaited(_submit());
     }
   }
@@ -354,8 +360,11 @@ class _ProfileCompletionSheetState
     // The consent box appears only for Google accounts on the last step.
     // Every other account is never blocked by a box it cannot see.
     final AppUser? currentUser = ref.read(authControllerProvider).asData?.value;
-    // Block only while the visible consent box is still unticked.
-    if (requiresProfileConsent(currentUser) && !_consent) return;
+    // Block only while the visible consent box is still unticked, and say why.
+    if (requiresProfileConsent(currentUser) && !_consent) {
+      if (mounted) setState(() => _consentMissing = true);
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
@@ -604,10 +613,50 @@ class _ProfileCompletionSheetState
                 ),
                 if (user != null && user.hasProvider('google')) ...<Widget>[
                   const SizedBox(height: AppSpacing.md),
-                  ConsentAgreement(
-                    value: _consent,
-                    enabled: !_submitting,
-                    onChanged: (bool next) => setState(() => _consent = next),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xs,
+                      vertical: AppSpacing.xs,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: AppRadii.largeShape,
+                      border: Border.all(
+                        color: _consentMissing
+                            ? scheme.error
+                            : AppColors.transparent,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        ConsentAgreement(
+                          value: _consent,
+                          enabled: !_submitting,
+                          onChanged: (bool next) => setState(() {
+                            _consent = next;
+                            if (next) _consentMissing = false;
+                          }),
+                        ),
+                        if (_consentMissing)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              top: AppSpacing.xs,
+                              start: AppSpacing.xs,
+                            ),
+                            child: Text(
+                              l10n.consentRequiredMessage,
+                              key: const ValueKey<String>(
+                                'completion-consent-error',
+                              ),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.error,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ],
@@ -764,12 +813,7 @@ class _ProfileCompletionSheetState
                     const SizedBox(height: AppSpacing.sm),
                   ],
                   FilledButton(
-                    onPressed:
-                        _submitting ||
-                            !valid ||
-                            (_consentRequired(user) && !_consent)
-                        ? null
-                        : _next,
+                    onPressed: _submitting || !valid ? null : _next,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 52),
                       shape: const RoundedRectangleBorder(

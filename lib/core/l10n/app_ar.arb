@@ -984,8 +984,17 @@
     }
   },
   "emailVerificationSent": "تم إرسال بريد التحقق.",
+  "emailVerificationSentTo": "تم إرسال بريد التحقق إلى {email}.",
+  "@emailVerificationSentTo": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "emailVerificationSending": "جارٍ إرسال بريد التحقق…",
   "emailVerificationNotSent": "لم يُرسل بريد التحقق بعد. اضغط لإعادة الإرسال.",
+  "emailVerificationSpamHint": "لم تجد الرسالة؟ تحقق من مجلد الرسائل غير المرغوبة.",
   "emailVerificationResend": "إعادة إرسال بريد التحقق",
   "reportProblemTitle": "الإبلاغ عن مشكلة",
   "reportProblemHint": "صف ما حدث…",
@@ -1530,6 +1539,8 @@
   "@consentAnd": {},
   "consentPrivacyLink": "سياسة الخصوصية",
   "@consentPrivacyLink": {},
+  "consentRequiredMessage": "يجب الموافقة على الشروط وسياسة الخصوصية للمتابعة.",
+  "@consentRequiredMessage": {},
   "consentDialogTitle": "الشروط والخصوصية",
   "@consentDialogTitle": {},
   "consentDialogBody": "راجع الشروط والأحكام وسياسة الخصوصية للمتابعة.",

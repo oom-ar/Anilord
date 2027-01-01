@@ -3392,6 +3392,18 @@ abstract class AppLocalizations {
   /// **'تم إرسال بريد التحقق.'**
   String get emailVerificationSent;
 
+  /// No description provided for @emailVerificationSentTo.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم إرسال بريد التحقق إلى {email}.'**
+  String emailVerificationSentTo(String email);
+
+  /// No description provided for @emailVerificationSpamHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'لم تجد الرسالة؟ تحقق من مجلد الرسائل غير المرغوبة.'**
+  String get emailVerificationSpamHint;
+
   /// No description provided for @emailVerificationSending.
   ///
   /// In ar, this message translates to:
@@ -5689,6 +5701,12 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'سياسة الخصوصية'**
   String get consentPrivacyLink;
+
+  /// No description provided for @consentRequiredMessage.
+  ///
+  /// In ar, this message translates to:
+  /// **'يجب الموافقة على الشروط وسياسة الخصوصية للمتابعة.'**
+  String get consentRequiredMessage;
 
   /// No description provided for @consentDialogTitle.
   ///
