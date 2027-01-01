@@ -124,9 +124,10 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         .watch(adminUidSetProvider)
         .asData
         ?.value;
-    final Map<String, List<String>> liveBadges =
-        ref.watch(allUserBadgesProvider).asData?.value ??
-        const <String, List<String>>{};
+    final List<String>? liveBadges = ref
+        .watch(publicUserBadgesProvider(widget.uid))
+        .asData
+        ?.value;
     final PublicProfile? headerProfile = _data?.closed == false
         ? _data?.profile
         : null;
@@ -528,12 +529,8 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
     );
   }
 
-  List<String> _badgesOf(
-    PublicProfile profile,
-    Map<String, List<String>> liveBadges,
-  ) {
-    if (liveBadges.containsKey(profile.uid)) return liveBadges[profile.uid]!;
-    return profile.badges;
+  List<String> _badgesOf(PublicProfile profile, List<String>? liveBadges) {
+    return liveBadges ?? profile.badges;
   }
 
   Widget _weeklyBadge(BuildContext context, AppLocalizations l10n) {

@@ -155,6 +155,17 @@ final allUserBadgesProvider = StreamProvider<Map<String, List<String>>>(
   retry: (int retryCount, Object error) => null,
 );
 
+/// Live badges for one account only, used by the public profile page.
+final publicUserBadgesProvider = StreamProvider.family<List<String>, String>(
+  (ref, uid) {
+    if (uid.isEmpty || !backendReadyOf(ref)) {
+      return Stream<List<String>>.value(const <String>[]);
+    }
+    return ref.watch(adminServiceProvider).watchUserBadges(uid);
+  },
+  retry: (int retryCount, Object error) => null,
+);
+
 /// Admin-managed ready replies for reports.
 final cannedRepliesProvider = StreamProvider<List<CannedReply>>(
   (ref) {

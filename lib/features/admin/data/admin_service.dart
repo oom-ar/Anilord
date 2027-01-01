@@ -879,11 +879,22 @@ class AdminService {
         : snap.docs;
     final Set<String> adminUids = await _adminUidSet();
     final Map<String, ModerationState> moderation = <String, ModerationState>{};
+    // Read only the moderation rows of the current page, not the whole
+    // collection. Firestore allows at most 30 values in a whereIn query.
+    final List<String> pageUids = <String>[for (final doc in docs) doc.id];
     try {
-      final QuerySnapshot<Map<String, dynamic>> mods = await _moderation.get();
-      for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
-          in mods.docs) {
-        moderation[doc.id] = ModerationState.fromMap(doc.id, doc.data());
+      for (int i = 0; i < pageUids.length; i += 30) {
+        final List<String> chunk = pageUids.sublist(
+          i,
+          i + 30 > pageUids.length ? pageUids.length : i + 30,
+        );
+        final QuerySnapshot<Map<String, dynamic>> mods = await _moderation
+            .where(FieldPath.documentId, whereIn: chunk)
+            .get();
+        for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+            in mods.docs) {
+          moderation[doc.id] = ModerationState.fromMap(doc.id, doc.data());
+        }
       }
     } on Object {
       // Moderation stays empty when the read fails.
