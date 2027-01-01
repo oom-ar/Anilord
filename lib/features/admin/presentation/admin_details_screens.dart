@@ -16,7 +16,7 @@ import 'package:anilord/features/admin/domain/admin_models.dart';
 import 'package:anilord/features/admin/domain/user_badges.dart';
 import 'package:anilord/features/admin/presentation/admin_labels.dart';
 import 'package:anilord/features/admin/presentation/my_reports_screen.dart';
-import 'package:anilord/features/admin/presentation/report_problem_sheet.dart';
+import 'package:anilord/features/admin/presentation/user_report_action.dart';
 import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
@@ -785,6 +785,13 @@ class _AdminUserDetailScreenState
     return '';
   }
 
+  bool _canReportCurrentUser() {
+    final AppUser? actor = ref.read(authControllerProvider).asData?.value;
+    if (actor == null || actor.isGuest) return false;
+    if (actor.id == widget.uid) return false;
+    return _username().trim().isNotEmpty;
+  }
+
   Future<void> _run(Future<void> Function(AppUser actor) action) async {
     if (_busy) return;
     final AppUser? actor = _actor(ref);
@@ -932,6 +939,15 @@ class _AdminUserDetailScreenState
         ),
         title: Text(l10n.adminUserTitle),
         actions: <Widget>[
+          if (_canReportCurrentUser())
+            IconButton(
+              key: const ValueKey<String>('report-user-flag'),
+              tooltip: l10n.reportUserAction,
+              onPressed: () => unawaited(
+                showUserReportSheet(context, username: _username()),
+              ),
+              icon: const Icon(AppIcons.flag, size: 20),
+            ),
           IconButton(
             tooltip: l10n.adminUserLink,
             onPressed: () => context.push('/u/${widget.uid}'),

@@ -1897,6 +1897,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get emailVerificationSent => 'تم إرسال بريد التحقق.';
 
   @override
+  String get emailVerificationSending => 'جارٍ إرسال بريد التحقق…';
+
+  @override
+  String get emailVerificationNotSent =>
+      'لم يُرسل بريد التحقق بعد. اضغط لإعادة الإرسال.';
+
+  @override
   String get emailVerificationResend => 'إعادة إرسال بريد التحقق';
 
   @override
@@ -2095,7 +2102,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get syncStatusSyncing => 'جارٍ المزامنة…';
 
   @override
-  String get syncStatusOffline => 'غير متصل';
+  String get syncStatusOffline => 'بانتظار الاتصال';
 
   @override
   String get syncStatusOff => 'المزامنة موقوفة';

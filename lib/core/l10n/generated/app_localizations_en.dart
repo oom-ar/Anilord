@@ -1874,6 +1874,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emailVerificationSent => 'Verification email sent.';
 
   @override
+  String get emailVerificationSending => 'Sending verification email…';
+
+  @override
+  String get emailVerificationNotSent =>
+      'Verification email not sent yet. Tap to resend.';
+
+  @override
   String get emailVerificationResend => 'Resend verification email';
 
   @override
@@ -2077,7 +2084,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get syncStatusSyncing => 'Syncing…';
 
   @override
-  String get syncStatusOffline => 'Offline';
+  String get syncStatusOffline => 'Waiting for connection';
 
   @override
   String get syncStatusOff => 'Sync is off';

@@ -1,5 +1,6 @@
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
+import 'package:anilord/features/auth/domain/auth_failure.dart';
 import 'package:anilord/features/auth/domain/auth_repository.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/auth/presentation/email_verification_screen.dart';
@@ -8,11 +9,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _FakeAuthController extends AuthController {
-  _FakeAuthController(this.result, {this.delay = Duration.zero});
+  _FakeAuthController(
+    this.result, {
+    this.delay = Duration.zero,
+    this.sendFails = false,
+  });
 
   final EmailVerificationCheck result;
   final Duration delay;
+  final bool sendFails;
   int calls = 0;
+  int sends = 0;
+
+  @override
+  Future<void> sendEmailVerification() async {
+    sends++;
+    if (sendFails) throw const AuthTransientFailure();
+  }
 
   @override
   Future<AppUser?> build() async => const AppUser(
@@ -36,6 +49,7 @@ Future<_FakeAuthController> _pump(
   WidgetTester tester,
   EmailVerificationCheck result, {
   Duration delay = Duration.zero,
+  bool sendFails = false,
 }) async {
   tester.view.physicalSize = const Size(1200, 2400);
   tester.view.devicePixelRatio = 3;
@@ -44,6 +58,7 @@ Future<_FakeAuthController> _pump(
   final _FakeAuthController controller = _FakeAuthController(
     result,
     delay: delay,
+    sendFails: sendFails,
   );
   await tester.pumpWidget(
     ProviderScope(
@@ -130,6 +145,46 @@ void main() {
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(tester.widget<OutlinedButton>(_button).onPressed, isNull);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('an unsent address auto-sends once and says sent only on success', (
+    WidgetTester tester,
+  ) async {
+    final _FakeAuthController controller = await _pump(
+      tester,
+      EmailVerificationCheck.pending,
+    );
+    await tester.pump();
+
+    expect(controller.sends, 1);
+    expect(find.text(l10n.emailVerificationSent), findsOneWidget);
+
+    // The periodic checks never trigger another send.
+    await tester.pump(const Duration(seconds: 8));
+    expect(controller.sends, 1);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('a failed first send shows the reason and does not claim sent', (
+    WidgetTester tester,
+  ) async {
+    final _FakeAuthController controller = await _pump(
+      tester,
+      EmailVerificationCheck.pending,
+      sendFails: true,
+    );
+    await tester.pump();
+
+    expect(controller.sends, 1);
+    expect(find.text(l10n.emailVerificationSent), findsNothing);
+    expect(find.text(l10n.emailVerificationNotSent), findsNothing);
+    final Text status = tester.widget<Text>(
+      find.byKey(const ValueKey<String>('verification-send-status')),
+    );
+    expect(status.data, l10n.authErrorTransient);
     await tester.pump(const Duration(seconds: 3));
     await tester.pump(const Duration(milliseconds: 400));
   });

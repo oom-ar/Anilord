@@ -8,6 +8,7 @@ import 'package:anilord/features/library/domain/library_entry.dart';
 import 'package:anilord/features/library/domain/library_repository.dart';
 import 'package:anilord/features/library/domain/watch_progress.dart';
 import 'package:anilord/features/sync/data/sync_firestore.dart';
+import 'package:anilord/features/sync/domain/sync_diagnostics.dart';
 import 'package:anilord/features/sync/domain/sync_mode.dart';
 import 'package:anilord/features/sync/domain/sync_rules.dart';
 import 'package:anilord/features/sync/domain/sync_toggles.dart';
@@ -20,69 +21,11 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+export 'package:anilord/features/sync/domain/sync_diagnostics.dart';
 export 'package:anilord/features/sync/domain/sync_mode.dart'
     show SyncMode, SyncModeX, SyncStatus, SyncState;
 export 'package:anilord/features/sync/domain/sync_usage.dart'
     show CollectionUsage, SyncUsageSnapshot;
-
-/// One collection's line in the hidden diagnostics report.
-class SyncCollectionDiagnostics {
-  const SyncCollectionDiagnostics({
-    required this.name,
-    required this.readsSinceStart,
-    required this.writesSinceStart,
-    required this.readsToday,
-    required this.writesToday,
-  });
-
-  final String name;
-  final int readsSinceStart;
-  final int writesSinceStart;
-  final int readsToday;
-  final int writesToday;
-}
-
-/// Cursor age for one collection.
-class SyncCursorDiagnostics {
-  const SyncCursorDiagnostics({
-    required this.collection,
-    required this.at,
-    required this.lastSyncedAt,
-    required this.age,
-  });
-
-  final String collection;
-  final DateTime? at;
-  final DateTime? lastSyncedAt;
-  final Duration? age;
-}
-
-/// A privacy-safe report for the hidden diagnostics page.
-class SyncDiagnostics {
-  const SyncDiagnostics({
-    required this.dayKey,
-    required this.readsToday,
-    required this.writesToday,
-    required this.collections,
-    required this.cursors,
-    required this.outboxSize,
-    required this.attachedListeners,
-    required this.lastFullReadReason,
-    required this.safetyValveTriggers,
-    required this.throttled,
-  });
-
-  final String dayKey;
-  final int readsToday;
-  final int writesToday;
-  final List<SyncCollectionDiagnostics> collections;
-  final List<SyncCursorDiagnostics> cursors;
-  final int outboxSize;
-  final List<String> attachedListeners;
-  final String? lastFullReadReason;
-  final int safetyValveTriggers;
-  final bool throttled;
-}
 
 class _Cursor {
   const _Cursor({required this.at, required this.lastSync});

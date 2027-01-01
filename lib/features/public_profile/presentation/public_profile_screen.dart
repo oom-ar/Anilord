@@ -12,8 +12,7 @@ import 'package:anilord/core/widgets/app_network_image.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/features/admin/data/admin_providers.dart';
-import 'package:anilord/features/admin/domain/admin_models.dart';
-import 'package:anilord/features/admin/presentation/report_problem_sheet.dart';
+import 'package:anilord/features/admin/presentation/user_report_action.dart';
 import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
@@ -117,10 +116,9 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
     final PublicProfile? headerProfile = _data?.closed == false
         ? _data?.profile
         : null;
-    final bool canReport =
-        widget.uid.isNotEmpty &&
-        widget.uid != user.id &&
-        headerProfile != null;
+    // The flag is visible at once, without waiting for the profile to load,
+    // so any other account can be reported even when the page is slow.
+    final bool canReport = widget.uid.isNotEmpty && widget.uid != user.id;
 
     return Scaffold(
       appBar: AppBar(
@@ -132,36 +130,16 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         title: Text(l10n.publicPageTitle),
         actions: <Widget>[
           if (canReport)
-            PopupMenuButton<String>(
-              icon: const Icon(AppIcons.dotsThreeVertical),
+            IconButton(
+              key: const ValueKey<String>('report-user-flag'),
               tooltip: l10n.reportUserAction,
-              onSelected: (String value) {
-                if (value == 'report') {
-                  unawaited(
-                    AppSheets.show<void>(
-                      context,
-                      title: l10n.reportUserTitle('@${headerProfile.username}'),
-                      body: ReportProblemSheet(
-                        allowAdminChoice: true,
-                        initialType: UserReportType.unethicalUser,
-                        initialReportedUsername: headerProfile.username,
-                      ),
-                    ),
-                  );
-                }
-              },
-              itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-                PopupMenuItem<String>(
-                  value: 'report',
-                  child: Row(
-                    children: <Widget>[
-                      const Icon(AppIcons.flag, size: 18),
-                      const SizedBox(width: AppSpacing.sm),
-                      Text(l10n.reportUserAction),
-                    ],
-                  ),
+              onPressed: () => unawaited(
+                showUserReportSheet(
+                  context,
+                  username: headerProfile?.username ?? '',
                 ),
-              ],
+              ),
+              icon: const Icon(AppIcons.flag),
             ),
         ],
       ),

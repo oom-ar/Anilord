@@ -10,6 +10,7 @@ import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/features/admin/data/admin_providers.dart';
+import 'package:anilord/features/admin/presentation/user_report_action.dart';
 import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
@@ -243,6 +244,15 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     _searchFocus.unfocus();
     setState(() => _suggestions = const <PublicProfile>[]);
     context.push('/u/${profile.uid}');
+  }
+
+  /// Long-pressing any leaderboard card opens the report form for that user.
+  void _reportProfile(PublicProfile profile) {
+    final AppUser user =
+        ref.read(authControllerProvider).asData?.value ?? const AppUser.guest();
+    if (user.isGuest || profile.uid == user.id) return;
+    if (profile.username.trim().isEmpty) return;
+    unawaited(showUserReportSheet(context, username: profile.username));
   }
 
   String _formatValue(BuildContext context, PublicProfile profile) {
@@ -539,6 +549,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => _openProfile(profile),
+            onLongPress: () => _reportProfile(profile),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.sm,
@@ -826,6 +837,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => context.push('/u/${profile.uid}'),
+        onLongPress: () => _reportProfile(profile),
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: AppRadii.largeShape,
@@ -926,6 +938,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => context.push('/u/${profile.uid}'),
+        onLongPress: () => _reportProfile(profile),
         child: Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(
             AppSpacing.sm,

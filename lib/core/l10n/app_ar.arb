@@ -975,7 +975,7 @@
   "watchStatsTopGenre": "النوع المفضل",
   "watchStatsMostWatched": "الأكثر مشاهدة",
   "emailVerificationTitle": "تحقق من بريدك",
-  "emailVerificationBody": "أرسلنا رابطاً إلى {email}. افتحه للتحقق من حسابك، ثم عد إلى هنا.",
+  "emailVerificationBody": "بريد التحقق يُرسل إلى {email}. افتح الرابط الموجود فيه للتحقق من حسابك، ثم عُد إلى هنا.",
   "@emailVerificationBody": {
     "placeholders": {
       "email": {
@@ -984,6 +984,8 @@
     }
   },
   "emailVerificationSent": "تم إرسال بريد التحقق.",
+  "emailVerificationSending": "جارٍ إرسال بريد التحقق…",
+  "emailVerificationNotSent": "لم يُرسل بريد التحقق بعد. اضغط لإعادة الإرسال.",
   "emailVerificationResend": "إعادة إرسال بريد التحقق",
   "reportProblemTitle": "الإبلاغ عن مشكلة",
   "reportProblemHint": "صف ما حدث…",
@@ -1065,7 +1067,7 @@
   "sendAction": "إرسال",
   "syncStatusSynced": "تمت المزامنة",
   "syncStatusSyncing": "جارٍ المزامنة…",
-  "syncStatusOffline": "غير متصل",
+  "syncStatusOffline": "بانتظار الاتصال",
   "syncStatusOff": "المزامنة موقوفة",
   "linkEmailBody": "أضف كلمة مرور لهذا البريد حتى تعمل أيضاً بتسجيل الدخول بالبريد.",
   "emailChangeBody": "سنرسل رابط تحقق إلى البريد الجديد. يبقى بريدك الحالي فعّالاً حتى تتحقق منه.",

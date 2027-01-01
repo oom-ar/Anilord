@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:anilord/core/navigation/focus_policy.dart';
 import 'package:anilord/core/router/app_router.dart';
 import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_text_styles.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
+import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/core/widgets/app_card.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
@@ -17,9 +19,11 @@ import 'package:anilord/features/game/data/game_service.dart';
 import 'package:anilord/features/game/domain/game_catalog.dart';
 import 'package:anilord/features/game/domain/game_engine.dart';
 import 'package:anilord/features/game/presentation/game_art.dart';
+import 'package:anilord/features/game/presentation/task_completion_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 bool _isArabic(BuildContext context) =>
@@ -44,6 +48,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
   ShopKind _kind = ShopKind.frame;
   _ShopSort _sort = _ShopSort.newest;
   bool _affordableOnly = false;
+  bool _completionBusy = false;
 
   @override
   void initState() {
@@ -91,6 +96,97 @@ class _GameScreenState extends ConsumerState<GameScreen>
       if (mounted) {
         AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
       }
+    }
+  }
+
+  /// Claims a task from the completion window and reports whether the reward
+  /// was taken (an already-claimed receipt counts as success).
+  Future<bool> _claimTaskFromPopup(AppUser user, TaskProgress p) async {
+    try {
+      await ref.read(gameServiceProvider).claimTask(
+        uid: user.id,
+        taskId: p.task.id,
+        periodKey: periodKeyFor(p.task.section, _now),
+        amount: p.task.reward,
+        section: p.task.section.key,
+      );
+      if (mounted) {
+        AppToast.success(context, const ToastMessage(ToastKey.actionDone));
+      }
+      return true;
+    } on GameAlreadyClaimed {
+      return true;
+    } on Object {
+      if (mounted) {
+        AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
+      }
+      return false;
+    }
+  }
+
+  Future<bool> _claimBadgeFromPopup(AppUser user, GameBadgeDef badge) async {
+    try {
+      await ref.read(gameServiceProvider).claimBadge(user.id, badge.id);
+      if (mounted) {
+        AppToast.success(context, const ToastMessage(ToastKey.actionDone));
+      }
+      return true;
+    } on GameAlreadyClaimed {
+      return true;
+    } on Object {
+      if (mounted) {
+        AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
+      }
+      return false;
+    }
+  }
+
+  /// Shows one grouped completion window for every newly finished task or
+  /// badge of its period. Seen keys are stored locally, so each task/badge
+  /// period is offered once. It waits while another popup is open or while
+  /// this page is not the top route (player, registration or another page).
+  Future<void> _maybeShowCompletion(
+    AppUser user,
+    List<TaskProgress> readyTasks,
+    List<GameBadgeDef> eligibleBadges,
+    bool ar,
+  ) async {
+    if (_completionBusy) return;
+    if (!mounted) return;
+    if (AppPopups.hasOpen) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    if (readyTasks.isEmpty && eligibleBadges.isEmpty) return;
+    _completionBusy = true;
+    try {
+      final SharedPreferences prefs = ref.read(sharedPreferencesProvider);
+      final List<String> seen =
+          prefs.getStringList('game.completionSeen') ?? const <String>[];
+      final List<TaskProgress> freshTasks = readyTasks
+          .where((TaskProgress p) => !seen.contains(p.claimId))
+          .toList();
+      final List<GameBadgeDef> freshBadges = eligibleBadges
+          .where((GameBadgeDef b) => !seen.contains('badge_${b.id}'))
+          .toList();
+      if (freshTasks.isEmpty && freshBadges.isEmpty) return;
+      final List<String> nextSeen = <String>{
+        ...seen,
+        for (final TaskProgress p in freshTasks) p.claimId,
+        for (final GameBadgeDef b in freshBadges) 'badge_${b.id}',
+      }.toList();
+      await prefs.setStringList('game.completionSeen', nextSeen);
+      if (!mounted) return;
+      if (AppPopups.hasOpen) return;
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      await showTaskCompletionDialog(
+        context,
+        ar: ar,
+        tasks: freshTasks,
+        badges: freshBadges,
+        onClaimTask: (TaskProgress p) => _claimTaskFromPopup(user, p),
+        onClaimBadge: (GameBadgeDef b) => _claimBadgeFromPopup(user, b),
+      );
+    } finally {
+      _completionBusy = false;
     }
   }
 
@@ -172,6 +268,27 @@ class _GameScreenState extends ConsumerState<GameScreen>
     final bool bonusClaimed = claims.contains(dailyBonusClaimId(_now));
     final int dailyDone = dailyCompletedCount(progress: progress, now: _now);
     final bool bonusReady = dailyDone >= _dailyCount && !bonusClaimed;
+    final bool gameDataReady =
+        ref.watch(gameStatsProvider).hasValue &&
+        ref.watch(gameClaimsProvider).hasValue &&
+        ref.watch(gameBadgesProvider).hasValue;
+    final List<TaskProgress> readyTasks = progress
+        .where((TaskProgress p) => p.claimable)
+        .toList(growable: false);
+    final List<GameBadgeDef> eligibleBadges = <GameBadgeDef>[
+      for (final GameBadgeDef badge in kGameBadges)
+        if (!badges.contains(badge.id) &&
+            badgeProgressValue(badge, stats, _now) >= badge.target)
+          badge,
+    ];
+    if (gameDataReady) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(
+          _maybeShowCompletion(user, readyTasks, eligibleBadges, ar),
+        );
+      });
+    }
 
     return Scaffold(
       body: CustomScrollView(

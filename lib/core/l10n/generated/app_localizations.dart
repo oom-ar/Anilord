@@ -3389,6 +3389,18 @@ abstract class AppLocalizations {
   /// **'تم إرسال بريد التحقق.'**
   String get emailVerificationSent;
 
+  /// No description provided for @emailVerificationSending.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ إرسال بريد التحقق…'**
+  String get emailVerificationSending;
+
+  /// No description provided for @emailVerificationNotSent.
+  ///
+  /// In ar, this message translates to:
+  /// **'لم يُرسل بريد التحقق بعد. اضغط لإعادة الإرسال.'**
+  String get emailVerificationNotSent;
+
   /// No description provided for @emailVerificationResend.
   ///
   /// In ar, this message translates to:

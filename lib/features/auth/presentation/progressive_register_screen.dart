@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:anilord/core/constants/countries.dart';
 import 'package:anilord/core/diagnostics/diagnostics_log.dart';
 import 'package:anilord/core/format/app_numbers.dart';
@@ -332,17 +330,21 @@ class _ProgressiveRegisterScreenState
       } on Object {
         // Asked again by the consent gate.
       }
-      // The verification email is sent in the background; the flow goes on.
-      unawaited(() async {
-        try {
-          await ref
-              .read(authControllerProvider.notifier)
-              .sendEmailVerification();
-        } catch (error) {
-          // The verify screen can send it again; keep the reason on record.
-          DiagnosticsLog.instance.error('auth', error);
-        }
-      }());
+      // Send the verification email and wait for the real answer. A success
+      // records the cooldown marker that the verify screen reads as «sent»;
+      // a failure leaves no marker, so that screen sends it again once.
+      try {
+        await ref
+            .read(authControllerProvider.notifier)
+            .sendEmailVerification();
+      } on AuthFailure catch (failure) {
+        DiagnosticsLog.instance.event(
+          'auth',
+          'verification email failed: ${failure.runtimeType}',
+        );
+      } catch (error) {
+        DiagnosticsLog.instance.error('auth', error);
+      }
       if (!mounted) return;
       _goTo(_nameStep);
     } on AuthFailure catch (failure) {

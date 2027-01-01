@@ -354,7 +354,8 @@ class _ProfileCompletionSheetState
     // The consent box appears only for Google accounts on the last step.
     // Every other account is never blocked by a box it cannot see.
     final AppUser? currentUser = ref.read(authControllerProvider).asData?.value;
-    if (requiresProfileConsent(currentUser)) return;
+    // Block only while the visible consent box is still unticked.
+    if (requiresProfileConsent(currentUser) && !_consent) return;
     setState(() {
       _submitting = true;
       _error = null;

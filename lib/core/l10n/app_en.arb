@@ -909,7 +909,7 @@
   "watchStatsTopGenre": "Top genre",
   "watchStatsMostWatched": "Most watched",
   "emailVerificationTitle": "Verify your email",
-  "emailVerificationBody": "We sent a link to {email}. Open it to verify your account, then come back.",
+  "emailVerificationBody": "A verification link is sent to {email}. Open it to verify your account, then come back.",
   "@emailVerificationBody": {
     "placeholders": {
       "email": {
@@ -918,6 +918,8 @@
     }
   },
   "emailVerificationSent": "Verification email sent.",
+  "emailVerificationSending": "Sending verification email…",
+  "emailVerificationNotSent": "Verification email not sent yet. Tap to resend.",
   "emailVerificationResend": "Resend verification email",
   "reportProblemTitle": "Report a problem",
   "reportProblemHint": "Describe what went wrong…",
@@ -999,7 +1001,7 @@
   "sendAction": "Send",
   "syncStatusSynced": "Synced",
   "syncStatusSyncing": "Syncing…",
-  "syncStatusOffline": "Offline",
+  "syncStatusOffline": "Waiting for connection",
   "syncStatusOff": "Sync is off",
   "linkEmailBody": "Add a password so this email can sign in too.",
   "emailChangeBody": "We will send a verification link to the new address. Your current email stays active until you verify it.",
