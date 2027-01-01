@@ -1,4 +1,5 @@
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
+import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/domain/auth_failure.dart';
 import 'package:anilord/features/auth/domain/auth_repository.dart';
@@ -7,6 +8,7 @@ import 'package:anilord/features/auth/presentation/email_verification_screen.dar
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeAuthController extends AuthController {
   _FakeAuthController(
@@ -17,14 +19,26 @@ class _FakeAuthController extends AuthController {
 
   final EmailVerificationCheck result;
   final Duration delay;
-  final bool sendFails;
+  bool sendFails;
   int calls = 0;
   int sends = 0;
 
   @override
   Future<void> sendEmailVerification() async {
     sends++;
-    if (sendFails) throw const AuthTransientFailure();
+    verificationSend.value = const EmailVerificationSendState(
+      EmailVerificationSendPhase.sending,
+    );
+    if (sendFails) {
+      verificationSend.value = const EmailVerificationSendState(
+        EmailVerificationSendPhase.failed,
+        failure: AuthTransientFailure(),
+      );
+      throw const AuthTransientFailure();
+    }
+    verificationSend.value = const EmailVerificationSendState(
+      EmailVerificationSendPhase.sent,
+    );
   }
 
   @override
@@ -50,10 +64,20 @@ Future<_FakeAuthController> _pump(
   EmailVerificationCheck result, {
   Duration delay = Duration.zero,
   bool sendFails = false,
+  int? sentAtMs,
+  SharedPreferences? prefs,
 }) async {
   tester.view.physicalSize = const Size(1200, 2400);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
+
+  if (prefs == null) {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    prefs = await SharedPreferences.getInstance();
+  }
+  if (sentAtMs != null) {
+    await prefs.setInt('auth.lastVerificationSent.test', sentAtMs);
+  }
 
   final _FakeAuthController controller = _FakeAuthController(
     result,
@@ -62,7 +86,10 @@ Future<_FakeAuthController> _pump(
   );
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [authControllerProvider.overrideWith(() => controller)],
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authControllerProvider.overrideWith(() => controller),
+      ],
       child: const MaterialApp(
         locale: Locale('ar'),
         localizationsDelegates: <LocalizationsDelegate<dynamic>>[
@@ -76,10 +103,18 @@ Future<_FakeAuthController> _pump(
   );
   await tester.pump();
   await tester.pump();
+  await tester.pump();
   return controller;
 }
 
 Finder get _button => find.byKey(const ValueKey<String>('verification-check'));
+
+Finder get _resendButton =>
+    find.byKey(const ValueKey<String>('verification-resend'));
+
+Text _status(WidgetTester tester) => tester.widget<Text>(
+  find.byKey(const ValueKey<String>('verification-send-status')),
+);
 
 Text _notice(WidgetTester tester) => tester.widget<Text>(
   find.byKey(const ValueKey<String>('verification-notice')),
@@ -156,10 +191,10 @@ void main() {
       tester,
       EmailVerificationCheck.pending,
     );
-    await tester.pump();
 
     expect(controller.sends, 1);
-    expect(find.text(l10n.emailVerificationSent), findsOneWidget);
+    expect(_status(tester).data, l10n.emailVerificationSentTo('alice@example.com'));
+    expect(find.text(l10n.emailVerificationSpamHint), findsOneWidget);
 
     // The periodic checks never trigger another send.
     await tester.pump(const Duration(seconds: 8));
@@ -168,23 +203,61 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   });
 
-  testWidgets('a failed first send shows the reason and does not claim sent', (
+  testWidgets('a failed first send shows the reason and retry succeeds', (
     WidgetTester tester,
   ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
     final _FakeAuthController controller = await _pump(
       tester,
       EmailVerificationCheck.pending,
       sendFails: true,
+      prefs: prefs,
     );
-    await tester.pump();
 
     expect(controller.sends, 1);
-    expect(find.text(l10n.emailVerificationSent), findsNothing);
-    expect(find.text(l10n.emailVerificationNotSent), findsNothing);
-    final Text status = tester.widget<Text>(
-      find.byKey(const ValueKey<String>('verification-send-status')),
+    expect(_status(tester).data, l10n.authErrorTransient);
+    expect(find.text(l10n.emailVerificationSpamHint), findsNothing);
+
+    // The retry button is available and sends again.
+    controller.sendFails = false;
+    await tester.tap(_resendButton);
+    await tester.pump();
+    await tester.pump();
+    expect(controller.sends, 2);
+    expect(_status(tester).data, l10n.emailVerificationSentTo('alice@example.com'));
+    expect(find.text(l10n.emailVerificationSpamHint), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('a persisted send keeps its 60s window and sends no duplicate', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final int tenSecondsAgo =
+        DateTime.now().subtract(const Duration(seconds: 10)).millisecondsSinceEpoch;
+    final _FakeAuthController controller = await _pump(
+      tester,
+      EmailVerificationCheck.pending,
+      sentAtMs: tenSecondsAgo,
+      prefs: prefs,
     );
-    expect(status.data, l10n.authErrorTransient);
+
+    expect(controller.sends, 0);
+    expect(_status(tester).data, l10n.emailVerificationSentTo('alice@example.com'));
+    expect(tester.widget<TextButton>(_resendButton).onPressed, isNull);
+    expect(find.textContaining(l10n.emailVerificationResendIn(50).split(' ').first), findsOneWidget);
+
+    // Rebuilding the screen with the same prefs sends nothing either.
+    final _FakeAuthController rebuilt = await _pump(
+      tester,
+      EmailVerificationCheck.pending,
+      sentAtMs: tenSecondsAgo,
+      prefs: prefs,
+    );
+    expect(rebuilt.sends, 0);
     await tester.pump(const Duration(seconds: 3));
     await tester.pump(const Duration(milliseconds: 400));
   });

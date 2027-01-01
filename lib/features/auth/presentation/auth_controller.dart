@@ -21,6 +21,7 @@ import 'package:anilord/features/notifications/data/notification_service.dart';
 import 'package:anilord/features/notifications/data/notification_store.dart';
 import 'package:anilord/features/sync/data/sync_providers.dart';
 import 'package:anilord/features/sync/data/sync_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,12 +34,34 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return repository;
 });
 
+/// The live state of the verification-email send, owned by the controller so
+/// it does not depend on any screen staying mounted.
+enum EmailVerificationSendPhase { idle, sending, sent, failed }
+
+@immutable
+class EmailVerificationSendState {
+  const EmailVerificationSendState(this.phase, {this.failure});
+
+  final EmailVerificationSendPhase phase;
+  final AuthFailure? failure;
+}
+
 /// The saved session, kept in sync with the router so redirects are immediate.
 final authControllerProvider = AsyncNotifierProvider<AuthController, AppUser?>(
   AuthController.new,
 );
 
 class AuthController extends AsyncNotifier<AppUser?> {
+  /// The real verification-email state, watched by the verification screen.
+  final ValueNotifier<EmailVerificationSendState> verificationSend =
+      ValueNotifier<EmailVerificationSendState>(
+        const EmailVerificationSendState(EmailVerificationSendPhase.idle),
+      );
+
+  /// Accounts whose one automatic verification send already started in this
+  /// session, so returning to the screen never sends twice.
+  final Set<String> _verificationAutoTried = <String>{};
+
   /// Set by [signOut] so a deliberate exit is not reported as an ended
   /// session (and never clears the data twice).
   bool _intentionalSignOut = false;
@@ -221,6 +244,11 @@ class AuthController extends AsyncNotifier<AppUser?> {
   /// Applies the scope of a session that is being established, so no caller
   /// can start reading the new account before the previous one is gone.
   Future<void> _enterSession(SessionScope next) async {
+    // A new session starts with a clean verification state for its account.
+    verificationSend.value = const EmailVerificationSendState(
+      EmailVerificationSendPhase.idle,
+    );
+    _verificationAutoTried.clear();
     final SharedPreferences preferences = ref.read(sharedPreferencesProvider);
     final String? stored = preferences.getString(StorageKeys.sessionScope);
     final bool foreign = next.isAccount && stored != null && stored != next.id;
@@ -270,6 +298,9 @@ class AuthController extends AsyncNotifier<AppUser?> {
     await _enterSession(SessionScope.forUser(user));
     state = AsyncData(user);
     await _setCrashlyticsUser(user);
+    // The first verification email belongs to the controller, not the screen:
+    // it survives a redirect right after registration.
+    unawaited(ensureEmailVerificationSent(user.id));
   }
 
   Future<void> signInWithGoogle() async {
@@ -318,7 +349,59 @@ class AuthController extends AsyncNotifier<AppUser?> {
     }
   }
 
-  Future<void> sendEmailVerification() => _repository.sendEmailVerification();
+  /// The local marker the repository writes after a successful send.
+  static String _sentKey(String uid) => 'auth.lastVerificationSent.$uid';
+
+  /// Sends the verification email and records the real state. A failed state
+  /// is also reported to Crashlytics with no personal data.
+  Future<void> sendEmailVerification() async {
+    verificationSend.value = const EmailVerificationSendState(
+      EmailVerificationSendPhase.sending,
+    );
+    try {
+      await _repository.sendEmailVerification();
+      verificationSend.value = const EmailVerificationSendState(
+        EmailVerificationSendPhase.sent,
+      );
+    } on AuthFailure catch (failure, stack) {
+      verificationSend.value = EmailVerificationSendState(
+        EmailVerificationSendPhase.failed,
+        failure: failure,
+      );
+      Backend.recordError(failure, stack);
+      rethrow;
+    } on Object catch (error, stack) {
+      verificationSend.value = const EmailVerificationSendState(
+        EmailVerificationSendPhase.failed,
+        failure: AuthUnknownFailure(),
+      );
+      Backend.recordError(error, stack);
+      throw const AuthUnknownFailure();
+    }
+  }
+
+  /// Sends the first verification email once for [uid] when no successful send
+  /// is recorded yet. Shared Preferences keeps the marker across restarts.
+  Future<void> ensureEmailVerificationSent(String uid) async {
+    if (uid.isEmpty || _verificationAutoTried.contains(uid)) return;
+    _verificationAutoTried.add(uid);
+    try {
+      final SharedPreferences prefs = ref.read(sharedPreferencesProvider);
+      if ((prefs.getInt(_sentKey(uid)) ?? 0) > 0) {
+        verificationSend.value = const EmailVerificationSendState(
+          EmailVerificationSendPhase.sent,
+        );
+        return;
+      }
+    } catch (_) {
+      // Preferences unavailable: try the send once instead.
+    }
+    try {
+      await sendEmailVerification();
+    } on Object {
+      // The failed state is already stored and the error already reported.
+    }
+  }
 
   /// Asks the backend, then pushes the fresh user into the state by hand:
   /// `reload()` never emits on `authStateChanges()`, so nothing else would.

@@ -46,7 +46,8 @@ class _EmailVerificationScreenState
   bool _sent = false;
   bool _sending = false;
   String? _sendError;
-  bool _autoSendHandled = false;
+  bool _bootstrapped = false;
+  String? _displayEmail;
 
   /// The last answer of the check, and the retry gate after a failed one.
   bool _checking = false;
@@ -55,16 +56,18 @@ class _EmailVerificationScreenState
   Timer? _retry;
   int _retrySeconds = 0;
 
+  AuthController get _auth => ref.read(authControllerProvider.notifier);
+
   @override
   void initState() {
     super.initState();
     _autoCheck = Timer.periodic(_autoCheckEvery, (_) => _check(quiet: true));
-    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_ensureSent()));
+    _auth.verificationSend.addListener(_onVerificationSendChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_bootstrap()));
   }
 
   /// The repository stores the last successful send per uid (the same key its
-  /// cooldown reads). No key means the first mail never arrived on the server,
-  /// so send it once now instead of claiming it was sent.
+  /// cooldown reads). No key means no mail was sent yet for this account.
   static String _sentKey(String uid) => 'auth.lastVerificationSent.$uid';
 
   Future<DateTime?> _lastSentAt() async {
@@ -80,23 +83,34 @@ class _EmailVerificationScreenState
     return null;
   }
 
-  Future<void> _ensureSent() async {
-    if (_autoSendHandled) return;
-    _autoSendHandled = true;
+  /// Restores the persisted 60-second window after a restart, or asks the
+  /// controller to send the first mail once when nothing was sent yet.
+  Future<void> _bootstrap() async {
+    if (_bootstrapped) return;
+    _bootstrapped = true;
     final DateTime? last = await _lastSentAt();
     if (!mounted) return;
     if (last != null) {
-      final int elapsed = DateTime.now().difference(last).inSeconds;
-      setState(() => _sent = true);
-      final int left = _resendSeconds - elapsed;
-      if (left > 0) _startCountdown(seconds: left);
+      _applySentAt(last);
       return;
     }
-    await _send(auto: true);
+    final String? uid = ref.read(authControllerProvider).asData?.value?.id;
+    if (uid == null || uid.isEmpty) {
+      _applySendState(_auth.verificationSend.value);
+      return;
+    }
+    await _auth.ensureEmailVerificationSent(uid);
+    if (!mounted) return;
+    _applySendState(_auth.verificationSend.value);
   }
 
   @override
   void dispose() {
+    try {
+      _auth.verificationSend.removeListener(_onVerificationSendChanged);
+    } catch (_) {
+      // The provider may already be gone on a session change.
+    }
     _countdown?.cancel();
     _autoCheck?.cancel();
     _retry?.cancel();
@@ -129,74 +143,89 @@ class _EmailVerificationScreenState
     });
   }
 
-  Future<void> _resend() => _send(auto: false);
-
-  Future<void> _send({required bool auto}) async {
-    if (_sending) return;
-    if (!auto && _secondsLeft > 0) return;
+  void _applySentAt(DateTime last) {
+    if (!mounted) return;
+    final int elapsed = DateTime.now().difference(last).inSeconds;
+    final int left = _resendSeconds - elapsed;
     setState(() {
-      _sending = true;
+      _sent = true;
+      _sending = false;
       _sendError = null;
     });
+    if (left > 0) {
+      _startCountdown(seconds: left);
+    } else {
+      _countdown?.cancel();
+      if (_secondsLeft != 0) setState(() => _secondsLeft = 0);
+    }
+  }
+
+  void _onVerificationSendChanged() {
+    _applySendState(_auth.verificationSend.value);
+  }
+
+  void _applySendState(EmailVerificationSendState state) {
+    if (!mounted) return;
+    switch (state.phase) {
+      case EmailVerificationSendPhase.idle:
+        break;
+      case EmailVerificationSendPhase.sending:
+        if (_sending && !_sent) return;
+        setState(() {
+          _sending = true;
+          _sent = false;
+          _sendError = null;
+        });
+      case EmailVerificationSendPhase.sent:
+        final bool alreadyCounting = _secondsLeft > 0;
+        setState(() {
+          _sending = false;
+          _sent = true;
+          _sendError = null;
+        });
+        if (!alreadyCounting) _startCountdown();
+      case EmailVerificationSendPhase.failed:
+        final AppLocalizations l10n = AppLocalizations.of(context);
+        final AuthFailure? failure = state.failure;
+        final String reason = failure == null
+            ? l10n.authErrorUnknown
+            : authFailureMessage(
+                l10n,
+                failure,
+                numbers: appNumbersOf(context),
+              );
+        setState(() {
+          _sending = false;
+          _sent = false;
+          _sendError = reason.isEmpty ? l10n.authErrorUnknown : reason;
+        });
+    }
+  }
+
+  Future<void> _resend() async {
+    if (_sending || _secondsLeft > 0) return;
     try {
-      await ref.read(authControllerProvider.notifier).sendEmailVerification();
+      await _auth.sendEmailVerification();
       if (!mounted) return;
-      setState(() {
-        _sending = false;
-        _sent = true;
-        _sendError = null;
-      });
-      if (!auto) {
-        AppToast.success(
-          context,
-          const ToastMessage(ToastKey.emailVerificationSent),
-        );
-      }
-      _startCountdown();
+      AppToast.success(
+        context,
+        const ToastMessage(ToastKey.emailVerificationSent),
+      );
     } on AuthFailure catch (failure) {
       if (!mounted) return;
-      // The 60-second gate firing means a mail did go out recently.
-      if (failure is AuthTooManyRequestsFailure) {
-        final DateTime? last = await _lastSentAt();
-        if (!mounted) return;
-        if (last != null) {
-          final int elapsed = DateTime.now().difference(last).inSeconds;
-          setState(() {
-            _sending = false;
-            _sent = true;
-            _sendError = null;
-          });
-          final int left = _resendSeconds - elapsed;
-          if (left > 0) _startCountdown(seconds: left);
-          return;
-        }
-      }
-      final AppLocalizations l10n = AppLocalizations.of(context);
-      final String reason = authFailureMessage(
-        l10n,
-        failure,
-        numbers: appNumbersOf(context),
-      );
-      setState(() {
-        _sending = false;
-        _sent = false;
-        _sendError = reason.isEmpty ? l10n.authErrorUnknown : reason;
-      });
-      if (!auto) {
-        showAuthMessage(
-          context,
-          authFailureToast(failure, numbers: appNumbersOf(context)),
-        );
-      }
-    } on Object {
+      final DateTime? last = await _lastSentAt();
       if (!mounted) return;
-      final String reason = AppLocalizations.of(context).authErrorUnknown;
-      setState(() {
-        _sending = false;
-        _sent = false;
-        _sendError = reason;
-      });
-      if (!auto) {
+      // The cooldown gate firing means a mail was sent recently.
+      if (failure is AuthTooManyRequestsFailure && last != null) {
+        _applySentAt(last);
+        return;
+      }
+      showAuthMessage(
+        context,
+        authFailureToast(failure, numbers: appNumbersOf(context)),
+      );
+    } on Object {
+      if (mounted) {
         showAuthMessage(context, const ToastMessage(ToastKey.errorUnknown));
       }
     }
@@ -267,6 +296,15 @@ class _EmailVerificationScreenState
           .read(authControllerProvider.notifier)
           .verifyBeforeUpdateEmail(email);
       if (!mounted) return;
+      // The confirmation goes to the new address; show that it was sent there.
+      _countdown?.cancel();
+      setState(() {
+        _displayEmail = email;
+        _sent = true;
+        _sending = false;
+        _sendError = null;
+        _secondsLeft = 0;
+      });
       AppToast.success(
         context,
         const ToastMessage(ToastKey.emailVerificationSent),
@@ -297,6 +335,7 @@ class _EmailVerificationScreenState
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final AppUser? user = ref.watch(authControllerProvider).asData?.value;
+    final String currentEmail = _displayEmail ?? user?.email ?? '';
 
     return Scaffold(
       backgroundColor: AppColors.transparent,
@@ -316,7 +355,7 @@ class _EmailVerificationScreenState
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                l10n.emailVerificationBody(user?.email ?? ''),
+                l10n.emailVerificationBody(currentEmail),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
@@ -352,7 +391,7 @@ class _EmailVerificationScreenState
                       )
                     : Text(
                         _sent
-                            ? l10n.emailVerificationSent
+                            ? l10n.emailVerificationSentTo(currentEmail)
                             : (_sendError ?? l10n.emailVerificationNotSent),
                         key: const ValueKey<String>('verification-send-status'),
                         textAlign: TextAlign.center,
@@ -365,6 +404,18 @@ class _EmailVerificationScreenState
                         ),
                       ),
               ),
+              if (_sent)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs),
+                  child: Text(
+                    l10n.emailVerificationSpamHint,
+                    key: const ValueKey<String>('verification-spam-hint'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
               const SizedBox(height: AppSpacing.xl),
               FilledButton(
                 onPressed: _busy ? null : _openMail,
@@ -443,6 +494,7 @@ class _EmailVerificationScreenState
                 ),
               const SizedBox(height: AppSpacing.md),
               TextButton(
+                key: const ValueKey<String>('verification-resend'),
                 onPressed: _busy || _sending || _secondsLeft > 0
                     ? null
                     : _resend,

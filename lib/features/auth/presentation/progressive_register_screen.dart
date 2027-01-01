@@ -1,5 +1,4 @@
 import 'package:anilord/core/constants/countries.dart';
-import 'package:anilord/core/diagnostics/diagnostics_log.dart';
 import 'package:anilord/core/format/app_numbers.dart';
 import 'package:anilord/core/l10n/generated/app_localizations.dart';
 import 'package:anilord/core/router/app_router.dart';
@@ -334,21 +333,8 @@ class _ProgressiveRegisterScreenState
       } on Object {
         // Asked again by the consent gate.
       }
-      // Send the verification email and wait for the real answer. A success
-      // records the cooldown marker that the verify screen reads as «sent»;
-      // a failure leaves no marker, so that screen sends it again once.
-      try {
-        await ref
-            .read(authControllerProvider.notifier)
-            .sendEmailVerification();
-      } on AuthFailure catch (failure) {
-        DiagnosticsLog.instance.event(
-          'auth',
-          'verification email failed: ${failure.runtimeType}',
-        );
-      } catch (error) {
-        DiagnosticsLog.instance.error('auth', error);
-      }
+      // The controller sends the first verification email itself, so a
+      // router redirect after registration cannot cancel it.
       if (!mounted) return;
       _goTo(_nameStep);
     } on AuthFailure catch (failure) {
