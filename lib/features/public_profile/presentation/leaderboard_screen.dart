@@ -8,6 +8,7 @@ import 'package:anilord/core/theme/app_icons.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/core/widgets/app_button.dart';
+import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/features/admin/data/admin_providers.dart';
 import 'package:anilord/features/admin/presentation/user_report_action.dart';
@@ -246,13 +247,21 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     context.push('/u/${profile.uid}');
   }
 
-  /// Long-pressing any leaderboard card opens the report form for that user.
-  void _reportProfile(PublicProfile profile) {
+  /// Long-pressing any leaderboard card offers «إبلاغ» for that user. The
+  /// badge chip keeps its own long-press that shows the badge definition.
+  Future<void> _reportProfile(PublicProfile profile) async {
     final AppUser user =
         ref.read(authControllerProvider).asData?.value ?? const AppUser.guest();
     if (user.isGuest || profile.uid == user.id) return;
     if (profile.username.trim().isEmpty) return;
-    unawaited(showUserReportSheet(context, username: profile.username));
+    final String? action = await AppSheets.raw<String>(
+      context,
+      builder: (BuildContext context) => _ProfileOptionsSheet(
+        username: profile.username,
+      ),
+    );
+    if (action != 'report' || !mounted) return;
+    await showUserReportSheet(context, username: profile.username);
   }
 
   String _formatValue(BuildContext context, PublicProfile profile) {
@@ -1200,6 +1209,56 @@ class _Toggle<T> extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Options shown on a long-press of a leaderboard card. Kept to one clear
+/// action so the report sheet stays one tap away.
+class _ProfileOptionsSheet extends StatelessWidget {
+  const _ProfileOptionsSheet({required this.username});
+
+  final String username;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        AppSpacing.xl,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            '@$username',
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ListTile(
+            key: const ValueKey<String>('leaderboard-report-option'),
+            leading: Icon(AppIcons.flag, color: theme.colorScheme.error),
+            title: Text(
+              l10n.reportUserAction,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+            shape: const RoundedRectangleBorder(
+              borderRadius: AppRadii.largeShape,
+            ),
+            onTap: () => Navigator.of(context).pop('report'),
+          ),
+        ],
       ),
     );
   }
