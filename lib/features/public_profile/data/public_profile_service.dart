@@ -38,6 +38,13 @@ class OwnPublicProfileState {
 }
 
 /// One public page loaded from Firestore.
+/// Rank among visible accounts, all time: more seconds first, then more
+/// episodes. Both counts exclude the profile itself.
+int profileRankFromCounts({
+  required int greaterSeconds,
+  required int tiedMoreEpisodes,
+}) => greaterSeconds + tiedMoreEpisodes + 1;
+
 class PublicPageData {
   const PublicPageData({
     required this.closed,
@@ -46,6 +53,7 @@ class PublicPageData {
     this.favorites = const <PublicFavorite>[],
     this.winnerWeekKey,
     this.rank,
+    this.rankFailed = false,
     this.isAdmin = false,
     this.badges = const <String>[],
     this.compatibility,
@@ -59,6 +67,7 @@ class PublicPageData {
       favorites = const <PublicFavorite>[],
       winnerWeekKey = null,
       rank = null,
+      rankFailed = false,
       isAdmin = false,
       badges = const <String>[],
       compatibility = null,
@@ -70,6 +79,10 @@ class PublicPageData {
   final List<PublicFavorite> favorites;
   final String? winnerWeekKey;
   final int? rank;
+
+  /// True when the rank query failed, so the page can offer a retry instead
+  /// of showing a silent dash.
+  final bool rankFailed;
   final bool isAdmin;
   final List<String> badges;
   final CompatibilityResult? compatibility;
@@ -597,17 +610,31 @@ class PublicProfileService {
     }
 
     int? rank;
+    bool rankFailed = false;
     try {
-      final AggregateQuerySnapshot snapshot = await _firestore
+      final AggregateQuerySnapshot greaterSeconds = await _firestore
           .collection('publicProfiles')
           .where('visible', isEqualTo: true)
           .where('hidden', isEqualTo: false)
           .where('totalSeconds', isGreaterThan: profile.totalSeconds)
           .count()
           .get();
-      rank = (snapshot.count ?? 0) + 1;
+      // Same hours: more watched episodes comes first, matching the leaderboard.
+      final AggregateQuerySnapshot tiedMoreEpisodes = await _firestore
+          .collection('publicProfiles')
+          .where('visible', isEqualTo: true)
+          .where('hidden', isEqualTo: false)
+          .where('totalSeconds', isEqualTo: profile.totalSeconds)
+          .where('totalEpisodes', isGreaterThan: profile.totalEpisodes)
+          .count()
+          .get();
+      rank = profileRankFromCounts(
+        greaterSeconds: greaterSeconds.count ?? 0,
+        tiedMoreEpisodes: tiedMoreEpisodes.count ?? 0,
+      );
     } on Object {
       rank = null;
+      rankFailed = true;
     }
 
     List<String> badges = const <String>[];
@@ -680,6 +707,7 @@ class PublicProfileService {
       favorites: favorites,
       winnerWeekKey: winnerWeekKey,
       rank: rank,
+      rankFailed: rankFailed,
       isAdmin: isAdminProfile,
       badges: badges,
       compatibility: compatibility,

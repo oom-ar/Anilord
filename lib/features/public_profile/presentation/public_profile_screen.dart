@@ -331,6 +331,8 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                             context,
                             profile: profile,
                             rank: data.rank,
+                            rankFailed: data.rankFailed,
+                            onRetryRank: () => unawaited(_load()),
                           ),
                           if (data.compatibility != null) ...<Widget>[
                             const SizedBox(height: AppSpacing.md),
@@ -443,6 +445,8 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
     BuildContext context, {
     required PublicProfile profile,
     required int? rank,
+    bool rankFailed = false,
+    VoidCallback? onRetryRank,
   }) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
@@ -468,6 +472,14 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                 value: rank == null ? '—' : '#${numbers.integer(rank)}',
               ),
             ),
+            if (rank == null && rankFailed && onRetryRank != null)
+              IconButton(
+                key: const ValueKey<String>('public-rank-retry'),
+                tooltip: l10n.retry,
+                visualDensity: VisualDensity.compact,
+                onPressed: onRetryRank,
+                icon: const Icon(AppIcons.arrowClockwise),
+              ),
             Expanded(
               child: _statColumn(
                 context,

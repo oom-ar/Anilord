@@ -1,3 +1,4 @@
+import 'package:anilord/features/public_profile/data/public_profile_service.dart';
 import 'package:anilord/features/public_profile/domain/public_profile_models.dart';
 import 'package:anilord/features/public_profile/domain/week_key.dart';
 import 'package:anilord/features/watch_stats/domain/watch_stats_models.dart';
@@ -294,6 +295,40 @@ void main() {
       expect(back!.rank, 1);
       expect(back.movement, RankMovement.down);
       expect(back.profile.uid, 'alice');
+    });
+  });
+
+  group('public page rank', () {
+    test('rank counts more hours first, then more episodes on a tie', () {
+      // Alice: 10 hours, 20 episodes. Bob has 12 hours; Carol has 10 hours
+      // and 25 episodes; Dave has the same 10 hours and 20 episodes.
+      final PublicProfile alice = _profile('alice', totalSeconds: 36000, totalEpisodes: 20);
+      final PublicProfile bob = _profile('bob', totalSeconds: 43200, totalEpisodes: 10);
+      final PublicProfile carol = _profile('carol', totalSeconds: 36000, totalEpisodes: 25);
+      final PublicProfile dave = _profile('dave', totalSeconds: 36000, totalEpisodes: 20);
+      final List<PublicProfile> ranked = rankPublicProfiles(
+        <PublicProfile>[alice, bob, carol, dave],
+        period: LeaderboardPeriod.allTime,
+        metric: LeaderboardMetric.hours,
+        weekKey: '2026-12-26',
+      );
+      expect(ranked.map((PublicProfile p) => p.uid).toList(), <String>[
+        'bob',
+        'carol',
+        'alice',
+        'dave',
+      ]);
+      // One account with more hours, one tied but with more episodes.
+      expect(
+        profileRankFromCounts(greaterSeconds: 1, tiedMoreEpisodes: 1),
+        3,
+      );
+      // A new account with zero hours and zero episodes sits after everyone
+      // with any activity.
+      expect(
+        profileRankFromCounts(greaterSeconds: 4, tiedMoreEpisodes: 2),
+        7,
+      );
     });
   });
 }
