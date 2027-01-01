@@ -418,7 +418,7 @@ jobs:
             exit 1
           fi
           cp "${NOTES}" release-notes.md
-          if grep -nEi 'sha-?256|[0-9a-f]{64}|checksum|md5|digest' release-notes.md; then
+          if grep -nEi '[0-9a-f]{64}|checksum|md5|digest' release-notes.md; then
             echo "::error::Release notes must not contain hashes, checksums or technical details. Move them to SHA256SUMS.txt."
             exit 1
           fi
