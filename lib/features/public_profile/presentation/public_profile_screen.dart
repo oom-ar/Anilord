@@ -10,6 +10,7 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/core/widgets/app_network_image.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
+import 'package:anilord/core/widgets/cards_skeleton.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/features/admin/data/admin_providers.dart';
 import 'package:anilord/features/admin/presentation/user_report_action.dart';
@@ -21,6 +22,7 @@ import 'package:anilord/features/public_profile/data/public_profile_images.dart'
 import 'package:anilord/features/public_profile/data/public_profile_providers.dart';
 import 'package:anilord/features/public_profile/data/public_profile_service.dart';
 import 'package:anilord/features/public_profile/domain/public_profile_models.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,6 +42,7 @@ class PublicProfileScreen extends ConsumerStatefulWidget {
 class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
   bool _loading = true;
   bool _failed = false;
+  bool _offline = false;
   PublicPageData? _data;
   Uint8List? _coverBytes;
   String? _loadedUid;
@@ -80,14 +83,25 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         _coverBytes = bytesFromDataUrl(data.coverDataUrl);
         _loading = false;
         _failed = false;
+        _offline = false;
       });
-    } on Object {
+    } on Object catch (error) {
       if (!mounted || _loadedUid != uid) return;
       setState(() {
         _loading = false;
         _failed = true;
+        _offline = _isOfflineError(error);
       });
     }
+  }
+
+  bool _isOfflineError(Object error) {
+    if (error is FirebaseException && error.code == 'unavailable') return true;
+    final String text = error.toString();
+    return text.contains('unavailable') ||
+        text.contains('SocketException') ||
+        text.contains('Failed host lookup') ||
+        text.contains('network');
   }
 
   String _formatHours(BuildContext context, int seconds) {
@@ -149,19 +163,16 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         child: Builder(
           builder: (BuildContext context) {
             if (_loading) {
-              return const Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2.4),
-                ),
+              return const SingleChildScrollView(
+                padding: EdgeInsets.only(top: AppSpacing.lg),
+                child: CardsSkeleton(count: 4),
               );
             }
             if (_failed) {
               return Center(
                 child: AppErrorState(
-                  icon: AppIcons.warningCircle,
-                  message: l10n.errorLoad,
+                  icon: _offline ? AppIcons.wifiSlash : AppIcons.warningCircle,
+                  message: _offline ? l10n.leaderboardOffline : l10n.errorLoad,
                   retryLabel: l10n.retry,
                   onRetry: () => unawaited(_load()),
                 ),
