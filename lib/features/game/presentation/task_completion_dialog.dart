@@ -85,6 +85,8 @@ class _TaskCompletionDialogState extends State<TaskCompletionDialog> {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final bool ar = widget.ar;
+    // Respect the system «reduce motion» setting: no celebration bounce.
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
     final int total = widget.tasks.length + widget.badges.length;
     final String title = total > 1
         ? (ar ? 'مهام مكتملة!' : 'Tasks complete!')
@@ -104,9 +106,11 @@ class _TaskCompletionDialogState extends State<TaskCompletionDialog> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 650),
-                curve: Curves.elasticOut,
+                tween: Tween<double>(begin: reduceMotion ? 1 : 0, end: 1),
+                duration: reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 650),
+                curve: reduceMotion ? Curves.linear : Curves.elasticOut,
                 builder: (BuildContext context, double value, Widget? child) =>
                     Transform.scale(
                       scale: 0.5 + 0.5 * value,

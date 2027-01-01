@@ -181,8 +181,20 @@ class _GameScreenState extends ConsumerState<GameScreen>
     _completionBusy = true;
     try {
       final SharedPreferences prefs = ref.read(sharedPreferencesProvider);
-      final List<String> seen =
-          prefs.getStringList('game.completionSeen') ?? const <String>[];
+      // The seen list belongs to this account.
+      final String seenKey = 'game.completionSeen.${user.id}';
+      final List<String>? stored = prefs.getStringList(seenKey);
+      if (stored == null) {
+        // First run for this account: remember what is already complete without
+        // showing a large popup for old tasks. Only new completions appear.
+        final List<String> baseline = <String>{
+          for (final TaskProgress p in readyTasks) p.claimId,
+          for (final GameBadgeDef b in eligibleBadges) 'badge_${b.id}',
+        }.toList();
+        await prefs.setStringList(seenKey, baseline);
+        return;
+      }
+      final List<String> seen = stored;
       final List<TaskProgress> freshTasks = readyTasks
           .where((TaskProgress p) => !seen.contains(p.claimId))
           .toList();
@@ -195,7 +207,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
         for (final TaskProgress p in freshTasks) p.claimId,
         for (final GameBadgeDef b in freshBadges) 'badge_${b.id}',
       }.toList();
-      await prefs.setStringList('game.completionSeen', nextSeen);
+      await prefs.setStringList(seenKey, nextSeen);
       if (!mounted) return;
       if (AppPopups.hasOpen) return;
       if (ModalRoute.of(context)?.isCurrent != true) return;
