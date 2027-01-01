@@ -57,6 +57,56 @@ final adminUidSetProvider = StreamProvider<Set<String>>((ref) {
 /// error with a retry button instead of a spinner that never ends.
 const Duration kReportsStreamTimeout = Duration(seconds: 15);
 
+/// Applies [duration] to the first answer of [source] only. A live Firestore
+/// stream can stay quiet for minutes after its data arrived; timing out the
+/// whole stream then showed a false failure over valid data.
+Stream<T> timeoutFirstEvent<T>(Stream<T> source, Duration duration) {
+  late StreamController<T> controller;
+  StreamSubscription<T>? subscription;
+  Timer? timer;
+  bool answered = false;
+
+  void cancelTimer() {
+    timer?.cancel();
+    timer = null;
+  }
+
+  controller = StreamController<T>(
+    onListen: () {
+      timer = Timer(duration, () {
+        if (answered || controller.isClosed) return;
+        answered = true;
+        controller.addError(
+          TimeoutException('No first response within $duration'),
+        );
+        unawaited(subscription?.cancel());
+        unawaited(controller.close());
+      });
+      subscription = source.listen(
+        (T event) {
+          answered = true;
+          cancelTimer();
+          if (!controller.isClosed) controller.add(event);
+        },
+        onError: (Object error, StackTrace stack) {
+          answered = true;
+          cancelTimer();
+          if (!controller.isClosed) controller.addError(error, stack);
+        },
+        onDone: () {
+          cancelTimer();
+          if (!controller.isClosed) unawaited(controller.close());
+        },
+      );
+    },
+    onCancel: () {
+      cancelTimer();
+      return subscription?.cancel();
+    },
+  );
+  return controller.stream;
+}
+
 /// Riverpod 3 retries failed providers by itself and shows loading again,
 /// which hides the real error behind an endless spinner. Reports must show
 /// the error with a retry action, so automatic retry is disabled here.
@@ -67,10 +117,10 @@ final myReportsProvider = StreamProvider<List<UserReport>>(
   (ref) {
     final AppUser? user = _account(ref);
     if (user == null) return Stream<List<UserReport>>.value(const []);
-    return ref
-        .watch(adminServiceProvider)
-        .watchMyReports(user.id)
-        .timeout(kReportsStreamTimeout);
+    return timeoutFirstEvent(
+      ref.watch(adminServiceProvider).watchMyReports(user.id),
+      kReportsStreamTimeout,
+    );
   },
   retry: _noRetry,
 );
@@ -83,10 +133,10 @@ final adminReportsProvider =
         if (user == null || ref.watch(isAdminProvider).value != true) {
           return Stream<List<UserReport>>.value(const []);
         }
-        return ref
-            .watch(adminServiceProvider)
-            .watchAdminReports(user.id, status)
-            .timeout(kReportsStreamTimeout);
+        return timeoutFirstEvent(
+          ref.watch(adminServiceProvider).watchAdminReports(user.id, status),
+          kReportsStreamTimeout,
+        );
       },
       retry: _noRetry,
     );
@@ -112,10 +162,10 @@ final cannedRepliesProvider = StreamProvider<List<CannedReply>>(
     if (user == null || ref.watch(isAdminProvider).value != true) {
       return Stream<List<CannedReply>>.value(const []);
     }
-    return ref
-        .watch(adminServiceProvider)
-        .watchCannedReplies()
-        .timeout(kReportsStreamTimeout);
+    return timeoutFirstEvent(
+      ref.watch(adminServiceProvider).watchCannedReplies(),
+      kReportsStreamTimeout,
+    );
   },
   retry: _noRetry,
 );
@@ -138,10 +188,10 @@ final adminAllReportsProvider = StreamProvider<List<UserReport>>(
     if (user == null || ref.watch(isAdminProvider).value != true) {
       return Stream<List<UserReport>>.value(const []);
     }
-    return ref
-        .watch(adminServiceProvider)
-        .watchAllAdminReports(user.id)
-        .timeout(kReportsStreamTimeout);
+    return timeoutFirstEvent(
+      ref.watch(adminServiceProvider).watchAllAdminReports(user.id),
+      kReportsStreamTimeout,
+    );
   },
   retry: _noRetry,
 );
