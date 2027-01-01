@@ -1,33 +1,213 @@
-# Release readiness checklist
+# مراجعة الأخطاء والأمان وجاهزية النشر (البرومبت 07)
 
-Status is based on the code in this repository and the CI test run for this
-branch. Anything marked «not ready» or «needs a real device» could not be
-proven without the Firebase project, signing secrets or a physical device.
+> حالة الجلسة: مراجعة وقراءة كود وتوثيق فقط. لم يُغيَّر كود التطبيق، ولم
+> يُرفع رقم الإصدار، ولم يُنشر شيء. القرار في القسم 6: **غير جاهز**.
 
-## Ready in code
+## 1) رسائل الخطأ
 
-| Item | Status | Reason |
-|---|---|---|
-| New install boot / splash / auth redirect | Ready | Cold-start gate tests and router redirect tests cover the flow. |
-| Email registration and profile completion | Ready | Progressive screen test and the new completion sheet test cover the email path. |
-| Google registration and profile completion | Ready | The consent guard now blocks only an unticked box; new widget test presses «Finish» after ticking it. |
-| Sign-in and sign-out | Ready | Auth controller tests cover session scope, purge and sign-out order. |
-| Verification screen | Ready | Real send status, one automatic resend when unsent, and no double `context.go` after verification. |
-| Account deletion (local + Auth + cloud) | Ready | Deletion tests cover pending marker, cleanup and session end. |
-| Sync of library, progress, stats, settings, search, coins/game | Ready | Existing two-device, quota, new-device and change-only tests; rules enforce wallet/claim writes. |
-| Upgrade from the previous version | Ready (data) | Stored Hive/Preferences keys and Firestore document shapes were not changed. |
-| No secrets or diagnostic files committed | Ready | Only source, rules, tests and docs are tracked; keystore and key.properties are ignored. |
-| No technical messages to users | Ready | Failures go through localized messages; diagnostics markers stay in the hidden diagnostics page. |
-| Privacy policy and terms coverage | Ready | `legal_content.dart` covers public page, leaderboard, reports and admin actions. |
+### الوضع الحالي
 
-## Needs the real project / device
+- طبقة المصادقة (`firebase_auth_repository.dart`) فيها تحويل مركزي
+  `_mapFirestoreError` و`AuthFailure` مصنّف (بيانات دخول، بريد مستخدم،
+  كلمة مرور ضعيفة، طلبات كثيرة، شبكة، يتطلب إعادة دخول...)، والنصوص
+  مترجمة في `app_ar.arb` و`app_en.arb`.
+- الرسائل العامة مثل `unexpectedError` و`offlineStrip` موجودة بالعربية
+  والإنجليزية.
+- لا يوجد تحويل موحّد لكل استثناءات Firestore في بقية الميزات (المتجر،
+  البلاغات، الإدارة، الإشعارات)؛ كل ميزة تتعامل مع الخطأ بطريقتها وقد
+  تعرض نصاً عاماً فقط.
+- توجد `catch (_) {}` كثيرة في `firebase_auth_repository.dart` (بعضها
+  مقصود لبيانات غير حرجة مثل تنظيف اختياري، وبعضها يحتاج مراجعة)،
+  و`Backend.recordError` يسجل الأخطاء في Crashlytics مع طابور قبل الجاهزية.
+- `setCrashlyticsUser(String id)` موجود؛ يجب التأكد أنه لا يرسل بريداً أو
+  اسم مستخدم، فقط معرّف الحساب.
 
-| Item | Status | Reason |
-|---|---|---|
-| Google Sign-In on Android | Needs a real device | Requires the release keystore SHA-1 registered in Firebase and Play Services. |
-| Verification email delivery | Needs the real project | Send result depends on the Firebase Auth email template and the live network. |
-| Game catalog on Firebase | Needs the deploy | `tools/upload_game_catalog.mjs` must be run (and re-run weekly) so claims pass the rules check against `gameCatalog/{tasks,shop,config}`. |
-| Crashlytics crash check (verification exit) | Needs Crashlytics | The reported exit was reproduced from code as a double navigation (`state` redirect + `context.go`); the fix removes it, but the live Crashlytics console was not read here. |
-| Sync with two physical devices | Needs two devices | Merging is covered by simulation tests; real offline/online timing still needs a manual pass. |
-| Firestore rules and index deploy | Needs CI / deploy | Rules tests run in CI; the deploy workflow needs the production credentials. |
-| Visual check of consistency (light/dark, ar/en, phone/tablet) | Partly verified | Widget tests cover small sizes and large text for the new dialog; full visual review was not done. |
+### جدول الرسائل (عيّنة من الفحص)
+
+| المكان | الرسالة الحالية | المشكلة | الرسالة المقترحة |
+| :--- | :--- | :--- | :--- |
+| تسجيل الدخول (خطأ شبكة) | `AuthNetworkFailure` | جيدة ومترجمة | تبقى، مع زر «إعادة المحاولة» |
+| المتجر / المهام عند فشل Firestore | غالباً `unexpectedError` | لا تفرّق بين الشبكة والخادم والصلاحية والحصة | «تعذر الاتصال. تحقق من الإنترنت وأعد المحاولة» / «لا تملك صلاحية لهذا الإجراء» / «الخدمة مشغولة الآن، حاول بعد قليل» |
+| البلاغات عند تجاوز الحد اليومي | رسالة الحد اليومي الموجودة | جيدة | تبقى |
+| الإدارة عند فشل تحميل الصفحة | نص عام/حالة خطأ | يحتاج تصنيفاً وإعادة محاولة | «تعذر تحميل البيانات. اسحب للتحديث أو اضغط إعادة المحاولة» |
+| عام | `unexpectedError` | لا يقول للمستخدم ماذا يفعل | «حدث خطأ غير متوقع. حاول مرة أخرى، وإن استمرت المشكلة راسلنا» |
+
+**الحالة:** جزئي. لم تُجرَ إعادة هيكلة مركزية لكل الأخطاء (خارج وقت
+الجلسة) ولا تُضيف رسائل جديدة الآن. المطلوب لاحقاً: ملف واحد
+`AppFailure` + `error_mapper.dart` تستخدمه كل المستودعات، مع اختبارات
+تحويل لكل رمز خطأ شائع (`unavailable`, `permission-denied`,
+`resource-exhausted`, `unauthenticated`, `deadline-exceeded`).
+
+## 2) الأمان
+
+### جدول مجموعات Firestore (من `firestore.rules`)
+
+| المجموعة | من يقرأ | من يكتب | الاختبار المثبت (في `firestore-tests/rules.test.cjs`) |
+| :--- | :--- | :--- | :--- |
+| `users/{uid}` | المالك، والأدمن، والمستخدمون المسجلون للملف العام فقط ضمن شروط | المالك ضمن حقول محددة؛ الأدمن للحظر/الإخفاء | «denies another user and an anonymous reader»، «lets the owner create…»، «rejects forged email» |
+| `users/{uid}/{library,progress,stats,settings}` | المالك فقط | المالك فقط ومع تحقق بيانات صارم | «allows the owner cursor query and denies another user»، «accepts valid … rejects invalid» |
+| `users/{uid}/meta/*` | المالك | المالك بشروط (صورة/ساعة/موافقة/مسح) | «accepts a compressed image…»، «accepts a server clock…» |
+| `users/{uid}/devices` | المالك | المالك فقط وبشروط | «accepts device documents from the owner only…» |
+| `usernames/{name}` | قراءة/فحص محدود | حجز/تحرير ذري مع الملف فقط | «rejects a claim on behalf of another user»، «hides who owns another one»، «never lists handles» |
+| `publicProfiles/{uid}` والغلاف والمفضلة | قراءة عامة ضمن المرئي | المالك فقط وبحقول محددة، والأدمن للإخفاء/المسح | «accepts the owner profile and reads it… while public»، «never lets the owner … change hidden» |
+| `userBadges/{uid}` | قراءة عامة | الأدمن فقط | «guards badges…» |
+| `admins/{uid}` | المستخدم المسجل | لا أحد من العميل (إعداد من اللوحة) | «keeps admins console-only…» |
+| `moderation/{uid}` | الأدمن | الأدمن فقط | «denies every admin operation to a regular user»، «lets an admin hide…» |
+| `userReports` وسجلها | المرسل والأدمن المعني | المرسل بإنشاء محدود؛ الأدمن برد | «enforces three reports per 24 hours…» |
+| `adminPosts` والتعليقات والإعجابات والأصوات | حسب القواعد | الأدمن للمنشورات، والمستخدم بتعليق/إعجاب/تصويت بشروط | «lets only an admin publish posts…»، اختبارات التعليقات ضمن نفس الملف |
+| `gameCatalog`، `gameShowcase`، `wallet`، `ownedItems`، `gameClaims`، `gameOrders`، `gameBadges`، `gameLogs`، `gameProfile`، `gameStats` | المالك/العام حسب المجموعة | المالك بشروط صارمة، والكتابات الحساسة مقيدة | اختبارات `firestore-tests/game_rules.test.cjs` |
+| `config`، `weeklyWinners`، `cannedReplies`، `adminActions` | الأدمن/حسب الحالة | الأدمن فقط | «validates … weekly winners…»، «declares report indexes» |
+| أي مجموعة أخرى | ممنوعة | ممنوعة | «denies any other collection» |
+
+ملف الاختبارات فيه **65 حالة اختبار و398 تأكيد نجاح/رفض**، ويشغّلها
+`deploy-rules.yml` على المحاكي قبل النشر. لم أُشغّلها محلياً هنا (تحتاج
+محاكي Firebase).
+
+### نتائج فحص الأسرار (بدون طباعة القيم)
+
+- **حرج:** مفتاح API خاص بخدمة بحث (YouTube/مصدر خارجي) مكتوب نصاً في
+  `lib/core/sources/support/search_index.dart` داخل مستودع عام. المفتاح
+  مكشوف في الكود وفي تاريخ Git. **مطلوب منك:** تقييد المفتاح من Google
+  Cloud Console (تطبيق Android محدد بالحزمة والبصمة + خدمة واحدة فقط)
+  أو تدويره/حذفه، ثم نقل القراءة إلى إعداد لا يُكتب في المستودع.
+  لم أحذفه لأن البحث سيتوقف بلا مفتاح بديل، ولم أطبع قيمته.
+- `android/app/google-services.json`: ملف إعداد عميل Firebase (مفاتيح
+  API لتطبيق Android) وهو متوقع أن يكون في المستودع لتطبيقات Firebase،
+  لكن يُنصح بتقييد مفاتيحه في Google Cloud Console.
+- لم أجد `.env` أو `key.properties` أو `*.jks` أو حسابات خدمة في
+  الملفات المتتبعة أو التاريخ.
+- `.github/workflows/build.yml` يخزن التوقيع من أسرار GitHub فقط ويكتب
+  `key.properties` مؤقتاً ولا يرفعه.
+
+### ما لا تستطيع القواعد منعه على الخطة المجانية
+
+- **تزييف وقت المشاهدة:** العميل يرسل `watchedSeconds` والهاتف يحدد
+  الوقت؛ القواعد تتحقق من شكل البيانات وحدود القفزة الزمنية (اختبار
+  «caps stat jumps by the time elapsed») لكن مستخدماً معدّلاً يستطيع
+  انتظار الوقت أو إرسال دفعات متقاربة ضمن الحد. المنع الكامل يحتاج خادماً
+  (Cloud Functions/Blaze) أو تحققاً تشفيرياً غير متاح على Spark.
+- **تعدد الحسابات:** يمكن لمستخدم إنشاء حسابات متعددة لتجاوز حدود
+  البلاغات/المهام اليومية؛ Firebase Auth المجاني لا يمنع ذلك دون تحقق
+  أقوى (رقم هاتف/App Check).
+- **App Check:** غير مفعّل؛ تفعيله يقلل إساءة استخدام المفاتيح والكتابات
+  المزيفة لكنه يحتاج إعداداً على الجهاز والخدمة.
+
+**الحالة:** جزئي. الجدول والفحص تمّا، ولم يُصلح المفتاح المكشوف.
+
+## 3) حذف الحساب والخصوصية
+
+- الحذف يمر عبر `PendingDeletion` قابل للاستئناف (`begin`،
+  `deleteCloudAndAuth`، `pending`) ويمحو: الملف، الملف العام وغلافه
+  ومفضلته، المكتبة والتقدم والإحصائيات، المحفظة والمقتنيات وطلبات
+  المتجر والمطالبات والشارات وسجلات اللعب وملف اللعبة والإحصاءات،
+  واليوزر (`usernames`) في نفس العملية. الأدلة من الكود والوثيقة:
+  `README.md` سطر 393 و`firebase_auth_repository.dart`.
+- **نقص يحتاج تأكيداً/إكمالاً:** النص المذكور لا يذكر بوضوح حذف
+  التعليقات والإعجابات والأصوات والبلاغات ومنشورات الأدمن؛ القواعد
+  تسمح بحذف بيانات الحساب عند `deletionPending`، لكن لم أتحقق من تغطية
+  كل مجموعة في دالة الحذف بالتفصيل.
+- سياسة الخصوصية (`legal_content.dart`) تغطي: الحساب العام
+  والمتصدرين، البلاغات والإدارة، الإشعارات، التنزيلات، النسخ
+  الاحتياطي، قفل التطبيق، الحد العمري.
+- **نواقص في السياسة:** لا توجد فقرة صريحة عن **تقارير الأعطال
+  (Crashlytics)** ولا عن شاشات التشخيص الداخلية، وفيها عبارة قديمة تقول
+  إن المصادقة السحابية «مستقبلية» رغم أن Firebase Auth مستخدم فعلاً.
+  تحتاج تحديثاً نصياً (عربي/إنجليزي) في جلسة تالية.
+
+**الحالة:** جزئي. الحذف القابل للاستئناف موجود؛ تغطية المجموعات
+والتعليقات والمنشورات وسياسة الخصوصية تحتاج تحققاً وتحديثاً.
+
+## 4) اختبار ما قبل النشر
+
+| البند | الحالة | ملاحظة |
+| :--- | :--- | :--- |
+| تثبيت جديد | يحتاج تجربتك | لم يُبنَ APK في هذه الجلسة |
+| تحديث فوق 0.9.0+19 دون فقد بيانات | يحتاج تجربتك | التوقيع من الأسرار نفسها؛ يجب التحقق من البصمة |
+| تسجيل، دخول، خروج، حذف | مختبر آلياً جزئياً + يحتاج تجربتك | اختبارات المصادقة والقواعد موجودة؛ حذف الحساب يحتاج تجربة |
+| المزامنة بين جهازين | مختبر آلياً جزئياً + يحتاج تجربتك | اختبارات منطق المزامنة؛ لا اختبار جهازين |
+| البحث والتفاصيل | يحتاج تجربتك | — |
+| المشغل: كل المصادر، تبديل الخوادم، الاستئناف | يحتاج تجربتك | لا اختبارات جهاز |
+| التحميلات: بدء/إيقاف/استئناف/بعد إغلاق | مختبر آلياً جزئياً + يحتاج تجربتك | — |
+| الإشعارات | يحتاج تجربتك | — |
+| المتجر والمهام | مختبر آلياً جزئياً + يحتاج تجربتك | اختبارات منطق وقواعد؛ لا تجربة جهاز |
+| المتصدرين والصفحة العامة | مختبر آلياً جزئياً + يحتاج تجربتك | اختبارات ترتيب وعرض؛ لا تجربة جهاز |
+| الإدارة والبلاغات | مختبر آلياً جزئياً + يحتاج تجربتك | اختبارات قواعد واستماعات |
+| عدم الاتصال والتابلت | مختبر آلياً جزئياً + يحتاج تجربتك | مصفوفة العرض تغطي المكونات وليس كل الشاشات |
+| القواعد والفهارس المنشورة تطابق المستودع وكل الفهارس Enabled | يحتاج تحققك من Firebase Console | لا أستطيع قراءة حالة الفهارس من هنا |
+| النسخة المثبتة 0.9.0+19 تعمل مع القواعد الجديدة | يحتاج تجربتك | لم تُنشر قواعد جديدة في هذه الجلسة؛ القواعد الحالية متوافقة مع اختباراتها |
+
+## 5) تجهيز الإصدار
+
+- **الرقم المقترح:** `0.10.0+20` (أعلى من `0.9.0+19`). **بانتظار
+  موافقتك** ولم يُغيَّر `pubspec.yaml`.
+- **التوقيع:** البناء يستخدم `upload-keystore.jks` من أسرار GitHub
+  (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`)
+  ويكتب `android/key.properties` أثناء CI، ويتحقق من شهادة APK عبر
+  `apksigner` ويقارنها بالبصمات المخزنة. لم يتغير شيء؛ يجب التأكد من أن
+  الأسرار نفسها المستخدمة في 0.9.0+19.
+- **ملاحظات إصدار مقترحة (عربية):**
+  «تحسينات في سرعة الفتح والتمرير، رسائل أوضح عند انقطاع الاتصال،
+  إصلاحات في البلاغات والإشعارات والمزامنة، وتحسين استهلاك حصة
+  Firebase.»
+- **ملاحظات إصدار مقترحة (إنجليزية):**
+  “Faster startup and scrolling, clearer offline messages, fixes for
+  reports, notifications and sync, and lower Firebase usage.”
+- **اختبار التحديث الداخلي:** يحتاج تثبيت APK الجديد فوق 0.9.0+19 على
+  جهاز فيه بيانات، والتأكد من بقاء المكتبة والتقدم وتسجيل الدخول.
+- **فحص التوقيع:** موجود في `build.yml` عبر `apksigner verify
+  --print-certs`؛ يجب مراجعة سجل CI للتأكد من نجاحه.
+- **لم يُرفع `minimumVersion` ولم يُنشر إصدار.**
+
+## 6) خطة الطوارئ بعد النشر
+
+1. **كيف تعرف بالعطل:** Firebase Console ← Crashlytics ← راقب
+   الانهيارات الجديدة خلال أول ساعتين بعد النشر، وفلتر بالإصدار الجديد.
+   راقب أيضاً Firebase Console ← Firestore ← Usage لارتفاع مفاجئ في
+   القراءات/الكتابات أو أخطاء الصلاحية.
+2. **إرجاع القواعد لنسخة سابقة:** القواعد في Git. لا تستخدم `git revert`
+   عشوائياً على `main` إن كان هناك عمل آخر؛ الأفضل:
+   - من GitHub افتح الملف `firestore.rules` في commit النسخة السابقة
+     التي كانت تعمل، وانسخ محتواه إلى نسخة جديدة من `main` ثم ادفع.
+   - سيعمل `deploy-rules.yml` تلقائياً على المحاكي ثم ينشر.
+   - بديل سريع من Firebase Console ← Firestore ← Rules: الصق نسخة
+     القواعد السابقة واضغط Publish (متاح من متصفح الموبايل، لكن النشر
+     اليدوي لا يمر باختبارات المحاكي؛ الأفضل المسار الأول).
+   - بعد الرجوع، أعد تشغيل التطبيق على جهاز للتأكد.
+3. **إصدار إصلاح عاجل (Hotfix):** لا يمكن تثبيت إصدار أقدم فوق الأحدث
+   على أندرويد. الخطوات: أنشئ فرعاً من `main` (أو ادفع إصلاحاً صغيراً
+   مباشرة إن كان طارئاً)، ارفع الرقم باتش مثلاً `0.10.1+21`، حدّث
+   ملاحظات الإصدار، ادفع إلى `main`، انتظر `build.yml` وثبّت APK الجديد
+   فوق القديم. إن كان العطل يمنع الاستخدام تماماً فارفع
+   `config/app.minimumVersion` إلى الإصدار المُصلح لإجبار المستخدمين على
+   التحديث (بعد موافقتك فقط).
+4. **إن كان العطل في Firebase Auth/Google Sign-In:** تحقق من Firebase
+   Console ← Authentication ← Sign-in method ومن بصمات SHA في إعدادات
+   تطبيق Android، وأعد نشر القواعد إن كانت المشكلة أخطاء صلاحية.
+5. **تواصل مع المستخدمين:** استخدم إعلاناً داخل التطبيق (منشورات الأدمن
+   إن كانت متاحة) أو قناة الدعم، دون بيانات شخصية.
+
+## 7) قرار الجاهزية
+
+**القرار: غير جاهز للنشر الآن.**
+
+الموانع مرتبة حسب الخطورة:
+
+1. **حرج — مفتاح API مكشوف في مستودع عام وتاريخه**
+   (`search_index.dart`). يجب تقييده أو تدويره من Google Cloud Console،
+   ثم إخراجه من الكود إلى إعداد آمن.
+2. **حرج — مراجعة ما قبل النشر غير مكتملة:** لا اختبار تثبيت/تحديث/حذف
+   حساب/جهازين/مشغل/تحميلات/إشعارات على جهاز حقيقي، ولم يُتحقق من أن
+   الفهارس المنشورة كلها Enabled.
+3. **مهم — سياسة الخصوصية ناقصة:** لا تذكر تقارير الأعطال
+   (Crashlytics)، وفيها عبارة قديمة عن مصادقة سحابية «مستقبلية»، ولا
+   تغطي صراحة كل ما يُحذف عند حذف الحساب (التعليقات/الإعجابات/الأصوات/
+   البلاغات/منشورات الأدمن).
+4. **مهم — شاشات تشخيص داخل التطبيق** (`SyncDiagnosticsScreen`،
+   `NotificationsDiagnosticsScreen`، `SourceHealthScreen`) تخالف قاعدة
+   «لا أدوات تشخيص داخل التطبيق».
+5. **مهم — تحويل الأخطاء غير موحّد** في الميزات غير المصادقة، وبعض
+   `catch (_) {}` تحتاج مراجعة.
+6. **مهم — مراحل سابقة غير مكتملة:** أقسام 7–9 من البرومبت 02، أقسام
+   2–4 من 03، معظم 04 (القيم المكتوبة يدوياً، توحيد المكونات، golden)،
+   ومراجعة شاشات 05، وتحسينات 06 (المتصدرين/الإقلاع).
+7. **تحسين — لا اختبارات golden** ولا قياس أداء على جهاز.
