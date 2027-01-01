@@ -1015,7 +1015,10 @@ List<ShopItemDef> weeklyOffers(DateTime now) {
     seed = (seed * 31 + unit) & 0x7fffffff;
   }
   final List<ShopItemDef> pool = kShopItems
-      .where((ShopItemDef item) => item.rarity != ShopRarity.normal)
+      .where(
+        (ShopItemDef item) =>
+            item.rarity != ShopRarity.normal && isShopItemSellable(item),
+      )
       .toList(growable: false);
   final List<ShopItemDef> picked = <ShopItemDef>[];
   final Set<String> used = <String>{};
@@ -1047,13 +1050,23 @@ Map<String, Object?> exportTasksCatalog() => <String, Object?>{
   'dailyBonusReward': kDailyBonusReward,
 };
 
-Map<String, Object?> exportShopCatalog(DateTime now) => <String, Object?>{
-  'prices': <String, int>{for (final ShopItemDef i in kShopItems) i.id: i.price},
-  'kinds': <String, String>{
-    for (final ShopItemDef i in kShopItems) i.id: i.kind.name,
-  },
-  'offers': <String, int>{
-    for (final ShopItemDef i in weeklyOffers(now)) i.id: offerPrice(i),
-  },
-  'offersUntil': endOfWeekUtc(now).toIso8601String(),
-};
+/// Whether an item can be sold: utilities have no working effect yet, so they
+/// are hidden from the shop instead of taking coins for nothing. Owned
+/// utilities stay in the inventory and their documents stay readable.
+bool isShopItemSellable(ShopItemDef item) => item.kind != ShopKind.utility;
+
+Map<String, Object?> exportShopCatalog(DateTime now) {
+  final List<ShopItemDef> sellable = kShopItems
+      .where(isShopItemSellable)
+      .toList(growable: false);
+  return <String, Object?>{
+    'prices': <String, int>{for (final ShopItemDef i in sellable) i.id: i.price},
+    'kinds': <String, String>{
+      for (final ShopItemDef i in sellable) i.id: i.kind.name,
+    },
+    'offers': <String, int>{
+      for (final ShopItemDef i in weeklyOffers(now)) i.id: offerPrice(i),
+    },
+    'offersUntil': endOfWeekUtc(now).toIso8601String(),
+  };
+}

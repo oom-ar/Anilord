@@ -5,6 +5,8 @@ import 'package:anilord/features/admin/data/admin_providers.dart';
 import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
+import 'package:anilord/features/game/data/game_service.dart';
+import 'package:anilord/features/game/presentation/game_cosmetics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +26,10 @@ class ProfileHeader extends ConsumerWidget {
     final String displayName = isGuest ? l10n.guestName : user.displayName;
     final String? username = isGuest ? null : user.username;
     final bool isAdmin = !isGuest && ref.watch(isAdminProvider).value == true;
+    final GameEquipped equipped = isGuest
+        ? const GameEquipped()
+        : ref.watch(gameEquippedProvider).asData?.value ??
+              const GameEquipped();
 
     return Column(
       children: <Widget>[
@@ -37,14 +43,18 @@ class ProfileHeader extends ConsumerWidget {
               avatarUrl: user.avatarUrl,
               displayName: user.displayName,
               isAdmin: isAdmin,
+              avatarFrame: equipped.avatarFrame,
             ),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
         if (username != null) ...<Widget>[
-          AdminUsername(
+          CosmeticNameRow(
             username: username,
             isAdmin: isAdmin,
+            nameColor: equipped.nameColor,
+            title: equipped.title,
+            pinnedBadge: equipped.pinnedBadge,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
@@ -56,6 +66,7 @@ class ProfileHeader extends ConsumerWidget {
           textAlign: TextAlign.center,
           style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.w700,
+            color: cosmeticNameColor(equipped.nameColor),
           ),
         ),
         if (isGuest)

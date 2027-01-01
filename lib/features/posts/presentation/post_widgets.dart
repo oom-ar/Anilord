@@ -15,6 +15,8 @@ import 'package:anilord/features/admin/domain/admin_models.dart';
 import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
+import 'package:anilord/features/game/domain/game_catalog.dart';
+import 'package:anilord/features/game/presentation/game_cosmetics.dart';
 import 'package:anilord/features/posts/data/post_images.dart';
 import 'package:anilord/features/posts/data/post_providers.dart';
 import 'package:anilord/features/posts/data/post_service.dart';
@@ -1159,15 +1161,13 @@ class _CommentRow extends StatelessWidget {
                   : comment.username,
               isAdmin: false,
               size: 32,
+              avatarFrame: comment.avatarFrame,
             ),
           ),
           const SizedBox(width: AppSpacing.xs),
           Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
-                borderRadius: AppRadii.mediumShape,
-              ),
+            child: CosmeticCommentBubble(
+              stickerId: comment.commentSticker,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.sm,
@@ -1179,6 +1179,17 @@ class _CommentRow extends StatelessWidget {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
+                        if (kShopItemsById[comment.title]?.kind ==
+                            ShopKind.title)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              end: AppSpacing.xs,
+                            ),
+                            child: CosmeticTitleBadge(
+                              item: kShopItemsById[comment.title]!,
+                              ar: l10n.localeName == 'ar',
+                            ),
+                          ),
                         Flexible(
                           child: InkWell(
                             borderRadius: AppRadii.pillShape,
@@ -1193,6 +1204,7 @@ class _CommentRow extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.labelMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
+                                color: cosmeticNameColor(comment.nameColor),
                               ),
                             ),
                           ),

@@ -94,10 +94,14 @@ String _stripMarkup(String line) => line
 bool _isNewsHeading(String line) {
   final String lower = line.toLowerCase();
   return lower.contains('جديد') ||
+      lower.contains('تحسين') ||
+      lower.contains('ميزات') ||
       lower.contains("what's new") ||
       lower.contains('whats new') ||
       lower.contains('new in') ||
       lower.contains('features') ||
+      lower.contains('improvement') ||
+      lower.contains('enhancement') ||
       RegExp(r'^#*\s*new\b').hasMatch(lower);
 }
 
@@ -115,6 +119,19 @@ String _normalizeHeading(String heading) => heading
     .replaceAll(RegExp(r'[:：]\s*$'), '')
     .trim()
     .toLowerCase();
+
+/// True for a release-notes line that shows a checksum, a hash table or any
+/// other technical detail that must stay out of the user-facing text.
+bool _isTechnicalNoteLine(String line) {
+  if (RegExp(r'sha-?256', caseSensitive: false).hasMatch(line)) return true;
+  if (RegExp(r'\b[0-9a-fA-F]{64}\b').hasMatch(line)) return true;
+  if (line.startsWith('|')) return true;
+  if (RegExp(r'^(checksum|md5|digest|hash)\b', caseSensitive: false)
+      .hasMatch(line)) {
+    return true;
+  }
+  return false;
+}
 
 /// Splits release notes into «جديد» and «إصلاحات».
 ///
@@ -155,7 +172,7 @@ ReleaseNotes parseReleaseNotes(String body) {
     }
     final String line = _stripMarkup(trimmed);
     if (line.isEmpty || line.length > 160) continue;
-    if (RegExp(r'^sha-?256', caseSensitive: false).hasMatch(line)) continue;
+    if (_isTechnicalNoteLine(line)) continue;
     if (section == _NotesSection.news) {
       if (!news.contains(line)) news.add(line);
     } else if (section == _NotesSection.fixes) {

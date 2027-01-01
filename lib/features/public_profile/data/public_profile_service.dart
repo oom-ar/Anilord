@@ -296,6 +296,18 @@ class PublicProfileService {
   /// App moved to the background: flush the public profile with fresh data.
   Future<bool> onBackground(AppUser user) => syncIfDue(user, force: true);
 
+  static const Map<String, Object?> _emptyCosmetics = <String, Object?>{
+    'avatarFrame': '',
+    'title': '',
+    'nameColor': '',
+    'cover': '',
+    'profileBackground': '',
+    'entryEffect': '',
+    'leaderboardFrame': '',
+    'commentSticker': '',
+    'pinnedBadge': '',
+  };
+
   Future<void> _writeProfile(
     AppUser user, {
     PublicProfileSettings? settingsOverride,
@@ -357,6 +369,31 @@ class PublicProfileService {
       for (final LibrarySection section in LibrarySection.values)
         if (settings.sections.contains(section)) section.name,
     ];
+    // The equipped shop items follow the public profile so the public page,
+    // leaderboard and comments show the same look without extra reads.
+    Map<String, Object?> equipped = _emptyCosmetics;
+    try {
+      final DocumentSnapshot<Map<String, dynamic>> gameProfile = await _firestore
+          .doc('users/$uid/gameProfile/main')
+          .get();
+      final Map<String, dynamic>? raw = gameProfile.data();
+      if (raw != null) {
+        String read(String key) => raw[key] is String ? raw[key] as String : '';
+        equipped = <String, Object?>{
+          'avatarFrame': read('avatarFrame'),
+          'title': read('title'),
+          'nameColor': read('nameColor'),
+          'cover': read('cover'),
+          'profileBackground': read('profileBackground'),
+          'entryEffect': read('entryEffect'),
+          'leaderboardFrame': read('leaderboardFrame'),
+          'commentSticker': read('commentSticker'),
+          'pinnedBadge': read('pinnedBadge'),
+        };
+      }
+    } on Object {
+      // Without the equipped read the previous values stay empty.
+    }
     await _profileRef(uid).set(<String, Object?>{
       'uid': uid,
       'username': username,
@@ -378,6 +415,7 @@ class PublicProfileService {
       'showLibrary': settings.showLibrary,
       'librarySections': sections,
       'schemaVersion': kPublicSchemaVersion,
+      ...equipped,
       'updatedAt': FieldValue.serverTimestamp(),
     });
 
@@ -562,6 +600,33 @@ class PublicProfileService {
         (!profile.isPublic && !isAdminProfile && !viewerIsAdmin)) {
       return const PublicPageData.closed();
     }
+    PublicProfile visibleProfile = profile;
+    if (!profile.hasCosmetics) {
+      // Profiles written before the equipped mirror existed still show the
+      // owner's equipped items from the showcase document.
+      try {
+        final DocumentSnapshot<Map<String, dynamic>> showcase = await _firestore
+            .doc('gameShowcase/$uid')
+            .get();
+        final Map<String, dynamic>? raw = showcase.data();
+        if (raw != null) {
+          String read(String key) => raw[key] is String ? raw[key] as String : '';
+          visibleProfile = profile.copyWith(
+            avatarFrame: read('avatarFrame'),
+            title: read('title'),
+            nameColor: read('nameColor'),
+            cover: read('cover'),
+            profileBackground: read('profileBackground'),
+            entryEffect: read('entryEffect'),
+            leaderboardFrame: read('leaderboardFrame'),
+            commentSticker: read('commentSticker'),
+            pinnedBadge: read('pinnedBadge'),
+          );
+        }
+      } on Object {
+        // Keep the profile as stored.
+      }
+    }
 
     String? coverDataUrl;
     try {
@@ -577,7 +642,7 @@ class PublicProfileService {
     }
 
     List<PublicFavorite> favorites = const <PublicFavorite>[];
-    if (profile.showLibrary) {
+    if (visibleProfile.showLibrary) {
       try {
         final QuerySnapshot<Map<String, dynamic>> favSnap = await _favoritesCol(
           uid,
@@ -616,7 +681,7 @@ class PublicProfileService {
           .collection('publicProfiles')
           .where('visible', isEqualTo: true)
           .where('hidden', isEqualTo: false)
-          .where('totalSeconds', isGreaterThan: profile.totalSeconds)
+          .where('totalSeconds', isGreaterThan: visibleProfile.totalSeconds)
           .count()
           .get();
       // Same hours: more watched episodes comes first, matching the leaderboard.
@@ -624,8 +689,8 @@ class PublicProfileService {
           .collection('publicProfiles')
           .where('visible', isEqualTo: true)
           .where('hidden', isEqualTo: false)
-          .where('totalSeconds', isEqualTo: profile.totalSeconds)
-          .where('totalEpisodes', isGreaterThan: profile.totalEpisodes)
+          .where('totalSeconds', isEqualTo: visibleProfile.totalSeconds)
+          .where('totalEpisodes', isGreaterThan: visibleProfile.totalEpisodes)
           .count()
           .get();
       rank = profileRankFromCounts(
@@ -658,7 +723,7 @@ class PublicProfileService {
 
     CompatibilityResult? compatibility;
     List<PublicFavorite> sharedFavorites = const <PublicFavorite>[];
-    if (viewer != null && viewer.uid != uid && profile.showLibrary && favorites.isNotEmpty) {
+    if (viewer != null && viewer.uid != uid && visibleProfile.showLibrary && favorites.isNotEmpty) {
       try {
         final List<LibraryEntry> mine = await _library.watchAll().first;
         final Set<String> myRefs = <String>{
@@ -685,7 +750,7 @@ class PublicProfileService {
         compatibility = computeCompatibility(
           myGenres: myGenres,
           myRefs: myRefs,
-          otherGenres: profile.topGenres,
+          otherGenres: visibleProfile.topGenres,
           otherRefs: otherRefs,
         );
         final CompatibilityResult? result = compatibility;
@@ -702,7 +767,7 @@ class PublicProfileService {
 
     return PublicPageData(
       closed: false,
-      profile: profile.copyWith(badges: badges),
+      profile: visibleProfile.copyWith(badges: badges),
       coverDataUrl: coverDataUrl,
       favorites: favorites,
       winnerWeekKey: winnerWeekKey,

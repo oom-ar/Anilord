@@ -10,18 +10,21 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/widgets/app_button.dart';
 import 'package:anilord/core/widgets/app_network_image.dart';
 import 'package:anilord/core/widgets/app_sheet.dart';
-import 'package:anilord/core/widgets/cards_skeleton.dart';
 import 'package:anilord/core/widgets/feedback_states.dart';
 import 'package:anilord/features/admin/data/admin_providers.dart';
 import 'package:anilord/features/admin/presentation/user_report_action.dart';
 import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
+import 'package:anilord/features/game/domain/game_catalog.dart';
+import 'package:anilord/features/game/presentation/game_art.dart';
+import 'package:anilord/features/game/presentation/game_cosmetics.dart';
 import 'package:anilord/features/posts/presentation/post_widgets.dart';
 import 'package:anilord/features/public_profile/data/public_profile_images.dart';
 import 'package:anilord/features/public_profile/data/public_profile_providers.dart';
 import 'package:anilord/features/public_profile/data/public_profile_service.dart';
 import 'package:anilord/features/public_profile/domain/public_profile_models.dart';
+import 'package:anilord/features/public_profile/presentation/public_profile_skeleton.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -164,9 +167,11 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         child: Builder(
           builder: (BuildContext context) {
             if (_loading) {
-              return const SingleChildScrollView(
-                padding: EdgeInsets.only(top: AppSpacing.lg),
-                child: CardsSkeleton(count: 4),
+              return LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) =>
+                    PublicProfileSkeleton(
+                      wide: constraints.maxWidth >= AppBreakpoints.tablet,
+                    ),
               );
             }
             if (_failed) {
@@ -204,7 +209,16 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                 : (adminUids == null
                       ? data.isAdmin
                       : adminUids.contains(widget.uid));
-            return RefreshIndicator(
+            final ShopItemDef? coverItem = kShopItemsById[profile.cover];
+            final bool hasCoverArt =
+                _coverBytes == null &&
+                coverItem != null &&
+                coverItem.kind == ShopKind.cover;
+            return CosmeticPageBackground(
+              backgroundId: profile.profileBackground,
+              child: Stack(
+                children: <Widget>[
+                  RefreshIndicator(
               onRefresh: _load,
               child: LayoutBuilder(
                 builder: (BuildContext context, BoxConstraints constraints) {
@@ -253,6 +267,13 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                                                     scheme,
                                                   ),
                                             )
+                                          : hasCoverArt
+                                          ? GameSceneArt(
+                                              key: ValueKey<String>(
+                                                'profile-cover-${coverItem.id}',
+                                              ),
+                                              item: coverItem,
+                                            )
                                           : _coverPlaceholder(scheme),
                                     ),
                                   ),
@@ -273,6 +294,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                                         displayName: profile.displayName,
                                         isAdmin: profileIsAdmin,
                                         size: avatarSize,
+                                        avatarFrame: profile.avatarFrame,
                                       ),
                                     ),
                                   ),
@@ -281,9 +303,12 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                             ),
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          AdminUsername(
+                          CosmeticNameRow(
                             username: profile.username,
                             isAdmin: profileIsAdmin,
+                            nameColor: profile.nameColor,
+                            title: profile.title,
+                            pinnedBadge: profile.pinnedBadge,
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
@@ -295,6 +320,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                             textAlign: TextAlign.center,
                             style: theme.textTheme.headlineSmall?.copyWith(
                               fontWeight: FontWeight.w700,
+                              color: cosmeticNameColor(profile.nameColor),
                             ),
                           ),
                           if (profile.bio.isNotEmpty) ...<Widget>[
@@ -415,6 +441,19 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                     ),
                   );
                 },
+              ),
+            ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: CosmeticEntryEffect(
+                          effectId: profile.entryEffect,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             );
           },

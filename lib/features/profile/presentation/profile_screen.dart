@@ -32,6 +32,8 @@ import 'package:anilord/features/auth/presentation/widgets/country_picker.dart';
 import 'package:anilord/features/auth/presentation/widgets/profile_photo.dart';
 import 'package:anilord/features/auth/presentation/widgets/username_field.dart';
 import 'package:anilord/features/devices/presentation/devices_sheet.dart';
+import 'package:anilord/features/game/data/game_service.dart';
+import 'package:anilord/features/game/presentation/game_cosmetics.dart';
 import 'package:anilord/features/profile/presentation/reauth_password_sheet.dart';
 import 'package:anilord/features/public_profile/presentation/public_account_section.dart';
 import 'package:anilord/features/settings/presentation/widgets/settings_group.dart';
@@ -1157,6 +1159,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final bool guest = user.isGuest;
     final String displayName = guest ? l10n.guestName : user.displayName;
     final bool isAdmin = !guest && ref.watch(isAdminProvider).value == true;
+    final GameEquipped equipped = guest
+        ? const GameEquipped()
+        : ref.watch(gameEquippedProvider).asData?.value ??
+              const GameEquipped();
 
     return Column(
       children: <Widget>[
@@ -1171,6 +1177,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   avatarUrl: user.avatarUrl,
                   displayName: user.displayName,
                   isAdmin: isAdmin,
+                  avatarFrame: equipped.avatarFrame,
                 ),
                 if (!guest)
                   PositionedDirectional(
@@ -1199,9 +1206,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         const SizedBox(height: AppSpacing.md),
         if (!guest && user.username != null) ...<Widget>[
-          AdminUsername(
+          CosmeticNameRow(
             username: user.username!,
             isAdmin: isAdmin,
+            nameColor: equipped.nameColor,
+            title: equipped.title,
+            pinnedBadge: equipped.pinnedBadge,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
@@ -1213,6 +1223,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           textAlign: TextAlign.center,
           style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.w700,
+            color: cosmeticNameColor(equipped.nameColor),
           ),
         ),
         if (guest) ...<Widget>[

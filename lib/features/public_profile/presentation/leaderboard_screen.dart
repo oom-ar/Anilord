@@ -15,6 +15,7 @@ import 'package:anilord/features/admin/presentation/user_report_action.dart';
 import 'package:anilord/features/admin/presentation/widgets/admin_identity.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
+import 'package:anilord/features/game/presentation/game_cosmetics.dart';
 import 'package:anilord/features/public_profile/data/public_profile_providers.dart';
 import 'package:anilord/features/public_profile/data/public_profile_service.dart';
 import 'package:anilord/features/public_profile/domain/public_profile_models.dart';
@@ -571,6 +572,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                     displayName: profile.displayName,
                     isAdmin: profile.isAdmin,
                     size: 40,
+                    avatarFrame: profile.avatarFrame,
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
@@ -578,11 +580,16 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        AdminUsername(
+                        CosmeticNameRow(
                           username: profile.username,
                           isAdmin: profile.isAdmin,
+                          nameColor: profile.nameColor,
+                          title: profile.title,
+                          pinnedBadge: profile.pinnedBadge,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          textAlign: TextAlign.start,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
@@ -840,7 +847,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     final PublicProfile profile = entry.profile;
     final bool isAdmin = _isAdminProfile(profile, adminUids);
     final List<String> badges = _badgesOf(profile, liveBadges);
-    return Material(
+    return LeaderboardCardFrame(
+      frameId: profile.leaderboardFrame,
+      child: Material(
       color: scheme.surfaceContainerHigh,
       borderRadius: AppRadii.largeShape,
       clipBehavior: Clip.antiAlias,
@@ -887,11 +896,15 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                   displayName: profile.displayName,
                   isAdmin: isAdmin,
                   size: first ? 64 : 54,
+                  avatarFrame: profile.avatarFrame,
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                AdminUsername(
+                CosmeticNameRow(
                   username: profile.username,
                   isAdmin: isAdmin,
+                  nameColor: profile.nameColor,
+                  title: profile.title,
+                  pinnedBadge: profile.pinnedBadge,
                   textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -927,6 +940,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -941,7 +955,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     final PublicProfile profile = entry.profile;
     final bool isAdmin = _isAdminProfile(profile, adminUids);
     final List<String> badges = _badgesOf(profile, liveBadges);
-    return Material(
+    return LeaderboardCardFrame(
+      frameId: profile.leaderboardFrame,
+      child: Material(
       color: scheme.surfaceContainerHigh,
       borderRadius: AppRadii.largeShape,
       clipBehavior: Clip.antiAlias,
@@ -979,6 +995,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                 displayName: profile.displayName,
                 isAdmin: isAdmin,
                 size: 42,
+                avatarFrame: profile.avatarFrame,
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
@@ -986,11 +1003,16 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    AdminUsername(
+                    CosmeticNameRow(
                       username: profile.username,
                       isAdmin: isAdmin,
+                      nameColor: profile.nameColor,
+                      title: profile.title,
+                      pinnedBadge: profile.pinnedBadge,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      mainAxisAlignment: MainAxisAlignment.start,
+                      textAlign: TextAlign.start,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
@@ -1030,6 +1052,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 

@@ -173,6 +173,10 @@ class PostComment {
     required this.avatar,
     required this.text,
     required this.createdAt,
+    this.avatarFrame = '',
+    this.title = '',
+    this.nameColor = '',
+    this.commentSticker = '',
   });
 
   final String id;
@@ -183,6 +187,12 @@ class PostComment {
   final String text;
   final DateTime? createdAt;
 
+  /// The author's equipped shop look captured when the comment was written.
+  final String avatarFrame;
+  final String title;
+  final String nameColor;
+  final String commentSticker;
+
   static PostComment fromMap(String id, Map<String, Object?> data) =>
       PostComment(
         id: id,
@@ -192,6 +202,10 @@ class PostComment {
         avatar: _stringOf(data['avatar']),
         text: _stringOf(data['text']),
         createdAt: parsePostDate(data['createdAt']),
+        avatarFrame: _stringOf(data['avatarFrame']),
+        title: _stringOf(data['title']),
+        nameColor: _stringOf(data['nameColor']),
+        commentSticker: _stringOf(data['commentSticker']),
       );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -202,6 +216,10 @@ class PostComment {
     'avatar': avatar,
     'text': text,
     'createdAt': createdAt?.toUtc().toIso8601String(),
+    'avatarFrame': avatarFrame,
+    'title': title,
+    'nameColor': nameColor,
+    'commentSticker': commentSticker,
   };
 
   static PostComment? fromJson(Object? value) {

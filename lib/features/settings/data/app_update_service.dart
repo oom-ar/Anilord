@@ -57,6 +57,21 @@ class AppRelease {
   /// The release notes split into «جديد» and «إصلاحات».
   ReleaseNotes get parsedNotes => parseReleaseNotes(notes);
 
+  /// Release notes without any technical line (hash tables, checksums) for
+  /// display in the changelog sheet and the what's new screen.
+  String get displayNotes {
+    final List<String> kept = <String>[];
+    for (final String raw in notes.split(RegExp(r'\r?\n'))) {
+      final String line = raw.trim();
+      if (_isTechnicalNoteLine(line)) continue;
+      if (RegExp(r'^#{1,6}\s*sha-?256', caseSensitive: false).hasMatch(line)) {
+        continue;
+      }
+      kept.add(raw);
+    }
+    return kept.join('\n').trim();
+  }
+
   /// The short lines of the release notes: the first few that fit one card.
   List<String> get highlights {
     final ReleaseNotes parsed = parsedNotes;
@@ -68,6 +83,7 @@ class AppRelease {
             .replaceAll(RegExp(r'[*_`]'), '')
             .trim();
         if (line.isEmpty || line.length > 120) continue;
+        if (_isTechnicalNoteLine(line)) continue;
         if (lines.contains(line)) continue;
         lines.add(line);
         if (lines.length == 4) break;
@@ -306,4 +322,19 @@ class AppUpdateService {
   static String encodeReleases(List<AppRelease> releases) => jsonEncode(
     <Object?>[for (final AppRelease release in releases) release.toJson()],
   );
+}
+
+
+/// True for a release-notes line that shows a checksum, a hash table or any
+/// other technical detail that must stay out of the user-facing text.
+bool _isTechnicalNoteLine(String line) {
+  if (line.isEmpty) return false;
+  if (RegExp(r'sha-?256', caseSensitive: false).hasMatch(line)) return true;
+  if (RegExp(r'\b[0-9a-fA-F]{64}\b').hasMatch(line)) return true;
+  if (line.startsWith('|')) return true;
+  if (RegExp(r'^(checksum|md5|digest|hash)\b', caseSensitive: false)
+      .hasMatch(line)) {
+    return true;
+  }
+  return false;
 }

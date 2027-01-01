@@ -131,7 +131,7 @@ service cloud.firestore {
           && (value == '' || value.matches('^data:image/.*'));
     }
 
-    function publicProfileKeys() {
+    function publicProfileBaseKeys() {
       return [
         'uid', 'username', 'displayName', 'avatar', 'bio', 'joinedAt',
         'topGenres', 'totalSeconds', 'totalEpisodes', 'weeklySeconds',
@@ -141,10 +141,76 @@ service cloud.firestore {
       ];
     }
 
+    // Optional equipped shop look. Older builds (0.9.x) never write these, so
+    // they may be missing; a present value is either '' or a known catalog id.
+    function publicProfileCosmeticKeys() {
+      return [
+        'avatarFrame', 'title', 'nameColor', 'cover', 'profileBackground',
+        'entryEffect', 'leaderboardFrame', 'commentSticker', 'pinnedBadge'
+      ];
+    }
+
+    function publicProfileKeys() {
+      return publicProfileBaseKeys().concat(publicProfileCosmeticKeys());
+    }
+
+    function validCosmetic(value, pattern) {
+      return value is string && (value == '' || value.matches(pattern));
+    }
+
+    function validCosmeticFrame(value) {
+      return validCosmetic(value, '^frame_[0-5]_[0-4]$');
+    }
+
+    function validCosmeticTitle(value) {
+      return validCosmetic(value, '^title_([0-9]|[12][0-9])$');
+    }
+
+    function validCosmeticColor(value) {
+      return validCosmetic(value, '^color_([0-9]|1[01])$');
+    }
+
+    function validCosmeticCover(value) {
+      return validCosmetic(value, '^cover_[0-4]_[0-4]$');
+    }
+
+    function validCosmeticBackground(value) {
+      return validCosmetic(value, '^bg_[0-9]$');
+    }
+
+    function validCosmeticEntry(value) {
+      return validCosmetic(value, '^entry_[0-7]$');
+    }
+
+    function validCosmeticBoard(value) {
+      return validCosmetic(value, '^board_[0-4]_[01]$');
+    }
+
+    function validCosmeticSticker(value) {
+      return validCosmetic(value, '^sticker_[0-4]_[0-3]$');
+    }
+
+    function validPublicCosmetics(data) {
+      return (!('avatarFrame' in data) || validCosmeticFrame(data.avatarFrame))
+          && (!('title' in data) || validCosmeticTitle(data.title))
+          && (!('nameColor' in data) || validCosmeticColor(data.nameColor))
+          && (!('cover' in data) || validCosmeticCover(data.cover))
+          && (!('profileBackground' in data)
+              || validCosmeticBackground(data.profileBackground))
+          && (!('entryEffect' in data) || validCosmeticEntry(data.entryEffect))
+          && (!('leaderboardFrame' in data)
+              || validCosmeticBoard(data.leaderboardFrame))
+          && (!('commentSticker' in data)
+              || validCosmeticSticker(data.commentSticker))
+          && (!('pinnedBadge' in data) || validString(data.pinnedBadge, 0, 32));
+    }
+
     function validPublicProfileFields(data, uid) {
       return data.keys().hasOnly(publicProfileKeys())
-          && data.keys().hasAll(publicProfileKeys())
-          && data.size() == 21
+          && data.keys().hasAll(publicProfileBaseKeys())
+          && data.size() >= 21
+          && data.size() <= 30
+          && validPublicCosmetics(data)
           && data.uid == uid
           && data.username is string
           && data.username.size() >= 3
@@ -451,17 +517,24 @@ service cloud.firestore {
 
     function validCommentFields(data) {
       return data.keys().hasOnly([
-               'uid', 'username', 'displayName', 'avatar', 'text', 'createdAt'
+               'uid', 'username', 'displayName', 'avatar', 'text', 'createdAt',
+               'avatarFrame', 'title', 'nameColor', 'commentSticker'
              ])
           && data.keys().hasAll([
                'uid', 'username', 'displayName', 'avatar', 'text', 'createdAt'
              ])
-          && data.size() == 6
+          && data.size() >= 6
+          && data.size() <= 10
           && data.uid == request.auth.uid
           && validString(data.username, 1, 20)
           && validString(data.displayName, 0, 60)
           && validPublicAvatar(data.avatar)
           && validString(data.text, 1, 300)
+          && (!('avatarFrame' in data) || validCosmeticFrame(data.avatarFrame))
+          && (!('title' in data) || validCosmeticTitle(data.title))
+          && (!('nameColor' in data) || validCosmeticColor(data.nameColor))
+          && (!('commentSticker' in data)
+              || validCosmeticSticker(data.commentSticker))
           && atServerTime(data.createdAt);
     }
 

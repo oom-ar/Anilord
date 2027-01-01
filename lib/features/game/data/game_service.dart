@@ -11,6 +11,7 @@ import 'package:anilord/features/game/domain/game_catalog.dart';
 import 'package:anilord/features/game/domain/game_engine.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -325,28 +326,56 @@ class GameService {
     }
   }
 
-  Future<void> ensureBase(String uid) async {
-    final DocumentSnapshot<Map<String, dynamic>> wallet =
-        await walletRef(uid).get();
-    if (!wallet.exists) {
-      await walletRef(uid).set(<String, Object?>{
-        'balance': 0,
-        'lifetimeEarned': 0,
-        'lifetimeSpent': 0,
-        'earnedToday': 0,
-        'dayStart': Timestamp.fromDate(DateTime.utc(1970)),
-        'lastClaimId': '',
-        'lastOrderId': '',
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    }
-    final DocumentSnapshot<Map<String, dynamic>> stats =
-        await statsRef(uid).get();
-    if (!stats.exists) {
-      await statsRef(uid).set(
-        const GameStats().toMap(FieldValue.serverTimestamp()),
+  final Set<String> _ensuredUids = <String>{};
+  final Map<String, Future<void>> _ensuring = <String, Future<void>>{};
+
+  /// Counts how many times the base documents were actually read. A claim
+  /// after the first one in the same session adds no base reads.
+  @visibleForTesting
+  int debugBaseChecks = 0;
+
+  Future<void> ensureBase(String uid) {
+    if (_ensuredUids.contains(uid)) return Future<void>.value();
+    final Future<void>? pending = _ensuring[uid];
+    if (pending != null) return pending;
+    final Future<void> future = _ensureBaseOnce(uid).whenComplete(() {
+      _ensuring.remove(uid);
+    });
+    _ensuring[uid] = future;
+    return future;
+  }
+
+  Future<void> _ensureBaseOnce(String uid) async {
+    debugBaseChecks++;
+    final List<DocumentSnapshot<Map<String, dynamic>>> snapshots =
+        await Future.wait<DocumentSnapshot<Map<String, dynamic>>>(
+          <Future<DocumentSnapshot<Map<String, dynamic>>>>[
+            walletRef(uid).get(),
+            statsRef(uid).get(),
+          ],
+        );
+    final List<Future<void>> writes = <Future<void>>[];
+    if (!snapshots[0].exists) {
+      writes.add(
+        walletRef(uid).set(<String, Object?>{
+          'balance': 0,
+          'lifetimeEarned': 0,
+          'lifetimeSpent': 0,
+          'earnedToday': 0,
+          'dayStart': Timestamp.fromDate(DateTime.utc(1970)),
+          'lastClaimId': '',
+          'lastOrderId': '',
+          'updatedAt': FieldValue.serverTimestamp(),
+        }),
       );
     }
+    if (!snapshots[1].exists) {
+      writes.add(
+        statsRef(uid).set(const GameStats().toMap(FieldValue.serverTimestamp())),
+      );
+    }
+    if (writes.isNotEmpty) await Future.wait<void>(writes);
+    _ensuredUids.add(uid);
   }
 
   Future<void> recordLogin(String uid) async {
@@ -503,14 +532,19 @@ class GameService {
     );
     final DateTime dayStart = startOfDayUtc(now);
     await _firestore.runTransaction<void>((Transaction tx) async {
-      final DocumentSnapshot<Map<String, dynamic>> existing = await tx.get(claimRef);
+      // Reads are issued together and the stats document is only read for a
+      // weekly task, so one claim costs fewer round trips.
+      final Future<DocumentSnapshot<Map<String, dynamic>>> existingFuture =
+          tx.get(claimRef);
+      final Future<DocumentSnapshot<Map<String, dynamic>>> walletFuture =
+          tx.get(walletRef(uid));
+      final Future<DocumentSnapshot<Map<String, dynamic>>>? statsFuture =
+          section == 'weekly' ? tx.get(statsRef(uid)) : null;
+      final DocumentSnapshot<Map<String, dynamic>> existing =
+          await existingFuture;
       if (existing.exists) throw const GameAlreadyClaimed();
-      final DocumentSnapshot<Map<String, dynamic>> walletSnap = await tx.get(
-        walletRef(uid),
-      );
-      final DocumentSnapshot<Map<String, dynamic>> statsSnap = await tx.get(
-        statsRef(uid),
-      );
+      final DocumentSnapshot<Map<String, dynamic>> walletSnap =
+          await walletFuture;
       final GameWallet wallet = GameWallet.fromMap(walletSnap.data());
       final bool sameDay =
           wallet.dayStart != null && wallet.dayStart!.isAtSameMomentAs(dayStart);
@@ -533,7 +567,9 @@ class GameService {
         'lastOrderId': wallet.lastOrderId,
         'updatedAt': FieldValue.serverTimestamp(),
       });
-      if (section == 'weekly') {
+      if (statsFuture != null) {
+        final DocumentSnapshot<Map<String, dynamic>> statsSnap =
+            await statsFuture;
         final _StatsEdit edit = _StatsEdit(GameStats.fromMap(statsSnap.data()));
         edit.weeklyClaim();
         tx.set(statsRef(uid), edit.stats.toMap(FieldValue.serverTimestamp()));
@@ -633,18 +669,49 @@ class GameService {
       for (final QueryDocumentSnapshot<Map<String, dynamic>> doc in badges.docs)
         doc.id,
     ];
+    late GameEquipped next;
     await _firestore.runTransaction<void>((Transaction tx) async {
       final DocumentSnapshot<Map<String, dynamic>> snap = await tx.get(
         profileRef(uid),
       );
       final GameEquipped current = GameEquipped.fromMap(snap.data());
-      final GameEquipped next = current.copyField(field, value);
+      next = current.copyField(field, value);
       tx.set(profileRef(uid), next.toMap());
       tx.set(
         showcaseRef,
         next.toMap(withBadges: true, badges: badgeIds),
       );
     });
+    await _mirrorEquipped(uid, next);
+  }
+
+  /// Copies the equipped items onto the public profile, best effort, so the
+  /// public page and leaderboard show them at once. A failure here never
+  /// breaks the equip itself; the next profile sync writes them again.
+  Future<void> _mirrorEquipped(String uid, GameEquipped next) async {
+    try {
+      final DocumentReference<Map<String, dynamic>> pubRef = _firestore.doc(
+        'publicProfiles/$uid',
+      );
+      final DocumentSnapshot<Map<String, dynamic>> pubSnap = await pubRef.get();
+      if (!pubSnap.exists) return;
+      final Map<String, Object?> data = <String, Object?>{
+        ...?pubSnap.data(),
+        'avatarFrame': next.avatarFrame,
+        'title': next.title,
+        'nameColor': next.nameColor,
+        'cover': next.cover,
+        'profileBackground': next.profileBackground,
+        'entryEffect': next.entryEffect,
+        'leaderboardFrame': next.leaderboardFrame,
+        'commentSticker': next.commentSticker,
+        'pinnedBadge': next.pinnedBadge,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+      await pubRef.set(data);
+    } on Object {
+      // The public profile sync later carries the same fields.
+    }
   }
 
   Stream<GameWallet> watchWallet(String uid) => walletRef(uid)
