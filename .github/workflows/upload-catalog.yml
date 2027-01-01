@@ -1,0 +1,73 @@
+name: Upload game catalog
+
+# Exports the game catalog from lib/features/game/domain and uploads it to
+# gameCatalog/{tasks,shop,config}. The Firestore rules read rewards and prices
+# from these documents, so claims and purchases fail while they are missing.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/features/game/domain/**'
+      - 'tools/export_game_catalog.dart'
+      - 'tools/upload_game_catalog.mjs'
+      - 'tools/package.json'
+      - '.github/workflows/upload-catalog.yml'
+  workflow_dispatch:
+  schedule:
+    # Every Saturday after midnight UTC, to refresh the weekly offers.
+    - cron: '17 0 * * 6'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upload-catalog
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Export and upload catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Export the catalog
+        run: dart run tools/export_game_catalog.dart
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install firebase-admin
+        run: npm install --prefix tools --no-audit --no-fund
+
+      - name: Upload the catalog
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GOOGLE_CLOUD_PROJECT: anilord281474
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT is not set; add it under Settings -> Secrets." >&2
+            exit 1
+          fi
+          key_file="$(mktemp "${RUNNER_TEMP}/catalog-key-XXXXXX.json")"
+          cleanup() { rm -f "${key_file}"; }
+          trap cleanup EXIT
+          chmod 600 "${key_file}"
+          printf '%s' "${FIREBASE_SERVICE_ACCOUNT}" > "${key_file}"
+          GOOGLE_APPLICATION_CREDENTIALS="${key_file}" node tools/upload_game_catalog.mjs

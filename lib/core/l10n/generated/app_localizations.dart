@@ -4898,6 +4898,24 @@ abstract class AppLocalizations {
   /// **'تعذّر الإتمام'**
   String get toastActionFailed;
 
+  /// No description provided for @toastGameAlreadyClaimed.
+  String get toastGameAlreadyClaimed;
+
+  /// No description provided for @toastGameDailyLimit.
+  String get toastGameDailyLimit;
+
+  /// No description provided for @toastGameTaskIncomplete.
+  String get toastGameTaskIncomplete;
+
+  /// No description provided for @toastGameNotEnoughCoins.
+  String get toastGameNotEnoughCoins;
+
+  /// No description provided for @toastGameUnavailable.
+  String get toastGameUnavailable;
+
+  /// No description provided for @toastGameVerifyEmail.
+  String get toastGameVerifyEmail;
+
   /// No description provided for @toastReportSent.
   ///
   /// In ar, this message translates to:

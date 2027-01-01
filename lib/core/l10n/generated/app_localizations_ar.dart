@@ -2717,6 +2717,24 @@ class AppLocalizationsAr extends AppLocalizations {
   String get toastActionFailed => 'تعذّر الإتمام';
 
   @override
+  String get toastGameAlreadyClaimed => 'استُلمت المكافأة مسبقاً';
+
+  @override
+  String get toastGameDailyLimit => 'بلغت الحد اليومي';
+
+  @override
+  String get toastGameTaskIncomplete => 'لم تكتمل المهمة';
+
+  @override
+  String get toastGameNotEnoughCoins => 'الرصيد غير كافٍ';
+
+  @override
+  String get toastGameUnavailable => 'المتجر غير متاح مؤقتاً';
+
+  @override
+  String get toastGameVerifyEmail => 'وثّق بريدك أولاً';
+
+  @override
   String get toastReportSent => 'أُرسل البلاغ';
 
   @override

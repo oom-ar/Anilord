@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:anilord/core/session/session_providers.dart';
 import 'package:anilord/core/startup/backend.dart';
 import 'package:anilord/core/startup/startup_providers.dart';
+import 'package:anilord/core/utils/preferences.dart';
 import 'package:anilord/features/auth/domain/app_user.dart';
 import 'package:anilord/features/auth/presentation/auth_controller.dart';
 import 'package:anilord/features/game/domain/game_catalog.dart';
@@ -11,6 +12,7 @@ import 'package:anilord/features/game/domain/game_engine.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The catalog documents are missing or unreadable.
 class GameCatalogMissing implements Exception {
@@ -1011,11 +1013,85 @@ AppUser? _realAccount(Ref ref) {
   return user;
 }
 
+const String kGameCatalogCacheKey = 'game.catalog.cache.v1';
+
+Map<String, Object?> _catalogToCache(GameCatalogData data) => <String, Object?>{
+  'rewards': data.rewards,
+  'periods': data.periods,
+  'dailyBonusReward': data.dailyBonusReward,
+  'prices': data.prices,
+  'kinds': data.kinds,
+  'offers': data.offers,
+  'offersUntil': data.offersUntil?.millisecondsSinceEpoch,
+  'badges': data.badges.toList(),
+  'maxDailyEarn': data.maxDailyEarn,
+};
+
+GameCatalogData? _catalogFromCache(Object? raw) {
+  if (raw is! Map) return null;
+  try {
+    final Object? until = raw['offersUntil'];
+    return GameCatalogData(
+      rewards: GameCatalogData._intMap(raw['rewards']),
+      periods: GameCatalogData._stringMap(raw['periods']),
+      dailyBonusReward: (raw['dailyBonusReward'] as num?)?.toInt() ?? 0,
+      prices: GameCatalogData._intMap(raw['prices']),
+      kinds: GameCatalogData._stringMap(raw['kinds']),
+      offers: GameCatalogData._intMap(raw['offers']),
+      offersUntil: until is num
+          ? DateTime.fromMillisecondsSinceEpoch(until.toInt(), isUtc: true)
+          : null,
+      badges: <String>{
+        if (raw['badges'] is List)
+          for (final Object? b in raw['badges']! as List)
+            if (b is String) b,
+      },
+      maxDailyEarn: (raw['maxDailyEarn'] as num?)?.toInt() ?? 3000,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+/// The catalog is cached locally so the shop keeps working offline and an
+/// expired weekly offer never disables the normal prices.
 final gameCatalogProvider = FutureProvider<GameCatalogData>((Ref ref) async {
+  SharedPreferences? prefs;
+  GameCatalogData? cached;
+  try {
+    final SharedPreferences loaded = ref.read(sharedPreferencesProvider);
+    prefs = loaded;
+    final String? stored = loaded.getString(kGameCatalogCacheKey);
+    if (stored != null && stored.isNotEmpty) {
+      cached = _catalogFromCache(jsonDecode(stored));
+    }
+  } catch (_) {
+    prefs = null;
+    cached = null;
+  }
   if (!backendReadyOf(ref)) {
+    final GameCatalogData? offline = cached;
+    if (offline != null) return offline;
     throw const GameCatalogMissing();
   }
-  return ref.watch(gameServiceProvider).fetchCatalog();
+  try {
+    final GameCatalogData fresh = await ref
+        .watch(gameServiceProvider)
+        .fetchCatalog();
+    try {
+      await prefs?.setString(
+        kGameCatalogCacheKey,
+        jsonEncode(_catalogToCache(fresh)),
+      );
+    } catch (_) {
+      // A missing cache must not break the live catalog.
+    }
+    return fresh;
+  } on Object {
+    final GameCatalogData? offline = cached;
+    if (offline != null) return offline;
+    rethrow;
+  }
 }, retry: _noRetry);
 
 final gameWalletProvider = StreamProvider<GameWallet>((Ref ref) {

@@ -2702,6 +2702,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toastActionFailed => 'Couldn\'t complete';
 
   @override
+  String get toastGameAlreadyClaimed => 'Reward already claimed';
+
+  @override
+  String get toastGameDailyLimit => 'Daily limit reached';
+
+  @override
+  String get toastGameTaskIncomplete => 'Task not complete';
+
+  @override
+  String get toastGameNotEnoughCoins => 'Not enough coins';
+
+  @override
+  String get toastGameUnavailable => 'Shop temporarily unavailable';
+
+  @override
+  String get toastGameVerifyEmail => 'Verify your email first';
+
+  @override
   String get toastReportSent => 'Report sent';
 
   @override

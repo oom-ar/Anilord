@@ -20,6 +20,7 @@ import 'package:anilord/features/game/domain/game_catalog.dart';
 import 'package:anilord/features/game/domain/game_engine.dart';
 import 'package:anilord/features/game/presentation/game_art.dart';
 import 'package:anilord/features/game/presentation/task_completion_dialog.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -78,6 +79,27 @@ class _GameScreenState extends ConsumerState<GameScreen>
     return user;
   }
 
+  ToastKey _claimErrorKey(Object error, AppUser user) {
+    if (error is GameAlreadyClaimed) return ToastKey.gameAlreadyClaimed;
+    if (error is FirebaseException) {
+      if (error.code == 'unavailable' ||
+          error.code == 'deadline-exceeded' ||
+          error.code == 'network-request-failed') {
+        return ToastKey.errorOffline;
+      }
+      if (error.code == 'permission-denied') {
+        if (!user.emailVerified) return ToastKey.gameVerifyEmail;
+        return ToastKey.actionFailed;
+      }
+      if (error.code == 'resource-exhausted') return ToastKey.gameDailyLimit;
+    }
+    final String text = error.toString();
+    if (text.contains('unavailable') || text.contains('SocketException')) {
+      return ToastKey.errorOffline;
+    }
+    return ToastKey.actionFailed;
+  }
+
   Future<void> _claim(AppUser user, TaskProgress p) async {
     try {
       await ref.read(gameServiceProvider).claimTask(
@@ -90,12 +112,12 @@ class _GameScreenState extends ConsumerState<GameScreen>
       if (mounted) {
         AppToast.success(context, const ToastMessage(ToastKey.actionDone));
       }
-    } on GameAlreadyClaimed {
-      // Already claimed; the stream will show the new state.
-    } on Object {
-      if (mounted) {
-        AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
-      }
+    } on Object catch (error) {
+      if (!mounted) return;
+      AppToast.error(
+        context,
+        ToastMessage(_claimErrorKey(error, user)),
+      );
     }
   }
 
@@ -116,9 +138,9 @@ class _GameScreenState extends ConsumerState<GameScreen>
       return true;
     } on GameAlreadyClaimed {
       return true;
-    } on Object {
+    } on Object catch (error) {
       if (mounted) {
-        AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
+        AppToast.error(context, ToastMessage(_claimErrorKey(error, user)));
       }
       return false;
     }
@@ -202,9 +224,9 @@ class _GameScreenState extends ConsumerState<GameScreen>
       if (mounted) {
         AppToast.success(context, const ToastMessage(ToastKey.actionDone));
       }
-    } on Object {
+    } on Object catch (error) {
       if (mounted) {
-        AppToast.error(context, const ToastMessage(ToastKey.actionFailed));
+        AppToast.error(context, ToastMessage(_claimErrorKey(error, user)));
       }
     }
   }
@@ -1273,8 +1295,8 @@ class _ShopTab extends ConsumerWidget {
       error: (Object e, StackTrace _) => AppErrorState(
         icon: AppIcons.warningCircle,
         message: ar
-            ? 'المتجر غير جاهز بعد. تأكد من رفع الكتالوج ثم أعد المحاولة.'
-            : 'The shop is not ready yet. Upload the catalog, then retry.',
+            ? 'المتجر غير متاح مؤقتاً.'
+            : 'The shop is temporarily unavailable.',
         retryLabel: ar ? 'إعادة المحاولة' : 'Retry',
         onRetry: () => ref.invalidate(gameCatalogProvider),
       ),
@@ -1684,15 +1706,46 @@ class _ItemPreviewSheetState extends ConsumerState<_ItemPreviewSheet> {
         setState(() {
           _busy = false;
           _error = widget.ar
-              ? 'تحتاج ${formatCoins(e.missing)} عملة إضافية.'
-              : 'You need ${formatCoins(e.missing)} more coins.';
+              ? 'الرصيد غير كافٍ. تحتاج ${formatCoins(e.missing)} عملة إضافية.'
+              : 'Not enough coins. You need ${formatCoins(e.missing)} more.';
+        });
+      }
+    } on GameAlreadyOwned {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = widget.ar
+              ? 'تملك هذا العنصر مسبقاً.'
+              : 'You already own this item.';
+        });
+      }
+    } on FirebaseException catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+            _error = widget.ar
+                ? 'لا يوجد اتصال بالإنترنت.'
+                : 'No internet connection.';
+          } else if (e.code == 'permission-denied' &&
+              !widget.user.emailVerified) {
+            _error = widget.ar
+                ? 'يلزم توثيق البريد أولاً.'
+                : 'Verify your email first.';
+          } else {
+            _error = widget.ar
+                ? 'المتجر غير متاح مؤقتاً.'
+                : 'The shop is temporarily unavailable.';
+          }
         });
       }
     } on Object {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = widget.ar ? 'تعذر إتمام الشراء.' : 'Could not buy the item.';
+          _error = widget.ar
+              ? 'تعذر إتمام الشراء.'
+              : 'Could not buy the item.';
         });
       }
     }
