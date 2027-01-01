@@ -7,6 +7,7 @@ import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:anilord/core/updates/update_center.dart';
 import 'package:anilord/core/updates/update_logic.dart';
 import 'package:anilord/core/updates/whats_new_content.dart';
+import 'package:anilord/core/widgets/app_sheet.dart';
 import 'package:anilord/features/settings/data/app_update_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -51,16 +52,14 @@ class _WhatsNewScreenState extends ConsumerState<WhatsNewScreen> {
   Future<void> _openReleaseLog(AppLocalizations l10n) async {
     final UpdateCenterState center = UpdateCenter.instance.state.value;
     final List<AppRelease> cached = center.releases;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-      builder: (BuildContext context) => _ReleaseLogSheet(
+    await AppSheets.show<void>(
+      context,
+      title: l10n.whatsNewReleaseLog,
+      body: _ReleaseLogSheet(
         releases: cached,
         currentVersion: center.currentVersion,
         features: whatsNewFeatures(l10n, version: center.currentVersion),
-        title: l10n.whatsNewReleaseLog,
+        title: '',
         installedLabel: l10n.whatsNewInstalled,
       ),
     );
@@ -408,13 +407,15 @@ class _ReleaseLogSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+              if (title.isNotEmpty) ...<Widget>[
+                Text(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: AppSpacing.md),
+              ],
               Flexible(
                 child: ListView.separated(
                   shrinkWrap: true,

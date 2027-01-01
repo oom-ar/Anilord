@@ -1,4 +1,5 @@
 import 'package:anilord/core/diagnostics/diagnostics_log.dart';
+import 'package:anilord/core/theme/app_colors.dart';
 import 'package:anilord/core/theme/app_tokens.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -153,7 +154,7 @@ abstract final class AppPageTransitions {
               reverseCurve: AppCurves.standard,
             );
             return ColoredBox(
-              color: Colors.black,
+              color: AppColors.mediaScrim,
               child: FadeTransition(
                 opacity: curved,
                 child: ScaleTransition(

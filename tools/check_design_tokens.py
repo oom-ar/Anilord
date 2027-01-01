@@ -19,7 +19,12 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCANNED = [ROOT / "lib" / "features", ROOT / "lib" / "core" / "widgets"]
+SCANNED = [
+    ROOT / "lib" / "features",
+    ROOT / "lib" / "core" / "widgets",
+    ROOT / "lib" / "core" / "updates",
+    ROOT / "lib" / "core" / "navigation",
+]
 
 ALLOWED_FILES = {
     # The one icon map owns the icon package.
@@ -32,7 +37,16 @@ RULES = [
     ("hardcoded font family", re.compile(r"\bfontFamily:\s*['\"]")),
     ("direct icon package", re.compile(r"package:phosphor_icons/phosphor_icons\.dart")),
     ("Material icon", re.compile(r"(?<![A-Za-z])Icons\.[A-Za-z_]")),
+    (
+        "direct popup API",
+        re.compile(
+            r"\bshowModalBottomSheet\b|\bshowGeneralDialog\b|\bshowDialog\s*\(|\bshowMenu\s*\("
+        ),
+    ),
 ]
+
+# The one sheet host is allowed to call the underlying popup APIs.
+POPUP_ALLOWED = {ROOT / "lib" / "core" / "widgets" / "app_sheet.dart"}
 
 
 def excluded(path: pathlib.Path) -> bool:
@@ -59,6 +73,8 @@ def main() -> int:
                 if stripped.startswith("//"):
                     continue
                 for label, pattern in RULES:
+                    if label == "direct popup API" and path in POPUP_ALLOWED:
+                        continue
                     if pattern.search(line):
                         rel = path.relative_to(ROOT).as_posix()
                         failures.append(f"{rel}:{number}: {label}: {stripped}")
