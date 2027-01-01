@@ -231,6 +231,62 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   });
 
+  testWidgets('rapid taps run one check only', (WidgetTester tester) async {
+    final _FakeAuthController controller = await _pump(
+      tester,
+      EmailVerificationCheck.pending,
+      delay: const Duration(milliseconds: 800),
+    );
+    await tester.tap(_button);
+    await tester.tap(_button, warnIfMissed: false);
+    await tester.pump();
+    expect(controller.calls, 1);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(controller.calls, 1);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('a manual tap during an auto check is ignored', (
+    WidgetTester tester,
+  ) async {
+    final _FakeAuthController controller = await _pump(
+      tester,
+      EmailVerificationCheck.pending,
+      delay: const Duration(milliseconds: 800),
+    );
+    // The periodic auto-check fires at 4s and stays in flight.
+    await tester.pump(const Duration(seconds: 4));
+    expect(controller.calls, 1);
+    expect(tester.widget<OutlinedButton>(_button).onPressed, isNull);
+    await tester.tap(_button, warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(controller.calls, 1);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('a verified check stops timers and does not navigate twice', (
+    WidgetTester tester,
+  ) async {
+    final _FakeAuthController controller = await _pump(
+      tester,
+      EmailVerificationCheck.verified,
+      delay: const Duration(milliseconds: 300),
+    );
+    await tester.tap(_button);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(controller.calls, 1);
+    expect(tester.takeException(), isNull);
+    // The auto-check timer stopped: no further checks after transition.
+    await tester.pump(const Duration(seconds: 9));
+    expect(controller.calls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a persisted send keeps its 60s window and sends no duplicate', (
     WidgetTester tester,
   ) async {
