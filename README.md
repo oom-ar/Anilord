@@ -152,9 +152,34 @@ flutter build apk --release --split-per-abi --target-platform android-arm,androi
 ```
 lib/
   core/       البنية المشتركة: التصميم، التوجيه، الشبكة، الترجمة
-  features/   الشاشات المستقلة: أحدث، استكشاف، تفاصيل، مكتبة، مشغّل، تنزيلات، إعدادات
+    constants/            ثوابت ومفاتيح التخزين
+    diagnostics/          سجل التشخيص الداخلي
+    format/               الأرقام والمدد والتواريخ المشتركة
+    l10n/                 ملفات .arb والترجمات المولّدة
+    navigation/           الانتقالات المشتركة بين الصفحات
+    router/               مسارات go_router وحراسات الجلسة
+    search/               البحث المشترك
+    session/              نطاق الجلسة وتنظيف بيانات الحساب
+    settings/             الإعدادات ومصادر المحتوى
+    sources/              محوّلات مصادر الأنمي والكرتون والشبكة
+    startup/              بوابة تهيئة Firebase والتشغيل الآمن
+    system/               خدمات النظام (الاتصال، الإشعارات، الحالة)
+    theme/                الألوان والمسافات والأيقونات والأنماط
+    updates/              فحص التحديثات وتنزيلها
+    utils/                أدوات مساعدة
+    voice/                البحث الصوتي
+    widgets/              المكونات المشتركة (البطاقات، النوافذ، التنبيهات، الحالات)
+  features/   شاشات مستقلة، وكل واحدة مقسمة إلى data / domain / presentation:
+    account, admin, auth, details, devices, downloads, explore, game,
+    latest, library, notifications, player, posts, profile, public_profile,
+    settings, setup, splash, sync, watch_stats
 android/      إعدادات أندرويد والتوقيع
+firestore.rules, firestore.indexes.json   قواعد وفهارس Firestore
+firestore-tests/                           اختبارات القواعد بالمحاكي
+ tools/                                     فحوصات الحماية وسكربتات الكتالوج
 ```
+
+اتجاه الاعتماد داخل كل ميزة: `presentation` يقرأ من `domain` و`data`، و`domain` لا يعرف الواجهة أو Firebase. المكوّنات المشتركة تُستورد من `core` فقط. راجع [`docs/code_review_baseline.md`](docs/code_review_baseline.md) و[`docs/library_audit.md`](docs/library_audit.md) لخط الأساس ومراجعة المكتبات.
 
 مراجعة كل تغيير تمرّ عبر فحص الكود والاختبارات قبل البناء، والبناء النهائي يُنشر على صفحة الإصدارات.
 
