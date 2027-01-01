@@ -1867,7 +1867,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String emailVerificationBody(String email) {
-    return 'We sent a link to $email. Open it to verify your account, then come back.';
+    return 'A verification link is sent to $email. Open it to verify your account, then come back.';
   }
 
   @override

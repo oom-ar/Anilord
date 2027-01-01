@@ -256,13 +256,12 @@ class _CompletionRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  runSpacing: 2,
                   children: <Widget>[
-                    if (rewardCoin) ...<Widget>[
-                      const AppCoinMark(size: 14),
-                      const SizedBox(width: 4),
-                    ],
+                    if (rewardCoin) const AppCoinMark(size: 14),
                     Text(
                       rewardLabel,
                       style: theme.textTheme.labelMedium?.copyWith(

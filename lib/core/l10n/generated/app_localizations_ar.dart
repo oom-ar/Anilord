@@ -1890,7 +1890,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String emailVerificationBody(String email) {
-    return 'أرسلنا رابطاً إلى $email. افتحه للتحقق من حسابك، ثم عد إلى هنا.';
+    return 'بريد التحقق يُرسل إلى $email. افتح الرابط الموجود فيه للتحقق من حسابك، ثم عُد إلى هنا.';
   }
 
   @override

@@ -21,7 +21,10 @@ Widget _app(Widget child, {double textScale = 1.0}) {
     theme: AppTheme.light,
     locale: const Locale('ar'),
     supportedLocales: AppLocalizations.supportedLocales,
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+      AppLocalizations.delegate,
+      ...GlobalMaterialLocalizations.delegates,
+    ],
     builder: (BuildContext context, Widget? inner) => MediaQuery(
       data: MediaQuery.of(
         context,

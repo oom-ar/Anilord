@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_ar.dart';
@@ -78,7 +78,8 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -86,7 +87,9 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -3380,7 +3383,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailVerificationBody.
   ///
   /// In ar, this message translates to:
-  /// **'أرسلنا رابطاً إلى {email}. افتحه للتحقق من حسابك، ثم عد إلى هنا.'**
+  /// **'بريد التحقق يُرسل إلى {email}. افتح الرابط الموجود فيه للتحقق من حسابك، ثم عُد إلى هنا.'**
   String emailVerificationBody(String email);
 
   /// No description provided for @emailVerificationSent.
@@ -3764,7 +3767,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncStatusOffline.
   ///
   /// In ar, this message translates to:
-  /// **'غير متصل'**
+  /// **'بانتظار الاتصال'**
   String get syncStatusOffline;
 
   /// No description provided for @syncStatusOff.
