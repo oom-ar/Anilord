@@ -563,14 +563,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
                       label: difficultyLabel(p.task.difficulty, ar),
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
-                    if (p.remaining != null)
-                      AppTierChip(
-                        label: ar
-                            ? 'متبقٍ ${formatDuration(p.remaining!, ar)}'
-                            : '${formatDuration(p.remaining!, ar)} left',
-                        color: theme.colorScheme.primary,
-                        icon: AppIcons.clock,
-                      ),
+
                   ],
                 ),
               ],
@@ -1006,6 +999,28 @@ class _TasksTab extends StatelessWidget {
               ],
             ),
           ),
+          if (periodRenewalLabel(section, now, ar) != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: <Widget>[
+                Icon(
+                  AppIcons.clock,
+                  size: 14,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    periodRenewalLabel(section, now, ar)!,
+                    key: const ValueKey<String>('task-period-renewal'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (ready > 0) ...<Widget>[
             const SizedBox(height: AppSpacing.xs),
             AppButton(
@@ -1208,9 +1223,7 @@ class _TaskCard extends StatelessWidget {
                   value: progress.ratio,
                   height: 6,
                   label: '${progress.clamped}/${progress.target}',
-                  trailing: progress.remaining == null
-                      ? difficultyLabel(task.difficulty, ar)
-                      : formatDuration(progress.remaining!, ar),
+                  trailing: difficultyLabel(task.difficulty, ar),
                 ),
               ],
             ),

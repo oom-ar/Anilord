@@ -1,5 +1,6 @@
 import 'package:anilord/features/game/domain/game_catalog.dart';
 import 'package:anilord/features/game/domain/game_engine.dart';
+import 'package:anilord/features/game/presentation/game_art.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -279,6 +280,61 @@ void main() {
         kTasksById['dailyloginDays']!.reward,
       );
       expect(rewardForClaim(taskId: 'unknown', now: now), 0);
+    });
+  });
+
+  group('period renewal line', () {
+    test('daily shows hours left until UTC midnight', () {
+      final DateTime at = DateTime.utc(2027, 1, 10, 20);
+      expect(
+        periodRenewalLabel(TaskSection.daily, at, true),
+        'تتجدد خلال 4 ساعات',
+      );
+      expect(
+        periodRenewalLabel(
+          TaskSection.daily,
+          DateTime.utc(2027, 1, 10, 23, 59, 30),
+          true,
+        ),
+        'تتجدد خلال أقل من دقيقة',
+      );
+    });
+
+    test('weekly shows days and hours until Saturday UTC midnight', () {
+      final DateTime at = DateTime.utc(2027, 1, 7, 20);
+      expect(
+        periodRenewalLabel(TaskSection.weekly, at, true),
+        'تنتهي خلال يوم و4 ساعات',
+      );
+      expect(
+        periodRenewalLabel(TaskSection.weekly, at, false),
+        'Ends in 1 day 4 hours',
+      );
+    });
+
+    test('monthly and yearly end at their UTC boundary', () {
+      final DateTime monthEnd = DateTime.utc(2027, 1, 31, 20);
+      expect(
+        periodRenewalLabel(TaskSection.monthly, monthEnd, true),
+        'تنتهي خلال 4 ساعات',
+      );
+      final DateTime yearEnd = DateTime.utc(2027, 12, 31, 20);
+      expect(
+        periodRenewalLabel(TaskSection.yearly, yearEnd, true),
+        'تنتهي خلال 4 ساعات',
+      );
+    });
+
+    test('once tasks have no renewal line and Arabic dual forms are correct', () {
+      expect(periodRenewalLabel(TaskSection.once, DateTime.utc(2027), true), isNull);
+      expect(
+        formatPeriodDuration(const Duration(hours: 2), true),
+        'ساعتان',
+      );
+      expect(
+        formatPeriodDuration(const Duration(hours: 1), true),
+        'ساعة',
+      );
     });
   });
 }

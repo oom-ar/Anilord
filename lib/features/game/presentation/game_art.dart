@@ -585,6 +585,74 @@ String formatDuration(Duration d, bool ar) {
   return ar ? 'أقل من دقيقة' : '<1m';
 }
 
+String _arCount(int n, String one, String two, String few, String many) {
+  if (n == 1) return one;
+  if (n == 2) return two;
+  if (n >= 3 && n <= 10) return '$n $few';
+  return '$n $many';
+}
+
+/// Full Arabic/English duration for the period renewal line, e.g.
+/// «يوم و4 ساعات» or «4 ساعات».
+String formatPeriodDuration(Duration d, bool ar) {
+  int days = d.inDays;
+  int hours = d.inHours % 24;
+  int minutes = d.inMinutes % 60;
+  if (d.isNegative) {
+    days = 0;
+    hours = 0;
+    minutes = 0;
+  }
+  if (ar) {
+    final List<String> parts = <String>[];
+    if (days > 0) {
+      parts.add(_arCount(days, 'يوم', 'يومان', 'أيام', 'يوماً'));
+    }
+    if (hours > 0) {
+      parts.add(_arCount(hours, 'ساعة', 'ساعتان', 'ساعات', 'ساعة'));
+    }
+    if (parts.isEmpty) {
+      if (minutes > 0) {
+        parts.add(_arCount(minutes, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة'));
+      } else {
+        return 'أقل من دقيقة';
+      }
+    }
+    return parts.join(' و');
+  }
+  final List<String> parts = <String>[];
+  if (days > 0) parts.add('$days ${days == 1 ? 'day' : 'days'}');
+  if (hours > 0) parts.add('$hours ${hours == 1 ? 'hour' : 'hours'}');
+  if (parts.isEmpty) {
+    if (minutes <= 0) return 'less than a minute';
+    parts.add('$minutes ${minutes == 1 ? 'minute' : 'minutes'}');
+  }
+  return parts.join(' ');
+}
+
+/// One renewal line per task section instead of repeating it on every card.
+/// Once-only tasks have no period and return null.
+String? periodRenewalLabel(TaskSection section, DateTime now, bool ar) {
+  final DateTime utc = now.toUtc();
+  final String duration;
+  switch (section) {
+    case TaskSection.daily:
+      duration = formatPeriodDuration(endOfDayUtc(utc).difference(utc), ar);
+      return ar ? 'تتجدد خلال $duration' : 'Renews in $duration';
+    case TaskSection.weekly:
+      duration = formatPeriodDuration(endOfWeekUtc(utc).difference(utc), ar);
+      return ar ? 'تنتهي خلال $duration' : 'Ends in $duration';
+    case TaskSection.monthly:
+      duration = formatPeriodDuration(endOfMonthUtc(utc).difference(utc), ar);
+      return ar ? 'تنتهي خلال $duration' : 'Ends in $duration';
+    case TaskSection.yearly:
+      duration = formatPeriodDuration(endOfYearUtc(utc).difference(utc), ar);
+      return ar ? 'تنتهي خلال $duration' : 'Ends in $duration';
+    case TaskSection.once:
+      return null;
+  }
+}
+
 String formatCoins(int value) {
   final String raw = value.abs().toString();
   final StringBuffer out = StringBuffer();
