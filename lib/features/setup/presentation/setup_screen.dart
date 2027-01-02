@@ -356,6 +356,7 @@ class _AppearancePage extends ConsumerWidget {
             icon: AppIcons.circleHalf,
             onTap: () async {
               await ref.read(amoledModeProvider.notifier).setEnabled(false);
+              if (!context.mounted) return;
               await ref
                   .read(themeControllerProvider.notifier)
                   .select(AppThemeMode.system);
@@ -367,6 +368,7 @@ class _AppearancePage extends ConsumerWidget {
             icon: AppIcons.sun,
             onTap: () async {
               await ref.read(amoledModeProvider.notifier).setEnabled(false);
+              if (!context.mounted) return;
               await ref
                   .read(themeControllerProvider.notifier)
                   .select(AppThemeMode.light);
@@ -378,6 +380,7 @@ class _AppearancePage extends ConsumerWidget {
             icon: AppIcons.moon,
             onTap: () async {
               await ref.read(amoledModeProvider.notifier).setEnabled(false);
+              if (!context.mounted) return;
               await ref
                   .read(themeControllerProvider.notifier)
                   .select(AppThemeMode.dark);
@@ -391,6 +394,7 @@ class _AppearancePage extends ConsumerWidget {
               await ref
                   .read(themeControllerProvider.notifier)
                   .select(AppThemeMode.dark);
+              if (!context.mounted) return;
               await ref.read(amoledModeProvider.notifier).setEnabled(true);
             },
           ),

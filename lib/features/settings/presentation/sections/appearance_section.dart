@@ -150,7 +150,7 @@ class AppearanceSection extends ConsumerWidget {
                     ),
                   ],
                 );
-            if (scale == null) return;
+            if (scale == null || !context.mounted) return;
             await ref.read(appSettingsProvider.notifier).setTextScale(scale);
           },
         ),
@@ -174,7 +174,7 @@ class AppearanceSection extends ConsumerWidget {
                 ),
               ],
             );
-            if (digits == null) return;
+            if (digits == null || !context.mounted) return;
             await ref.read(appSettingsProvider.notifier).setDigits(digits);
           },
         ),
@@ -199,7 +199,7 @@ class AppearanceSection extends ConsumerWidget {
                     ),
                   ],
                 );
-            if (density == null) return;
+            if (density == null || !context.mounted) return;
             await ref.read(appSettingsProvider.notifier).setDensity(density);
           },
         ),
@@ -224,7 +224,7 @@ class AppearanceSection extends ConsumerWidget {
                     ),
                   ],
                 );
-            if (layout == null) return;
+            if (layout == null || !context.mounted) return;
             await ref.read(appSettingsProvider.notifier).setCardLayout(layout);
           },
         ),

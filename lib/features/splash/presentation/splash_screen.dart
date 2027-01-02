@@ -166,7 +166,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     // until the first real screen has painted, so it never competes with the
     // first screen's own data.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(startupContentGateProvider).markShown();
+      if (mounted) ref.read(startupContentGateProvider).markShown();
     });
   }
 

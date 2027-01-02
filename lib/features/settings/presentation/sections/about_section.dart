@@ -124,24 +124,35 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
     if (confirmed != true || !mounted) return;
 
     await ref.read(appSettingsProvider.notifier).reset();
+    if (!mounted) return;
     await ref
         .read(themeControllerProvider.notifier)
         .select(AppThemeMode.system);
+    if (!mounted) return;
     await ref.read(amoledModeProvider.notifier).setEnabled(false);
+    if (!mounted) return;
     await ref.read(localeControllerProvider.notifier).select(defaultLocale);
+    if (!mounted) return;
     await ref
         .read(playerPreferencesProvider.notifier)
         .update(const PlayerPreferences());
+    if (!mounted) return;
     await ref
         .read(downloadPreferencesProvider.notifier)
         .update(const DownloadPreferences());
+    if (!mounted) return;
     final notifier = ref.read(notificationSettingsProvider.notifier);
     await notifier.setQuietHours(false);
+    if (!mounted) return;
     await notifier.setQuietFrom(0);
+    if (!mounted) return;
     await notifier.setQuietTo(8 * 60);
+    if (!mounted) return;
     final current = ref.read(notificationSettingsProvider);
     if (!current.newEpisodes) await notifier.setNewEpisodes(true);
+    if (!mounted) return;
     if (!current.libraryAlerts) await notifier.setLibraryAlerts(true);
+    if (!mounted) return;
     if (!current.updateReminders) await notifier.setUpdateReminders(true);
     if (mounted) {
       AppToast.success(context, const ToastMessage(ToastKey.settingsReset));

@@ -458,28 +458,36 @@ class _GameScreenState extends ConsumerState<GameScreen>
                 tabs: <Widget>[
                   Tab(
                     height: 42,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        const Icon(AppIcons.listChecks, size: 18),
-                        const SizedBox(width: AppSpacing.xs),
-                        Text(ar ? 'المهام' : 'Tasks'),
-                        if (ready > 0) ...<Widget>[
-                          const SizedBox(width: 6),
-                          _CountDot(count: ready),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          const Icon(AppIcons.listChecks, size: 18),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(ar ? 'المهام' : 'Tasks'),
+                          if (ready > 0) ...<Widget>[
+                            const SizedBox(width: 6),
+                            _CountDot(count: ready),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                   Tab(
                     height: 42,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        const Icon(AppIcons.sparkle, size: 18),
-                        const SizedBox(width: AppSpacing.xs),
-                        Text(ar ? 'المتجر' : 'Shop'),
-                      ],
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          const Icon(AppIcons.sparkle, size: 18),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(ar ? 'المتجر' : 'Shop'),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -878,10 +886,14 @@ class _WalletCard extends StatelessWidget {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Text(
-                      ar ? 'المحفظة' : 'Wallet',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                    Flexible(
+                      child: Text(
+                        ar ? 'المحفظة' : 'Wallet',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                     if (readyCount > 0) ...<Widget>[
@@ -1014,16 +1026,21 @@ class _TasksTab extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
                     for (int i = 0; i < 7; i++)
-                      _DayDot(
-                        label: _weekdayShort(start.add(Duration(days: i)), ar),
-                        done: (stats.days[dayKeyOf(
-                                  start.add(Duration(days: i)),
-                                )]
-                                ?.logins ??
-                            0) >
-                            0,
-                        today: dayKeyOf(start.add(Duration(days: i))) ==
-                            dayKeyOf(now),
+                      Expanded(
+                        child: _DayDot(
+                          label: _weekdayShort(
+                            start.add(Duration(days: i)),
+                            ar,
+                          ),
+                          done: (stats.days[dayKeyOf(
+                                    start.add(Duration(days: i)),
+                                  )]
+                                  ?.logins ??
+                              0) >
+                              0,
+                          today: dayKeyOf(start.add(Duration(days: i))) ==
+                              dayKeyOf(now),
+                        ),
                       ),
                   ],
                 ),
@@ -1040,17 +1057,26 @@ class _TasksTab extends StatelessWidget {
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
-                    AppButton(
-                      label: bonusClaimed
-                          ? (ar ? 'تم' : 'Done')
-                          : (ar ? 'مكافأة الكل' : 'All bonus'),
-                      compact: true,
-                      icon: bonusClaimed ? AppIcons.checkCircle : AppIcons.starFilled,
-                      loading: claiming.contains(dailyBonusClaimId(now)),
-                      onPressed:
-                          bonusReady && !claiming.contains(dailyBonusClaimId(now))
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: AppButton(
+                          label: bonusClaimed
+                              ? (ar ? 'تم' : 'Done')
+                              : (ar ? 'مكافأة الكل' : 'All bonus'),
+                          compact: true,
+                          icon: bonusClaimed
+                              ? AppIcons.checkCircle
+                              : AppIcons.starFilled,
+                          loading: claiming.contains(dailyBonusClaimId(now)),
+                          onPressed:
+                              bonusReady &&
+                                  !claiming.contains(dailyBonusClaimId(now))
                               ? onClaimBonus
                               : null,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1160,10 +1186,14 @@ class _DayDot extends StatelessWidget {
               : null,
         ),
         const SizedBox(height: 4),
-        Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: scheme.onSurfaceVariant,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
           ),
         ),
       ],
@@ -1818,6 +1848,7 @@ class _ItemPreviewSheetState extends ConsumerState<_ItemPreviewSheet> {
   String? _error;
 
   Future<void> _equip({required bool remove}) async {
+    if (_busy) return;
     final GameProfileField? slot = slotForKind(widget.item.kind);
     if (slot == null) return;
     setState(() => _busy = true);
@@ -1841,6 +1872,7 @@ class _ItemPreviewSheetState extends ConsumerState<_ItemPreviewSheet> {
   }
 
   Future<void> _buy(GameCatalogData data) async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
       await ref.read(gameServiceProvider).purchaseItem(

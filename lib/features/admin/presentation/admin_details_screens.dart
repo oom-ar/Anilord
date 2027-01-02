@@ -90,7 +90,7 @@ class AdminReportDetailScreen extends ConsumerWidget {
     UserReportStatus? status,
   }) async {
     final String trimmed = text.trim();
-    if (trimmed.isEmpty) return false;
+    if (trimmed.isEmpty || !context.mounted) return false;
     final AppUser? actor = _actor(ref);
     if (actor == null) return false;
     try {
@@ -117,96 +117,19 @@ class AdminReportDetailScreen extends ConsumerWidget {
     String initial = '',
   }) async {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final TextEditingController controller = TextEditingController(
-      text: initial.isEmpty ? report.adminReply : initial,
-    );
     final List<CannedReply> canned =
         ref.read(cannedRepliesProvider).asData?.value ??
         const <CannedReply>[];
-    bool sending = false;
     await AppSheets.show<void>(
       context,
       title: l10n.adminReplyTitle,
-      body: StatefulBuilder(
-        builder: (BuildContext sheetContext, StateSetter setSheetState) {
-          return Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              AppSpacing.lg,
-              0,
-              AppSpacing.lg,
-              AppSpacing.md,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                if (canned.isNotEmpty) ...<Widget>[
-                  Wrap(
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xs,
-                    children: <Widget>[
-                      for (final CannedReply reply in canned)
-                        ActionChip(
-                          label: Text(
-                            reply.text,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          onPressed: () {
-                            controller.text = reply.text;
-                            controller.selection = TextSelection.collapsed(
-                              offset: reply.text.length,
-                            );
-                            setSheetState(() {});
-                          },
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                ],
-                TextField(
-                  controller: controller,
-                  maxLines: 4,
-                  minLines: 2,
-                  maxLength: kReportReplyMaxLength,
-                  onChanged: (_) => setSheetState(() {}),
-                  decoration: InputDecoration(
-                    hintText: l10n.adminReplyHint,
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                AppButton(
-                  label: l10n.adminReplySend,
-                  loading: sending,
-                  onPressed:
-                      sending || controller.text.trim().isEmpty
-                      ? null
-                      : () async {
-                          if (sending) return;
-                          setSheetState(() => sending = true);
-                          final String text = controller.text;
-                          final bool ok = await _replyWith(
-                            context,
-                            ref,
-                            report,
-                            text,
-                          );
-                          if (!sheetContext.mounted) return;
-                          if (ok) {
-                            Navigator.of(sheetContext).pop();
-                          } else {
-                            setSheetState(() => sending = false);
-                          }
-                        },
-                ),
-              ],
-            ),
-          );
-        },
+      body: _ReplySheetBody(
+        l10n: l10n,
+        canned: canned,
+        initialText: initial.isEmpty ? report.adminReply : initial,
+        onSend: (String text) => _replyWith(context, ref, report, text),
       ),
     );
-    controller.dispose();
   }
 
   Future<void> _openReportedUser(
@@ -835,107 +758,35 @@ class _AdminUserDetailScreenState
 
   Future<void> _banDialog() async {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final TextEditingController reasonController = TextEditingController();
-    int? days = 7;
-    bool busy = false;
     await AppSheets.show<void>(
       context,
       title: l10n.adminActionBanTitle,
-      body: StatefulBuilder(
-        builder: (BuildContext sheetContext, StateSetter setSheetState) {
-          return Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              AppSpacing.lg,
-              0,
-              AppSpacing.lg,
-              AppSpacing.md,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                TextField(
-                  controller: reasonController,
-                  maxLength: kBanReasonMaxLength,
-                  inputFormatters: <TextInputFormatter>[
-                    LengthLimitingTextInputFormatter(kBanReasonMaxLength),
-                  ],
-                  onChanged: (_) => setSheetState(() {}),
-                  decoration: InputDecoration(
-                    labelText: l10n.adminActionBanReason,
-                    hintText: l10n.adminActionBanReasonHint,
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  l10n.adminActionBanDuration,
-                  style: Theme.of(sheetContext).textTheme.labelLarge,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  children: <Widget>[
-                    for (final (String label, int? value) option
-                        in <(String, int?)>[
-                          (l10n.adminBan1Day, 1),
-                          (l10n.adminBan7Days, 7),
-                          (l10n.adminBan30Days, 30),
-                          (l10n.adminBanPermanent, null),
-                        ])
-                      ChoiceChip(
-                        label: Text(option.$1),
-                        selected: days == option.$2,
-                        onSelected: (_) =>
-                            setSheetState(() => days = option.$2),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                AppButton(
-                  label: l10n.adminActionBan,
-                  variant: AppButtonVariant.destructive,
-                  loading: busy,
-                  onPressed: busy || reasonController.text.trim().isEmpty
-                      ? null
-                      : () async {
-                          final AppUser? actor = _actor(ref);
-                          if (actor == null) return;
-                          final String reason = reasonController.text.trim();
-                          setSheetState(() => busy = true);
-                          try {
-                            await ref
-                                .read(adminServiceProvider)
-                                .banUser(
-                                  actor: actor,
-                                  targetUid: widget.uid,
-                                  targetUsername: _username(),
-                                  reason: reason,
-                                  duration: days == null
-                                      ? null
-                                      : Duration(days: days!),
-                                );
-                            if (sheetContext.mounted) {
-                              Navigator.of(sheetContext).pop();
-                            }
-                            if (mounted) _doneToast(context);
-                            await _load();
-                          } on Object {
-                            if (sheetContext.mounted) {
-                              setSheetState(() => busy = false);
-                              _errorToast(sheetContext);
-                            }
-                          }
-                        },
-                ),
-              ],
-            ),
-          );
+      body: _BanSheetBody(
+        l10n: l10n,
+        onBan: (String reason, Duration? duration) async {
+          if (!mounted) return false;
+          final AppUser? actor = _actor(ref);
+          if (actor == null) return false;
+          try {
+            await ref
+                .read(adminServiceProvider)
+                .banUser(
+                  actor: actor,
+                  targetUid: widget.uid,
+                  targetUsername: _username(),
+                  reason: reason,
+                  duration: duration,
+                );
+            if (!mounted) return true;
+            _doneToast(context);
+            await _load();
+            return true;
+          } on Object {
+            return false;
+          }
         },
       ),
     );
-    reasonController.dispose();
   }
 
   @override
@@ -1467,6 +1318,213 @@ class _BadgeAction extends StatelessWidget {
           onPressed: busy ? null : (granted ? onRevoke : onGrant),
         ),
       ],
+    );
+  }
+}
+
+class _ReplySheetBody extends StatefulWidget {
+  const _ReplySheetBody({
+    required this.l10n,
+    required this.canned,
+    required this.initialText,
+    required this.onSend,
+  });
+
+  final AppLocalizations l10n;
+  final List<CannedReply> canned;
+  final String initialText;
+  final Future<bool> Function(String text) onSend;
+
+  @override
+  State<_ReplySheetBody> createState() => _ReplySheetBodyState();
+}
+
+class _ReplySheetBodyState extends State<_ReplySheetBody> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialText,
+  );
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    final bool ok = await widget.onSend(_controller.text);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = widget.l10n;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.md,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (widget.canned.isNotEmpty) ...<Widget>[
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: <Widget>[
+                for (final CannedReply reply in widget.canned)
+                  ActionChip(
+                    label: Text(
+                      reply.text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onPressed: () {
+                      _controller.text = reply.text;
+                      _controller.selection = TextSelection.collapsed(
+                        offset: reply.text.length,
+                      );
+                      setState(() {});
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          TextField(
+            controller: _controller,
+            maxLines: 4,
+            minLines: 2,
+            maxLength: kReportReplyMaxLength,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: l10n.adminReplyHint,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppButton(
+            label: l10n.adminReplySend,
+            loading: _sending,
+            onPressed: _sending || _controller.text.trim().isEmpty
+                ? null
+                : _send,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BanSheetBody extends StatefulWidget {
+  const _BanSheetBody({required this.l10n, required this.onBan});
+
+  final AppLocalizations l10n;
+  final Future<bool> Function(String reason, Duration? duration) onBan;
+
+  @override
+  State<_BanSheetBody> createState() => _BanSheetBodyState();
+}
+
+class _BanSheetBodyState extends State<_BanSheetBody> {
+  final TextEditingController _controller = TextEditingController();
+  int? _days = 7;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final bool ok = await widget.onBan(
+      _controller.text.trim(),
+      _days == null ? null : Duration(days: _days!),
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _busy = false);
+      _errorToast(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = widget.l10n;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.md,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          TextField(
+            controller: _controller,
+            maxLength: kBanReasonMaxLength,
+            inputFormatters: <TextInputFormatter>[
+              LengthLimitingTextInputFormatter(kBanReasonMaxLength),
+            ],
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: l10n.adminActionBanReason,
+              hintText: l10n.adminActionBanReasonHint,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            l10n.adminActionBanDuration,
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: <Widget>[
+              for (final (String label, int? value) option
+                  in <(String, int?)>[
+                    (l10n.adminBan1Day, 1),
+                    (l10n.adminBan7Days, 7),
+                    (l10n.adminBan30Days, 30),
+                    (l10n.adminBanPermanent, null),
+                  ])
+                ChoiceChip(
+                  label: Text(option.$1),
+                  selected: _days == option.$2,
+                  onSelected: (_) => setState(() => _days = option.$2),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppButton(
+            label: l10n.adminActionBan,
+            variant: AppButtonVariant.destructive,
+            loading: _busy,
+            onPressed: _busy || _controller.text.trim().isEmpty
+                ? null
+                : _submit,
+          ),
+        ],
+      ),
     );
   }
 }

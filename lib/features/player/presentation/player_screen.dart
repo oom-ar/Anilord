@@ -1608,7 +1608,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             coverUrl: anime.coverUrl,
             genres: anime.genres,
           );
-      if (flush) unawaited(ref.read(syncServiceProvider).flushStats());
+      if (flush && mounted) {
+        unawaited(ref.read(syncServiceProvider).flushStats());
+      }
     } on Object {
       // No account or the widgets are already gone during dispose.
     }
@@ -1669,6 +1671,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _statsCounting = false;
     _statsTick = null;
     await _saveProgress(force: true);
+    if (!mounted) return;
     _stallTimer?.cancel();
     _resumePill = false;
     _saved = ref.read(watchProgressRepositoryProvider).progress(episode.ref);
@@ -1693,6 +1696,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     });
     unawaited(_loadEpisodes());
     await _loadServers();
+    if (!mounted) return;
     _refreshSheet();
     unawaited(HapticFeedback.selectionClick());
   }
@@ -1755,10 +1759,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             nextEpisodeNumber: next?.number,
           ),
         );
+    if (!mounted) return;
 
     if (watched && !_watchedMarked) {
       _watchedMarked = true;
       await ref.read(watchProgressRepositoryProvider).markWatched(_episodeRef);
+      if (!mounted) return;
       unawaited(
         ref
             .read(watchStatsRepositoryProvider)
@@ -3245,8 +3251,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   style: const TextStyle(color: Colors.white60, height: 1.6),
                 ),
                 const SizedBox(height: AppSpacing.xl),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
                   children: <Widget>[
                     OutlinedButton(
                       onPressed: () {
@@ -3266,7 +3274,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       ),
                       child: Text(l10n.backLabel),
                     ),
-                    const SizedBox(width: AppSpacing.sm),
                     FilledButton(
                       onPressed: () {
                         setState(() => _fatal = false);

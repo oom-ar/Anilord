@@ -165,7 +165,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
         currentUid: user.id,
         metric: metric,
         period: period,
-        forceRefresh: forceRefresh || true,
+        forceRefresh: forceRefresh,
       );
       if (!mounted ||
           token != _loadToken ||
@@ -433,21 +433,24 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                                       ).colorScheme.onSurfaceVariant,
                                     ),
                                     const SizedBox(width: AppSpacing.xxs),
-                                    Text(
-                                      l10n.leaderboardResetsIn(
-                                        _countdown(
-                                          l10n,
-                                          appNumbersOf(context),
-                                        ),
-                                      ),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurfaceVariant,
+                                    Flexible(
+                                      child: Text(
+                                        l10n.leaderboardResetsIn(
+                                          _countdown(
+                                            l10n,
+                                            appNumbersOf(context),
                                           ),
+                                        ),
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                      ),
                                     ),
                                   ],
                                 ),

@@ -136,7 +136,8 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
             bottom: false,
             child: LayoutBuilder(
               builder: (BuildContext context, BoxConstraints constraints) {
-                final bool wide = constraints.maxWidth >= 840;
+                final bool wide =
+                    constraints.maxWidth >= 840 && constraints.maxHeight >= 560;
                 if (wide) {
                   return Row(
                     children: <Widget>[
@@ -1385,9 +1386,7 @@ class CannedRepliesScreen extends ConsumerWidget {
     CannedReply? reply,
   }) async {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final TextEditingController controller = TextEditingController(
-      text: reply?.text ?? '',
-    );
+    String text = reply?.text ?? '';
     await AppSheets.show<void>(
       context,
       title: reply == null
@@ -1406,12 +1405,15 @@ class CannedRepliesScreen extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                TextField(
-                  controller: controller,
+                TextFormField(
+                  initialValue: text,
                   maxLines: 4,
                   minLines: 2,
                   maxLength: kCannedReplyMaxLength,
-                  onChanged: (_) => setSheetState(() {}),
+                  onChanged: (String value) {
+                    text = value;
+                    setSheetState(() {});
+                  },
                   decoration: InputDecoration(
                     hintText: l10n.adminCannedReplyHint,
                     border: const OutlineInputBorder(),
@@ -1420,9 +1422,10 @@ class CannedRepliesScreen extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.sm),
                 AppButton(
                   label: l10n.saveAction,
-                  onPressed: controller.text.trim().isEmpty
+                  onPressed: text.trim().isEmpty
                       ? null
                       : () async {
+                          if (!context.mounted) return;
                           final AppUser? actor = _actor(ref);
                           if (actor == null) return;
                           try {
@@ -1431,7 +1434,7 @@ class CannedRepliesScreen extends ConsumerWidget {
                                 .saveCannedReply(
                                   actor: actor,
                                   id: reply?.id,
-                                  text: controller.text,
+                                  text: text,
                                 );
                             if (sheetContext.mounted) {
                               Navigator.of(sheetContext).pop();
@@ -1450,7 +1453,6 @@ class CannedRepliesScreen extends ConsumerWidget {
         },
       ),
     );
-    controller.dispose();
   }
 
   Future<void> _delete(

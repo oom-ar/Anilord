@@ -135,20 +135,28 @@ class AppProgressBar extends StatelessWidget {
           Row(
             children: <Widget>[
               if (label != null)
-                Text(
-                  label!,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                Expanded(
+                  child: Text(
+                    label!,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              const Spacer(),
-              if (trailing != null)
+                )
+              else
+                const Spacer(),
+              if (trailing != null) ...<Widget>[
+                if (label != null) const SizedBox(width: AppSpacing.xs),
                 Text(
                   trailing!,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
+              ],
             ],
           ),
         ],

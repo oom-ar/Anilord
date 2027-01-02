@@ -222,61 +222,75 @@ class _FeatureCard extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Center(
-                child: Container(
-                  width: 88,
-                  height: 88,
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(feature.icon, size: 40, color: scheme.primary),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Flexible(
-                    child: Text(
-                      feature.title,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              return SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Center(
+                        child: Container(
+                          width: 88,
+                          height: 88,
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(alpha: 0.12),
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            feature.icon,
+                            size: 40,
+                            color: scheme.primary,
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: AppSpacing.lg),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              feature.title,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          if (isNew) ...<Widget>[
+                            const SizedBox(width: AppSpacing.xs),
+                            _NewChip(label: newLabel),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        feature.description,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.6,
+                        ),
+                      ),
+                      if (onTry != null) ...<Widget>[
+                        const SizedBox(height: AppSpacing.xl),
+                        Center(
+                          child: FilledButton.tonalIcon(
+                            onPressed: onTry,
+                            icon: const Icon(AppIcons.arrowRight),
+                            label: Text(tryLabel),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                  if (isNew) ...<Widget>[
-                    const SizedBox(width: AppSpacing.xs),
-                    _NewChip(label: newLabel),
-                  ],
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                feature.description,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  height: 1.6,
                 ),
-              ),
-              if (onTry != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.xl),
-                Center(
-                  child: FilledButton.tonalIcon(
-                    onPressed: onTry,
-                    icon: const Icon(AppIcons.arrowRight),
-                    label: Text(tryLabel),
-                  ),
-                ),
-              ],
-            ],
+              );
+            },
           ),
         ),
       ),

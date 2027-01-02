@@ -498,24 +498,21 @@ class _DownloadOptionsSheetState extends State<DownloadOptionsSheet> {
 
   Future<void> _rename(Episode episode) async {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final TextEditingController controller = TextEditingController(
-      text: _nameFor(episode),
-    );
+    String name = _nameFor(episode);
     final String? value = await AppSheets.dialog<String>(
       context,
       title: l10n.downloadRenameAction,
-      content: TextField(
-        controller: controller,
+      content: TextFormField(
+        initialValue: name,
         autofocus: true,
         inputFormatters: const <TextInputFormatter>[_NameFormatter()],
+        onChanged: (String value) => name = value.trim(),
         decoration: InputDecoration(hintText: l10n.downloadNameLabel),
       ),
       secondaryLabel: l10n.cancel,
       primaryLabel: l10n.saveAction,
       primaryValue: 'save',
     );
-    final String name = controller.text.trim();
-    controller.dispose();
     if (!mounted || value == null) return;
     setState(() {
       if (name.isEmpty) {

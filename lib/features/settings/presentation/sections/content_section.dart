@@ -66,7 +66,7 @@ class ContentSection extends ConsumerWidget {
       secondaryLabel: l10n.cancel,
       secondaryValue: false,
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !context.mounted) return;
     await ref.read(adultContentPreferenceProvider.notifier).setEnabled(true);
   }
 }

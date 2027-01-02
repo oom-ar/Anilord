@@ -61,11 +61,12 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
       primaryValue: true,
       destructive: true,
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !context.mounted) return;
     final DownloadService service = await ref.read(
       downloadServiceProvider.future,
     );
     await service.deleteEverything();
+    if (!context.mounted) return;
     ref.invalidate(downloadBytesProvider);
   }
 
@@ -90,6 +91,7 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
     final int content = await ref
         .read(animeRepositoryProvider)
         .clearCacheAndMeasure();
+    if (!mounted) return;
     final int freed = images + content;
     ref.invalidate(animeRepositoryProvider);
     ref.invalidate(latestFeedProvider);
@@ -153,7 +155,7 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
                     ),
                   ],
                 );
-            if (mode == null) return;
+            if (mode == null || !context.mounted) return;
             await ref.read(dataSaverProvider.notifier).setMode(mode);
           },
         ),
@@ -175,7 +177,7 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
                       ),
                   ],
                 );
-            if (quality == null) return;
+            if (quality == null || !context.mounted) return;
             await controller.update(prefs.copyWith(quality: quality));
           },
         ),
@@ -197,7 +199,7 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
                       ),
                   ],
                 );
-            if (quality == null) return;
+            if (quality == null || !context.mounted) return;
             await controller.update(prefs.copyWith(fallbackQuality: quality));
           },
         ),
@@ -225,7 +227,7 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
                   ),
               ],
             );
-            if (speed == null) return;
+            if (speed == null || !context.mounted) return;
             await controller.update(prefs.copyWith(maxSpeedMbps: speed));
           },
         ),
@@ -246,7 +248,7 @@ class _DownloadsSectionState extends ConsumerState<DownloadsSection> {
                   ),
               ],
             );
-            if (count == null) return;
+            if (count == null || !context.mounted) return;
             await controller.update(prefs.copyWith(concurrentDownloads: count));
           },
         ),
